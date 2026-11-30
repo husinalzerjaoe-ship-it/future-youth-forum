@@ -72,6 +72,8 @@ import 'dns_helper.dart';
 import 'v55_foreground_notifications.dart';
 import 'v56_future_world.dart';
 import 'v58_experience_hub.dart';
+import 'v64_personal_toolbox.dart';
+import 'v65_post_drafts.dart';
 
 const brand = Color(0xFF6554D9);
 const darkBrand = Color(0xFF171936);
@@ -231,7 +233,7 @@ class _FutureYouthBootstrapState extends State<FutureYouthBootstrap> {
                   const Icon(Icons.groups_rounded, size: 64, color: Color(0xFFB9AEFF)),
                   const SizedBox(height: 18),
                   const Text(
-                    'ملتقى شباب المستقبل',
+                    'عالم الفريدو وفاطمة',
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
@@ -330,7 +332,7 @@ class _FutureYouthAppState extends State<FutureYouthApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'ملتقى شباب المستقبل',
+    title: 'عالم الفريدو وفاطمة',
     themeMode: ThemeMode.dark,
     theme: ThemeData(
       useMaterial3: true,
@@ -418,7 +420,7 @@ class _AnimatedIntroScreen extends StatelessWidget {
               child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFFE4DEFF), size: 54),
             ),
             const SizedBox(height: 22),
-            const Text('ملتقى شباب المستقبل',
+            const Text('عالم الفريدو وفاطمة',
               style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
             const Text('مساحة تجمع الأصدقاء والإبداع',
@@ -567,7 +569,7 @@ class _AuthPageState extends State<AuthPage> {
                   child: const Icon(Icons.groups_rounded, color: Colors.white, size: 54),
                 ),
                 const SizedBox(height: 18),
-                const Text('ملتقى شباب المستقبل', textAlign: TextAlign.center,
+                const Text('عالم الفريدو وفاطمة', textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .2)),
                 const SizedBox(height: 7),
                 Text('مساحتك • أصدقاؤك • اهتماماتك', textAlign: TextAlign.center,
@@ -756,7 +758,7 @@ class _HomePageState extends State<HomePage> {
     return Directionality(textDirection: TextDirection.rtl, child: Scaffold(
       appBar: AppBar(
         backgroundColor: darkBrand, foregroundColor: Colors.white,
-        title: const Text('ملتقى شباب المستقبل'),
+        title: const Text('عالم الفريدو وفاطمة'),
         actions: [
           IconButton(tooltip: 'موسيقى الخلفية', icon: const Icon(Icons.music_note),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraCommunityFeaturesPage()))),
@@ -776,6 +778,12 @@ class _HomePageState extends State<HomePage> {
                   break;
                 case 'v58Hub':
                   Navigator.push(context, MaterialPageRoute(builder: (_) => const V58ExperienceHubPage()));
+                  break;
+                case 'v64Tools':
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const V64PersonalToolboxPage()));
+                  break;
+                case 'v65Drafts':
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const V65PostDraftsPage()));
                   break;
                 case 'v54Hub':
                   Navigator.push(context, MaterialPageRoute(builder: (_) => const V54WorldCommunityPage()));
@@ -961,6 +969,8 @@ class _HomePageState extends State<HomePage> {
             },
             itemBuilder: (context) => [
               const PopupMenuItem(value: 'v58Hub', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('مركز تجربة الملتقى V61'), subtitle: Text('أقسام المجتمع والألعاب والترفيه والإنتاجية'), contentPadding: EdgeInsets.zero)),
+              const PopupMenuItem(value: 'v64Tools', child: ListTile(leading: Icon(Icons.build_circle_outlined), title: Text('صندوق أدوات V64 الشخصي'), subtitle: Text('يوميات وملاحظات ومؤقتات وأدوات نصوص'), contentPadding: EdgeInsets.zero)),
+              const PopupMenuItem(value: 'v65Drafts', child: ListTile(leading: Icon(Icons.edit_note_rounded), title: Text('مسودات منشوراتي V65'), subtitle: Text('كتابة وحفظ وتعديل المنشورات قبل نشرها'), contentPadding: EdgeInsets.zero)),
               const PopupMenuItem(value: 'v56Hub', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('عالم المستقبل V56'), subtitle: Text('دفتر الأحلام والذكريات والقصص والترفيه'), contentPadding: EdgeInsets.zero)),
               const PopupMenuItem(value: 'v54Hub', child: ListTile(leading: Icon(Icons.public_rounded), title: Text('عالم شباب المستقبل V54'), subtitle: Text('مركز المجتمع والإشعارات والإنجازات'), contentPadding: EdgeInsets.zero)),
               const PopupMenuItem(value: 'v53Hub', child: ListTile(leading: Icon(Icons.auto_awesome_mosaic_rounded), title: Text('عالم الملتقى V53'), subtitle: Text('بوابة المجتمع والفعاليات والإنجازات'), contentPadding: EdgeInsets.zero)),
@@ -1121,7 +1131,7 @@ class _MiniNowPlayingBarState extends State<MiniNowPlayingBar> {
                       children: [
                         Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                        Text(item.artist ?? item.album ?? 'ملتقى شباب المستقبل',
+                        Text(item.artist ?? item.album ?? 'عالم الفريدو وفاطمة',
                           maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white70, fontSize: 11)),
                       ],
