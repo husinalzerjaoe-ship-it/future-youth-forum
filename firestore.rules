@@ -787,6 +787,9 @@ service cloud.firestore {
       }
     }
 
+    // V66 media audit: profile photo URLs are stored on publicProfiles; the actual bytes
+    // are uploaded to Supabase forum-media under profiles/{uid}/. Reels upload bytes
+    // under stories/{uid}/ and metadata to this collection. See V66_RULES_AUDIT.md.
     // Permanent vertical community clips support video, still images and animated GIFs.
     match /communityClips/{clipId} {
       allow read: if request.auth != null && accountNotBanned();
