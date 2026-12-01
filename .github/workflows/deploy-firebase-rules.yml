@@ -24,6 +24,7 @@ on:
       - feature/v63-native-call-experience
       - feature/fatima-alfredo-rebrand-v66
       - feature/v66-comprehensive-firestore-rules
+      - feature/v66-free-media-recovery
     paths:
       - 'firestore.rules'
       - 'storage.rules'
