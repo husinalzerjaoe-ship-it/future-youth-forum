@@ -1,4 +1,4 @@
-// Future Youth Forum — comprehensive Firestore security rules (V63).
+// Future Youth Forum — comprehensive Firestore security rules for V66 (retains full V63 feature coverage).
 // This is the deployable rules file referenced by firebase.json.
 // Coverage includes: accounts/profiles/follows/ratings; posts/comments/likes;
 // public, regional, private and room chats; presence/typing/read receipts;
