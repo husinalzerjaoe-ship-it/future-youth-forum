@@ -4,14 +4,14 @@
 -- voice-messages, watch-rooms, shared-files, chat-backgrounds,
 -- anime-wallpapers and music.
 -- Firebase Storage rules do NOT govern this bucket; the app uploads to Supabase.
--- Forum media bucket: 4GB bucket-level ceiling for large watch-room videos.
+-- Free-plan safe cap: 50MB per object. Supabase plan-wide limits still apply.
 -- Supabase global/project plan limits still take precedence (Free projects are capped at 50MB).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'forum-media',
   'forum-media',
   true,
-  4294967296,
+  52428800,
   array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','audio/mp4','audio/aac','audio/mpeg','audio/wav','audio/ogg','audio/flac','application/vnd.android.package-archive','application/octet-stream','application/zip','application/pdf']
 )
 on conflict (id) do update set
