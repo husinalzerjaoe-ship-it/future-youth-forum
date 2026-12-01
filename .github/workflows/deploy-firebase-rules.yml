@@ -22,6 +22,8 @@ on:
       - feature/v61-comprehensive-upgrade
       - feature/v62-ultimate-comprehensive-upgrade
       - feature/v63-native-call-experience
+      - feature/fatima-alfredo-rebrand-v66
+      - feature/v66-comprehensive-firestore-rules
     paths:
       - 'firestore.rules'
       - 'storage.rules'
