@@ -1,3 +1,9 @@
+-- V66 CANONICAL MEDIA STORAGE POLICIES — Supabase Storage bucket `forum-media`.
+-- Covers every uploadForumMedia folder in lib/media_upload_service.dart:
+-- profiles, posts, stories (reels), public-chat, private-chat, regional-chat,
+-- voice-messages, watch-rooms, shared-files, chat-backgrounds,
+-- anime-wallpapers and music.
+-- Firebase Storage rules do NOT govern this bucket; the app uploads to Supabase.
 -- Forum media bucket: 4GB bucket-level ceiling for large watch-room videos.
 -- Supabase global/project plan limits still take precedence (Free projects are capped at 50MB).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
