@@ -100,10 +100,10 @@ Future<String> uploadForumMedia(
     final localFile = File(file.path);
     if (!await localFile.exists()) throw StateError('ملف الفيديو غير موجود على الجهاز.');
     final fileSize = await localFile.length();
-    const maxVideoBytes = 4 * 1024 * 1024 * 1024;
+    const maxVideoBytes = 50 * 1024 * 1024;
     if (fileSize <= 0) throw StateError('ملف الفيديو فارغ ولا يمكن رفعه.');
     if (fileSize > maxVideoBytes) {
-      throw StateError('الحد الأعلى لفيديو غرفة المشاهدة 4GB.');
+      throw StateError('المشروع يعمل بالخطة المجانية؛ الحد الأعلى للملف 50MB حتى لا تحتاج إلى ترقية مدفوعة.');
     }
 
     // Stream large files in TUS chunks rather than loading the whole video
