@@ -1,21 +1,53 @@
-# إصلاح رفع الوسائط بدون نشر Cloud Functions مدفوعة
+# V66 — إصلاح رفع الصور والفيديو والريلز وصورة الحساب
 
-**تحديث:** لم يعد مسار الرفع يعتمد على `role=authenticated` الإضافي. شغّل نسخة SQL المحدّثة من `supabase_public_chat_storage.sql`؛ فهي تسمح بدور قاعدة البيانات `anon` فقط مع التحقق الصارم من Firebase issuer وaudience وUID ومجلد المستخدم. لا تستخدم سياسات كتابة عامة ولا مفاتيح service-role داخل التطبيق.
+## نتيجة مراجعة النسخ
 
-يستخدم التطبيق Firebase Authentication لتسجيل الدخول وSupabase Storage لحفظ الصور والستوريات والفويس. سياسات التخزين تتطلب أن يحتوي Firebase ID token على claim باسم `role=authenticated`.
+- V27: قواعد Firestore أقدم، مع قواعد Storage محدودة.
+- V52: أضاف نظام مقاطع الملتقى والقصص.
+- V63 وV64: توسعت قواعد Firestore لتشمل المجتمع والغرف والوسائط.
+- V66: يحتفظ بتغطية V63/V64 ويضيف مسار نشر مخصصاً للقواعد.
 
-## لماذا فشل الرفع؟
-نشر قواعد Firestore وSQL وحدهما لا يضيفان هذا الـclaim إلى حسابات Firebase القديمة. نشر Cloud Functions يحتاج إعداد فوترة Blaze، لذلك لا نعتمد عليه لهذا الإصلاح.
+## السبب المهم الذي ظهر في الكود
 
-## الحسابات الحالية
-لا يلزم تشغيل سكربت Firebase Admin لمنح claim بعد تحديث SQL. سجّل الخروج والدخول بعد إعداد Firebase Third-party Auth في Supabase.
-1. افتح مشروع Supabase ثم Authentication → Third-Party Auth.
-2. تأكد أن Firebase مفعّل للمشروع `futureyouth-69f8a`.
-3. شغّل SQL المحدّث من `supabase_public_chat_storage.sql`.
-4. سجّل الخروج والدخول في التطبيق، ثم جرّب رفع صورة أو ستوري.
+التطبيق لا يرفع الصور والفيديو إلى Firebase Storage. الملف `lib/media_upload_service.dart` يرفعها إلى Supabase Storage داخل bucket اسمه `forum-media`، باستخدام Firebase ID token للتحقق من هوية المستخدم.
 
-## الحسابات الجديدة
-من دون Cloud Functions أو Firebase Identity Platform blocking triggers، لا يمكن إضافة claim تلقائياً لكل حساب جديد من تطبيق الهاتف بأمان. عند إضافة حسابات جديدة، أعد تشغيل السكربت أعلاه. لا نستخدم سياسة Storage عامة للكتابة ولا نضع مفتاح service-role داخل التطبيق.
+لذلك:
+- نشر `firestore.rules` وحده لا يفتح صلاحية رفع الملفات.
+- ملف `storage.rules` الخاص بـ Firebase لا يتحكم بملفات bucket الموجود في Supabase.
+- يجب تطبيق SQL الموجود في `supabase_public_chat_storage.sql` داخل مشروع Supabase نفسه.
+- يجب أن يكون Firebase مفعّلاً ضمن Supabase Authentication → Third-Party Auth للمشروع `futureyouth-69f8a`.
 
-## غرف مشاهدة يوتيوب
-أضيفت قواعد Firestore لمجموعة `watchRooms` والمشاركين ورسائل الدردشة داخل الغرفة. يجب نشر `firestore.rules` بعد دمج هذا التغيير حتى تعمل المحادثة الجماعية.
+## مسارات الوسائط التي تغطيها سياسة V66
+
+- صورة الملف الشخصي: `profiles/{uid}/...`
+- صور وفيديو المنشورات: `posts/{uid}/...`
+- الريلز/مقاطع الملتقى: `stories/{uid}/...`
+- الدردشة العامة: `public-chat/{uid}/...`
+- الدردشة الخاصة: `private-chat/{uid}/...`
+- الدردشة الإقليمية: `regional-chat/{roomId}/{uid}/...`
+- الرسائل الصوتية: `voice-messages/{uid}/...`
+- غرف المشاهدة: `watch-rooms/{uid}/...`
+- الملفات المشتركة: `shared-files/{uid}/...`
+- خلفيات الدردشة: `chat-backgrounds/{uid}/...`
+- خلفيات الأنمي: `anime-wallpapers/{uid}/...`
+- الموسيقى: `music/{uid}/...`
+
+تتحقق السياسة من Firebase issuer وaudience وUID، وتسمح بالكتابة داخل مجلد صاحب الحساب فقط. القراءة العامة مقتصرة على bucket الوسائط العام حتى تعمل روابط الصور والفيديو المنشورة.
+
+## خطوات التفعيل المطلوبة مرة واحدة في Supabase
+
+1. افتح مشروع Supabase المستخدم من التطبيق.
+2. افتح SQL Editor.
+3. الصق وشغّل الملف `supabase_public_chat_storage.sql` كاملاً.
+4. افتح Authentication → Third-Party Auth وتأكد من تفعيل Firebase للمشروع `futureyouth-69f8a`.
+5. سجّل الخروج والدخول في التطبيق، ثم اختبر رفع صورة ملف شخصي، صورة منشور، فيديو منشور، وريلز.
+
+## حدود الحجم
+
+الكود يسمح عادةً برفع ملفات حتى 50MB، بينما مسار TUS لغرف المشاهدة يطلب حتى 4GB. حد المشروع وخطة Supabase الفعلية يتقدمان على حد bucket؛ الخطة المجانية قد تفرض سقفاً أقل، لذلك لا يعني وجود 4GB في SQL أن الخطة المجانية تقبل فيديو بهذا الحجم.
+
+## ما تم نشره وما لم يتم
+
+- تم نشر قواعد Firestore عبر GitHub Actions بعد نجاح اختبارات المحاكي.
+- نشر Firestore لا ينفّذ SQL في Supabase تلقائياً.
+- لا أستطيع تأكيد تفعيل سياسة Supabase الحية من GitHub وحده؛ يجب تشغيل SQL أعلاه في لوحة Supabase.
