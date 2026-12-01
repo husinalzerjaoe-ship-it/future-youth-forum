@@ -262,6 +262,7 @@ class _CommunityReelTile extends StatefulWidget {
 class _CommunityReelTileState extends State<_CommunityReelTile> {
   VideoPlayerController? _video;
   bool _loading = true;
+  String? _videoError;
   bool _muted = false;
   bool _busy = false;
   final AudioRecorder _commentRecorder = AudioRecorder();
@@ -292,6 +293,8 @@ class _CommunityReelTileState extends State<_CommunityReelTile> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active != widget.active) {
       if (widget.active) {
+        _loading = true;
+        _videoError = null;
         _initializeVideo();
         _recordView();
       } else {
@@ -311,7 +314,10 @@ class _CommunityReelTileState extends State<_CommunityReelTile> {
     }
     final url = (data['videoUrl'] ?? data['mediaUrl'] ?? '').toString();
     if (!url.startsWith('https://')) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() {
+        _loading = false;
+        _videoError = 'رابط الفيديو غير موجود أو غير صالح. أعد رفع المقطع بعد تفعيل التخزين.';
+      });
       return;
     }
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
@@ -326,9 +332,12 @@ class _CommunityReelTileState extends State<_CommunityReelTile> {
       _video = controller;
       setState(() => _loading = false);
       await controller.play();
-    } catch (_) {
+    } catch (error) {
       await controller.dispose();
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() {
+        _loading = false;
+        _videoError = 'تعذر تشغيل الفيديو. تحقق من رابط الملف والتخزين والاتصال.';
+      });
     }
   }
 
@@ -754,6 +763,30 @@ class _CommunityReelTileState extends State<_CommunityReelTile> {
         else if (_loading)
           const Center(
               child: CircularProgressIndicator(color: Colors.white))
+        else if (_videoError != null && (data['mediaType'] ?? 'video') == 'video')
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.cloud_off_outlined, color: Colors.white70, size: 52),
+                  const SizedBox(height: 12),
+                  Text(_videoError!, textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      setState(() { _loading = true; _videoError = null; });
+                      _initializeVideo();
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('إعادة المحاولة'),
+                  ),
+                ],
+              ),
+            ),
+          )
         else
           const Center(
             child: Icon(Icons.video_library_outlined,
