@@ -42,24 +42,46 @@ Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _watchDirectConversati
     _db.collection('conversations').where('memberB', isEqualTo: _uid),
     _db.collection('conversations').where('members', arrayContains: _uid),
   ];
+  const queryNames = ['memberA', 'memberB', 'members'];
   final latest = List<Map<String, QueryDocumentSnapshot<Map<String, dynamic>>>>.generate(3, (_) => {});
+  final succeeded = List<bool>.filled(3, false);
+  final failed = List<String?>.filled(3, null);
   final subscriptions = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
+  bool emittedFatalError = false;
+
   void publish() {
     final merged = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
     for (final group in latest) { merged.addAll(group); }
     controller.add(merged.values.toList());
   }
+
   controller.onListen = () {
     for (var index = 0; index < queries.length; index++) {
       final slot = index;
       subscriptions.add(queries[index].snapshots().listen((snapshot) {
+        succeeded[slot] = true;
         latest[slot] = {for (final doc in snapshot.docs) doc.id: doc};
         publish();
-      }, onError: controller.addError));
+      }, onError: (Object error, StackTrace stack) {
+        failed[slot] = error.toString();
+        // A legacy-schema query can be denied while another membership query
+        // succeeds. Do not fail the entire inbox because one listener failed.
+        if (!succeeded.any((value) => value) &&
+            failed.every((value) => value != null) &&
+            !emittedFatalError) {
+          emittedFatalError = true;
+          controller.addError(StateError(
+            'All private inbox queries failed: ' +
+            List.generate(3, (i) => queryNames[i] + ': ' + failed[i]!).join(' | ')
+          ), stack);
+        }
+      }));
     }
   };
   controller.onCancel = () async {
-    for (final subscription in subscriptions) { await subscription.cancel(); }
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
   };
   return controller.stream;
 }
