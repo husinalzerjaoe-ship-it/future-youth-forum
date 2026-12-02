@@ -224,12 +224,15 @@ class _SideItem extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Focus(
+      autofocus: title == 'الرئيسية',
       child: Builder(builder: (context) {
         final focused = Focus.of(context).hasFocus;
         return Material(
           color: selected || focused ? _purple : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
+            canRequestFocus: true,
+            focusColor: const Color(0x66C5A2FF),
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,
             child: Padding(
