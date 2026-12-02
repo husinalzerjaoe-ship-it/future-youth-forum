@@ -9,7 +9,8 @@ import 'media_upload_service.dart';
 import 'download_service.dart';
 
 class StickerLibraryPage extends StatefulWidget {
-  const StickerLibraryPage({super.key});
+  final bool selectMode;
+  const StickerLibraryPage({super.key, this.selectMode = false});
   @override State<StickerLibraryPage> createState() => _StickerLibraryPageState();
 }
 
@@ -158,7 +159,16 @@ class _StickerLibraryPageState extends State<StickerLibraryPage> {
           itemBuilder: (c, i) {
             final sticker = items[i];
             return InkWell(
-              onTap: () => Navigator.pop(context, sticker),
+              onTap: () {
+                if (widget.selectMode) { Navigator.pop(context, sticker); return; }
+                showModalBottomSheet<void>(context: context, builder: (sheet) => Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: SafeArea(child: Wrap(children: [
+                    ListTile(leading: const Icon(Icons.bookmark_add_outlined), title: const Text('حفظ في ملصقاتي'), onTap: () { Navigator.pop(sheet); _save(pack, sticker); }),
+                    ListTile(leading: const Icon(Icons.download_outlined), title: const Text('تنزيل إلى الجهاز'), onTap: () { Navigator.pop(sheet); _download(sticker); }),
+                  ])),
+                ));
+              },
               child: Container(decoration: BoxDecoration(color: const Color(0xFF302B45), borderRadius: BorderRadius.circular(12)),
                 padding: const EdgeInsets.all(7), child: _preview(sticker)),
             );
