@@ -2485,7 +2485,12 @@ class PostSocialActions extends StatelessWidget {
               title:Text(d['authorName'] as String? ?? 'عضو'),
               subtitle: (d['mediaType'] == 'audio' && d['audioUrl'] is String)
                 ? _VoiceCommentPlayer(url: d['audioUrl'] as String)
-                : Text(d['text'] as String? ?? ''));}).toList());
+                : (d['mediaType'] == 'video' && d['videoUrl'] is String)
+                  ? const Row(children: [Icon(Icons.play_circle_outline), Text('ملصق فيديو')])
+                  : ((d['mediaType'] == 'image' || d['mediaType'] == 'gif') && d['mediaUrl'] is String)
+                    ? Image.network(d['mediaUrl'] as String, height: 92, fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined))
+                    : Text(d['text'] as String? ?? ''));}).toList());
           })),
           SafeArea(child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
             Expanded(child:TextField(controller:controller,maxLength:500,decoration:const InputDecoration(hintText:'اكتب تعليقك...',counterText:'',border:OutlineInputBorder()))),
@@ -2493,6 +2498,36 @@ class PostSocialActions extends StatelessWidget {
               tooltip: 'تسجيل تعليق صوتي',
               onPressed: () => _recordVoiceComment(context, comments, postAuthorId),
               icon: const Icon(Icons.mic_rounded, color: brand),
+            ),
+            IconButton(
+              tooltip: 'إرسال ملصق',
+              onPressed: () async {
+                final sticker = await Navigator.push<Map<String,dynamic>>(
+                  context, MaterialPageRoute(builder: (_) => const StickerLibraryPage(selectMode: true)),
+                );
+                if (sticker == null || !context.mounted) return;
+                final user = FirebaseAuth.instance.currentUser!;
+                final profile = await db.collection('publicProfiles').doc(user.uid).get();
+                final format = (sticker['format'] ?? 'png').toString();
+                final url = (sticker['url'] ?? '').toString();
+                if (url.isEmpty) return;
+                await comments.add({
+                  'text': '', 'authorId': user.uid,
+                  'authorName': profile.data()?['name'] ?? user.displayName ?? 'عضو',
+                  'mediaType': format == 'gif' ? 'gif' : format == 'mp4' ? 'video' : 'image',
+                  if (format == 'mp4') 'videoUrl': url else 'mediaUrl': url,
+                  'mediaFormat': format, 'createdAt': FieldValue.serverTimestamp(),
+                });
+                if (postAuthorId.isNotEmpty && postAuthorId != user.uid) {
+                  await db.collection('notifications').add({
+                    'recipientId': postAuthorId, 'actorId': user.uid,
+                    'actorName': profile.data()?['name'] ?? user.displayName ?? 'عضو',
+                    'type': 'comment', 'text': 'أرسل ملصقاً على منشورك',
+                    'read': false, 'createdAt': FieldValue.serverTimestamp(),
+                  });
+                }
+              },
+              icon: const Icon(Icons.emoji_emotions_outlined, color: brand),
             ),
             IconButton.filled(onPressed:() async {
               final value=controller.text.trim();if(value.isEmpty)return;
