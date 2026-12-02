@@ -2329,6 +2329,29 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
     }
 
+    match /sharedSpaces/{spaceId}/strokes/{strokeId} {
+      allow read: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima';
+      allow create: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima'
+        && request.resource.data.keys().hasOnly(['points','color','ownerId','ownerName','createdAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.points is list
+        && request.resource.data.points.size() >= 2
+        && request.resource.data.points.size() <= 200
+        && request.resource.data.points[0] is map
+        && request.resource.data.points[0].x is number
+        && request.resource.data.points[0].y is number
+        && request.resource.data.color is int
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima'
+        && resource.data.ownerId == request.auth.uid;
+    }
+
     // V26 gaming guide, local game library notes and wallpaper favourites use
     // SharedPreferences. They do not create Firestore records, so no permissive
     // client-writable cloud collection is added until a synced schema is designed.
