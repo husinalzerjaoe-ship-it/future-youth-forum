@@ -52,7 +52,8 @@ class _LibraryState extends State<_Library>{
  bool adultUnlocked=false,onlyFavorites=false;
  static const types=['الكل','فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'];
  String query='';
- @override void initState(){super.initState();onlyFavorites=widget.favoritesOnly;}\n @override void dispose(){search.dispose();super.dispose();}
+ @override void initState(){super.initState();onlyFavorites=widget.favoritesOnly;}
+ @override void dispose(){search.dispose();super.dispose();}
  Future<void> _unlockAdults() async{
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:const Text('فتح تصنيف +18'),
