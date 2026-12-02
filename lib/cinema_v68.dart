@@ -122,80 +122,88 @@ class _AdminIndexState extends State<_AdminIndex>{
  @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف مصادر تملك حق استخدامها. لا نستضيف ملفات فيديو لتجنب الكلفة.'),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,decoration:const InputDecoration(labelText:'السنة')),TextField(controller:poster,decoration:const InputDecoration(labelText:'الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط تشغيل مرخص HTTPS')),TextField(controller:date,decoration:const InputDecoration(labelText:'موعد الإصدار YYYY-MM-DD')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ الحفظ':'إضافة العمل'))]);}
 }
 
+
 class _OpenCatalog extends StatefulWidget {
  const _OpenCatalog();
  @override State<_OpenCatalog> createState()=>_OpenCatalogState();
 }
 class _OpenCatalogState extends State<_OpenCatalog> {
  final search=TextEditingController();
- String category='أفلام';
- bool busy=false;
+ String category='الأكثر مشاهدة';
+ bool busy=false,adultUnlocked=false;
  String? error;
  List<Map<String,dynamic>> rows=[];
+ int page=1;
+ static const categories=['الأكثر مشاهدة','أفلام كلاسيكية','رسوم وأنمي','وثائقيات','أفلام قصيرة','مسلسلات','أفلام عربية'];
  @override void initState(){super.initState();load();}
  @override void dispose(){search.dispose();super.dispose();}
  String get query {
   final term=search.text.trim();
-  final kind=category=='أنمي ورسوم'?'animation OR cartoon OR anime':category=='وثائقيات'?'documentary OR history OR science':'feature film';
-  final base='mediatype:movies AND licenseurl:*publicdomain*';
-  return term.isEmpty?base+' AND ('+kind+')':base+' AND "'+term+'"';
+  String q='mediatype:movies AND licenseurl:*publicdomain*';
+  if(category=='أفلام كلاسيكية')q+=' AND collection:feature_films';
+  if(category=='رسوم وأنمي')q+=' AND (subject:animation OR subject:cartoon OR subject:anime)';
+  if(category=='وثائقيات')q+=' AND (subject:documentary OR subject:history OR subject:science)';
+  if(category=='أفلام قصيرة')q+=' AND (subject:short OR runtime:[0 TO 1800])';
+  if(category=='مسلسلات')q+=' AND (subject:television OR subject:tv OR subject:series)';
+  if(category=='أفلام عربية')q+=' AND (language:Arabic OR subject:Arabic)';
+  if(term.isNotEmpty)q+=' AND "'+term.replaceAll('"','')+'"';
+  return q;
  }
- Future<void> load() async {
+ Future<void> load({bool more=false}) async {
+  if(busy)return;
   setState(()=>{busy=true,error=null});
-  try {
-   final uri=Uri.https('archive.org','/advancedsearch.php',{'q':query,'fl[]':'identifier,title,year,description,licenseurl','rows':'30','page':'1','output':'json','sort[]':'downloads desc'});
-   final response=await http.get(uri,headers:{'User-Agent':'FutureYouthForumCinema/1.0'}).timeout(const Duration(seconds:25));
-   if(response.statusCode!=200) throw Exception('خدمة المكتبة غير متاحة حالياً ('+response.statusCode.toString()+')');
-   final decoded=jsonDecode(utf8.decode(response.bodyBytes)) as Map<String,dynamic>;
-   final docs=((decoded['response'] as Map?)?['docs'] as List?)??[];
+  if(!more){page=1;rows=[];}else{page++;}
+  try{
+   final uri=Uri.https('archive.org','/advancedsearch.php',{'q':query,'fl[]':'identifier,title,year,licenseurl','rows':'35','page':page.toString(),'output':'json','sort[]':'downloads desc'});
+   final res=await http.get(uri).timeout(const Duration(seconds:25));
+   if(res.statusCode!=200)throw Exception('Archive unavailable: '+res.statusCode.toString());
+   final json=jsonDecode(utf8.decode(res.bodyBytes)) as Map<String,dynamic>;
+   final docs=((json['response'] as Map?)?['docs'] as List?)??[];
    final found=<Map<String,dynamic>>[];
-   for(final raw in docs.take(18)){
+   for(final raw in docs){
     if(raw is! Map)continue;
-    final id=(raw['identifier']??'').toString();
-    if(id.isEmpty)continue;
-    try {
-     final meta=await http.get(Uri.https('archive.org','/metadata/'+id)).timeout(const Duration(seconds:18));
-     if(meta.statusCode!=200)continue;
-     final data=jsonDecode(utf8.decode(meta.bodyBytes)) as Map<String,dynamic>;
-     final files=((data['files'] as List?)??[]);
+    final id=(raw['identifier']??'').toString();if(id.isEmpty)continue;
+    try{
+     final mr=await http.get(Uri.https('archive.org','/metadata/'+id)).timeout(const Duration(seconds:15));
+     if(mr.statusCode!=200)continue;
+     final md=jsonDecode(utf8.decode(mr.bodyBytes)) as Map<String,dynamic>;
+     final files=(md['files'] as List?)??[];
      final playable=files.whereType<Map>().where((x){
-      final name=(x['name']??'').toString().toLowerCase();
-      final format=(x['format']??'').toString().toLowerCase();
+      final n=(x['name']??'').toString().toLowerCase(),fmt=(x['format']??'').toString().toLowerCase();
       final size=int.tryParse((x['size']??'0').toString())??0;
-      return name.endsWith('.mp4') && !name.contains('_thumb') && size>1000000 && (format.contains('mpeg4')||format.contains('h.264')||format.contains('mp4'));
+      return n.endsWith('.mp4')&&!n.contains('_thumb')&&size>1000000&&(fmt.contains('mpeg4')||fmt.contains('h.264')||fmt.contains('mp4'));
      }).toList();
      if(playable.isEmpty)continue;
      playable.sort((a,b)=>(int.tryParse((b['size']??'0').toString())??0).compareTo(int.tryParse((a['size']??'0').toString())??0));
-     final file=(playable.first['name']??'').toString();
-     final subtitles=files.whereType<Map>().where((x){
-      final n=(x['name']??'').toString().toLowerCase();
-      return (n.endsWith('.srt')||n.endsWith('.vtt'))&&(n.contains('arab')||n.contains('ara')||n.contains('ar_'));
-     }).map((x)=>(x['name']??'').toString()).toList();
-     found.add({'id':id,'title':(raw['title']??id).toString(),'year':(raw['year']??'').toString(),'url':'https://archive.org/download/'+id+'/'+Uri.encodeComponent(file),'poster':'https://archive.org/services/img/'+id,'arabicSubtitleFiles':subtitles});
-    } catch(e){debugPrint('Archive item skipped: '+e.toString());}
+     final filename=(playable.first['name']??'').toString();
+     final subs=files.whereType<Map>().where((x){final n=(x['name']??'').toString().toLowerCase();return(n.endsWith('.srt')||n.endsWith('.vtt'))&&(n.contains('arab')||n.contains('ara')||n.contains('ar_'));}).toList();
+     found.add({'title':(raw['title']??id).toString(),'year':(raw['year']??'').toString(),'url':'https://archive.org/download/'+id+'/'+Uri.encodeComponent(filename),'poster':'https://archive.org/services/img/'+id,'arabicSub':subs.isNotEmpty});
+    }catch(e){debugPrint('Skipped item: '+e.toString());}
    }
-   if(!mounted)return;
-   setState(()=>rows=found);
-  } catch(e){if(mounted)setState(()=>error=e.toString());}
+   if(mounted)setState(()=>rows=more?[...rows,...found]:found);
+  }catch(e){if(mounted)setState(()=>error=e.toString());}
   finally{if(mounted)setState(()=>busy=false);}
  }
+ Future<void> unlockAdult()async{
+  final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تصنيف +18'),content:const Text('للبالغين فقط. هل تؤكد أن عمرك 18 سنة أو أكثر؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('رجوع')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('أؤكد 18+'))]));
+  if(ok==true&&mounted)setState(()=>adultUnlocked=true);
+ }
+ Widget adultList()=>StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').where('ageRating',isEqualTo:'18+').limit(60).snapshots(),builder:(c,s){
+  if(!s.hasData)return const Center(child:CircularProgressIndicator());
+  final docs=s.data!.docs;
+  if(docs.isEmpty)return const Center(child:Text('لا توجد أعمال مصنفة +18 حالياً.'));
+  return GridView.builder(itemCount:docs.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.68),itemBuilder:(c,i){final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString();return Card(child:ListTile(title:Text((x['title']??'').toString()),subtitle:const Text('18+'),onTap:()=>_details(c,d)));});
+ });
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Column(children:[
-  Padding(padding:const EdgeInsets.fromLTRB(12,10,12,4),child:TextField(controller:search,onSubmitted:(_)=>load(),decoration:InputDecoration(hintText:'ابحث عن فيلم أو رسوم متحركة...',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:load,icon:const Icon(Icons.arrow_forward)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14))))),
-  Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Wrap(spacing:6,children:['أفلام','أنمي ورسوم','وثائقيات'].map((x)=>ChoiceChip(label:Text(x),selected:category==x,onSelected:(_){setState(()=>category=x);load();})).toList())),
-  const Padding(padding:EdgeInsets.all(8),child:Text('كتالوج مجاني من أرشيف الإنترنت للأعمال الموسومة بالنطاق العام. المحتوى الحديث محدود، والترجمة العربية غير مضمونة؛ لا نعرضه على أنه مدبلج أو مترجم إلا إذا تحقق ذلك.',style:TextStyle(fontSize:11,color:Colors.grey))),
-  if(busy)const LinearProgressIndicator(),
-  if(error!=null)Padding(padding:const EdgeInsets.all(12),child:Text('تعذر جلب المحتوى: '+error!)),
-  Expanded(child:rows.isEmpty&&!busy?const Center(child:Text('ماكو نتائج قابلة للتشغيل حالياً. جرّب بحثاً آخر.')):GridView.builder(padding:const EdgeInsets.all(10),itemCount:rows.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.68,crossAxisSpacing:8,mainAxisSpacing:8),itemBuilder:(c,i){
-   final x=rows[i],subs=x['arabicSubtitleFiles'] as List;
-   return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:x['title'].toString()))),child:Column(children:[
-    Expanded(child:Image.network(x['poster'].toString(),width:double.infinity,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback())),
-    Padding(padding:const EdgeInsets.all(7),child:Column(children:[
-     Text(x['title'].toString(),maxLines:2,overflow:TextOverflow.ellipsis),
-     Text('نطاق عام • '+x['year'].toString(),style:const TextStyle(fontSize:10,color:Colors.grey)),
-     Text(subs.isNotEmpty?'ملف ترجمة عربية موجود':'بدون ترجمة عربية مؤكدة',style:TextStyle(fontSize:10,color:subs.isNotEmpty?Colors.green:Colors.orange)),
-     const Text('اضغط للمشاهدة',style:TextStyle(fontSize:11,fontWeight:FontWeight.bold))
-    ]))
-   ])));
-  })),
+  Padding(padding:const EdgeInsets.all(8),child:TextField(controller:search,onSubmitted:(_)=>load(),decoration:const InputDecoration(hintText:'ابحث عن فيلم أو رسوم أو مسلسل',prefixIcon:Icon(Icons.search)))),
+  SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,children:[...categories.map((x)=>ChoiceChip(label:Text(x),selected:category==x,onSelected:(_){setState(()=>category=x);load();})),ChoiceChip(label:const Text('+18'),selected:category=='+18',onSelected:(_){setState(()=>category='+18');unlockAdult();})])),
+  if(category=='+18')Expanded(child:adultUnlocked?adultList():const Center(child:Text('أكد العمر لفتح القسم.')))
+  else ...[
+   const Padding(padding:EdgeInsets.all(7),child:Text('محتوى مجاني من النطاق العام. الترجمة العربية تظهر فقط عند العثور على ملف ترجمة عربي.',style:TextStyle(fontSize:11,color:Colors.grey))),
+   if(busy)const LinearProgressIndicator(),
+   if(error!=null)Text('تعذر التحميل: '+error!),
+   Expanded(child:rows.isEmpty&&!busy?const Center(child:Text('لا توجد نتائج قابلة للتشغيل بهذا التصنيف.')):GridView.builder(padding:const EdgeInsets.all(8),itemCount:rows.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.68,crossAxisSpacing:8,mainAxisSpacing:8),itemBuilder:(c,i){final x=rows[i];return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:x['title'].toString()))),child:Column(children:[Expanded(child:Image.network(x['poster'].toString(),fit:BoxFit.cover,width:double.infinity,errorBuilder:(_,__,___)=>_fallback())),Padding(padding:const EdgeInsets.all(7),child:Column(children:[Text(x['title'].toString(),maxLines:2,overflow:TextOverflow.ellipsis),Text(x['year'].toString(),style:const TextStyle(fontSize:10)),Text(x['arabicSub']==true?'ترجمة عربية متوفرة':'الترجمة غير مؤكدة',style:const TextStyle(fontSize:10))]))]))})),
+   if(!busy)TextButton.icon(onPressed:()=>load(more:true),icon:const Icon(Icons.expand_more),label:const Text('تحميل المزيد'))
+  ]
  ]));
 }
