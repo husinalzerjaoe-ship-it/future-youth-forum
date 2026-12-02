@@ -104,7 +104,7 @@ class _PlayerIndex extends StatelessWidget{const _PlayerIndex();@override Widget
  final docs=s.data!.docs.where((d)=>d.data()['completed']!=true&&((d.data()['url']??'').toString().startsWith('https://'))).toList();
  if(docs.isEmpty)return const Center(child:Text('ما عندك مشاهدات غير مكتملة حالياً.'));
  return ListView(children:docs.map((d){final x=d.data(),p=(x['positionMs'] as num?)?.toInt()??0,dur=(x['durationMs'] as num?)?.toInt()??0;final progress=dur>0?(p/dur).clamp(0.0,1.0):0.0;
- return Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_accent,size:34),title:Text((x['title']??'عمل سينمائي').toString()),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text((x['episodeTitle']??'متابعة المشاهدة').toString()),const SizedBox(height:5),LinearProgressIndicator(value:progress)]),trailing:const Icon(Icons.chevron_left),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:(x['episodeTitle']??x['title']??'').toString(),titleId:d.id))));
+ return Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_accent,size:34),title:Text((x['title']??'عمل سينمائي').toString()),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text((x['episodeTitle']??'متابعة المشاهدة').toString()),const SizedBox(height:5),LinearProgressIndicator(value:progress)]),trailing:const Icon(Icons.chevron_left),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:(x['episodeTitle']??x['title']??'').toString(),titleId:d.id)))));
  }).toList());
  });
 }}
