@@ -237,7 +237,7 @@ class _FutureYouthBootstrapState extends State<FutureYouthBootstrap> {
                   const Icon(Icons.groups_rounded, size: 64, color: Color(0xFFB9AEFF)),
                   const SizedBox(height: 18),
                   const Text(
-                    'عالم الفريدو وفاطمة',
+                    'LoveVerse',
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
@@ -336,7 +336,7 @@ class _FutureYouthAppState extends State<FutureYouthApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'عالم الفريدو وفاطمة',
+    title: 'LoveVerse',
     themeMode: ThemeMode.dark,
     theme: ThemeData(
       useMaterial3: true,
@@ -424,7 +424,7 @@ class _AnimatedIntroScreen extends StatelessWidget {
               child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFFE4DEFF), size: 54),
             ),
             const SizedBox(height: 22),
-            const Text('عالم الفريدو وفاطمة',
+            const Text('LoveVerse',
               style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
             const Text('مساحة تجمع الأصدقاء والإبداع',
@@ -573,7 +573,7 @@ class _AuthPageState extends State<AuthPage> {
                   child: const Icon(Icons.groups_rounded, color: Colors.white, size: 54),
                 ),
                 const SizedBox(height: 18),
-                const Text('عالم الفريدو وفاطمة', textAlign: TextAlign.center,
+                const Text('LoveVerse', textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .2)),
                 const SizedBox(height: 7),
                 Text('مساحتك • أصدقاؤك • اهتماماتك', textAlign: TextAlign.center,
@@ -774,7 +774,7 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('عالم الفريدو وفاطمة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+              Text('LoveVerse', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
               Text('مجتمعنا • ترفيهنا • ذكرياتنا', style: TextStyle(fontSize: 10, color: Colors.white60)),
             ],
           ),
@@ -1184,7 +1184,7 @@ class _MiniNowPlayingBarState extends State<MiniNowPlayingBar> {
                       children: [
                         Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                        Text(item.artist ?? item.album ?? 'عالم الفريدو وفاطمة',
+                        Text(item.artist ?? item.album ?? 'LoveVerse',
                           maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white70, fontSize: 11)),
                       ],
