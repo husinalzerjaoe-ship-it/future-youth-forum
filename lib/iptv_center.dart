@@ -312,7 +312,7 @@ class _IptvCenterPageState extends State<IptvCenterPage> {
   @override Widget build(BuildContext context){
     final visible=_visible;
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
-      appBar:AppBar(title:const Text('مركز التلفزيون وIPTV'),actions:[
+      appBar:widget.tvMode?null:AppBar(title:const Text('مركز التلفزيون وIPTV'),actions:[
         IconButton(tooltip:'مكتبة الأفلام والمسلسلات والأنمي',onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const IptvEntertainmentLibraryPage())),icon:const Icon(Icons.video_library_rounded)),
         IconButton(tooltip:'تحديث المصادر',onPressed:_busy?null:_refreshAllSources,icon:const Icon(Icons.refresh_rounded)),
         IconButton(tooltip:'دليل البرامج',onPressed:_showEpgGuide,icon:const Icon(Icons.calendar_month_rounded)),
@@ -321,7 +321,7 @@ class _IptvCenterPageState extends State<IptvCenterPage> {
         IconButton(tooltip:'إدارة المصادر',onPressed:_manageSources,icon:const Icon(Icons.playlist_add_check)),
         IconButton(tooltip:'استيراد ملف',onPressed:_busy?null:_importFile,icon:const Icon(Icons.file_open)),
       ]),
-      body:_loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(14),children:[
+      body:_loading?const Center(child:CircularProgressIndicator()):widget.tvMode?_TvIptvScreen(channels:visible):ListView(padding:const EdgeInsets.all(14),children:[
         _hero(),const SizedBox(height:12),
         Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           const Text('إضافة قائمة من رابط',style:TextStyle(fontWeight:FontWeight.w900)),const SizedBox(height:8),
@@ -367,6 +367,119 @@ class _IptvCenterPageState extends State<IptvCenterPage> {
     const SizedBox(height:10),Text(_allChannels.length.toString()+' قناة • '+_channels.map((e)=>e.source).toSet().length.toString()+' مصدر محلي • '+_sharedChannels.length.toString()+' قناة مشتركة',style:const TextStyle(color:Colors.white)),
     const SizedBox(height:12),Wrap(spacing:8,runSpacing:8,children:[...(widget.tvMode ? <Widget>[] : <Widget>[FilledButton.icon(onPressed:()=>_openWatchParty(),icon:const Icon(Icons.groups_rounded),label:const Text('غرف مشاهدة IPTV مع الأصدقاء'))]),OutlinedButton.icon(onPressed:_showEpgGuide,icon:const Icon(Icons.calendar_month),label:Text('دليل البرامج ('+_programs.length.toString()+')'))]), 
   ]));
+
+class _TvIptvScreen extends StatefulWidget {
+  const _TvIptvScreen({required this.channels});
+  final List<IptvChannel> channels;
+  @override State<_TvIptvScreen> createState()=>_TvIptvScreenState();
+}
+class _TvIptvScreenState extends State<_TvIptvScreen> {
+  final _search=TextEditingController();
+  VideoPlayerController? _player;
+  IptvChannel? _selected;
+  String _query='';
+  bool _loading=false;
+  String? _error;
+  int _request=0;
+  List<IptvChannel> get _filtered => widget.channels.where((c) =>
+    _query.isEmpty || c.name.toLowerCase().contains(_query.toLowerCase()) ||
+    c.group.toLowerCase().contains(_query.toLowerCase())).toList();
+  @override void dispose(){_search.dispose();_player?.dispose();super.dispose();}
+  Future<void> _play(IptvChannel channel) async {
+    if (_selected?.url==channel.url && _player?.value.isInitialized==true) return;
+    final request=++_request;
+    final old=_player; _player=null; await old?.dispose();
+    if(!mounted)return;
+    setState(()=>{_selected=channel,_loading=true,_error=null});
+    try {
+      final uri=Uri.parse(channel.url);
+      if(!{'http','https'}.contains(uri.scheme)||uri.host.isEmpty) throw const FormatException();
+      final player=VideoPlayerController.networkUrl(uri,httpHeaders:const {
+        'User-Agent':'Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
+        'Accept':'*/*',
+      });
+      _player=player;
+      await player.initialize().timeout(const Duration(seconds:35));
+      if(!mounted||request!=_request){await player.dispose();return;}
+      await player.play();
+      if(mounted)setState(()=>_loading=false);
+    } catch(e) {
+      if(mounted&&request==_request)setState(()=>{_loading=false,_error='تعذر تشغيل هذه القناة. جرّب قناة أخرى أو تحقق من الرابط.'});
+    }
+  }
+  @override Widget build(BuildContext context) {
+    final channels=_filtered;
+    return Directionality(textDirection:TextDirection.rtl,child:ColoredBox(
+      color:Colors.black,
+      child:SafeArea(child:Row(children:[
+        SizedBox(width:MediaQuery.sizeOf(context).width*.29,child:Container(
+          decoration:const BoxDecoration(color:Color(0xFF10101B),border:Border(left:BorderSide(color:Color(0x553F3B64)))),
+          child:Column(children:[
+            Padding(padding:const EdgeInsets.fromLTRB(12,12,12,8),child:TextField(
+              controller:_search,onChanged:(v)=>setState(()=>_query=v),
+              style:const TextStyle(color:Colors.white,fontSize:16),
+              decoration:InputDecoration(
+                hintText:'بحث عن قناة',prefixIcon:const Icon(Icons.search,color:Colors.white70),
+                filled:true,fillColor:const Color(0xFF242238),
+                border:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide.none),
+              ),
+            )),
+            Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:4),
+              child:Row(children:[const Icon(Icons.live_tv,color:Color(0xFFB99AFF),size:18),const SizedBox(width:7),
+                Expanded(child:Text('القنوات ('+channels.length.toString()+')',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w900))),
+              ])),
+            Expanded(child:channels.isEmpty?const Center(child:Text('لا توجد قنوات مطابقة',style:TextStyle(color:Colors.white70))):
+              ListView.builder(itemCount:channels.length,itemBuilder:(context,index){
+                final channel=channels[index],selected=_selected?.url==channel.url;
+                return Padding(padding:const EdgeInsets.symmetric(horizontal:7,vertical:2),child:Focus(
+                  autofocus:index==0&&_selected==null,
+                  onFocusChange:(focused){if(focused)_play(channel);},
+                  child:Builder(builder:(context){
+                    final focused=Focus.of(context).hasFocus;
+                    return Material(color:selected||focused?const Color(0xFF49327A):Colors.transparent,
+                      borderRadius:BorderRadius.circular(10),child:InkWell(
+                        onTap:()=>_play(channel),
+                        child:Container(
+                          padding:const EdgeInsets.symmetric(horizontal:9,vertical:10),
+                          decoration:BoxDecoration(borderRadius:BorderRadius.circular(10),
+                            border:Border.all(color:focused?const Color(0xFFFFD88A):Colors.transparent,width:2)),
+                          child:Row(children:[
+                            ClipRRect(borderRadius:BorderRadius.circular(6),child:Container(width:34,height:34,color:const Color(0xFF292638),
+                              child:channel.logo.startsWith('http')?Image.network(channel.logo,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.tv,color:Colors.white70,size:19)):const Icon(Icons.tv,color:Colors.white70,size:19))),
+                            const SizedBox(width:9),
+                            Expanded(child:Text(channel.name,maxLines:1,overflow:TextOverflow.ellipsis,
+                              style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700,fontSize:14))),
+                            if(selected)const Icon(Icons.equalizer,color:Color(0xFFFFD88A),size:18),
+                          ]),
+                        ),
+                      ),
+                    );
+                  }),
+                ));
+              })),
+          ]),
+        )),
+        Expanded(child:Stack(fit:StackFit.expand,children:[
+          if(_player?.value.isInitialized==true)VideoPlayer(_player!)
+          else const Center(child:Icon(Icons.live_tv_rounded,color:Colors.white24,size:110)),
+          if(_loading)const Center(child:CircularProgressIndicator(color:Colors.white))
+          else if(_error!=null)Center(child:Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(color:const Color(0xDD171421),borderRadius:BorderRadius.circular(16)),child:Column(mainAxisSize:MainAxisSize.min,children:[
+            const Icon(Icons.error_outline,color:Colors.orangeAccent,size:42),const SizedBox(height:10),
+            Text(_error!,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:16)),
+            const SizedBox(height:12),FilledButton(onPressed:_selected==null?null:()=>_play(_selected!),child:const Text('إعادة المحاولة')),
+          ]))),
+          if(_selected!=null)Positioned(right:18,bottom:14,left:18,child:Row(children:[
+            Expanded(child:Text(_selected!.name,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:17),maxLines:1,overflow:TextOverflow.ellipsis)),
+            if(_player?.value.isInitialized==true)ValueListenableBuilder<VideoPlayerValue>(valueListenable:_player!,builder:(_,v,__)=>IconButton.filledTonal(
+              onPressed:()=>v.isPlaying?_player!.pause():_player!.play(),
+              icon:Icon(v.isPlaying?Icons.pause:Icons.play_arrow))),
+          ])),
+        ])),
+      ])),
+    ));
+  }
+}
+
   Widget _channelTile(IptvChannel c)=>Card(margin:const EdgeInsets.only(bottom:7),child:ListTile(
     leading:ClipRRect(borderRadius:BorderRadius.circular(9),child:Container(width:46,height:46,color:Theme.of(context).colorScheme.surfaceContainerHighest,padding:const EdgeInsets.all(5),child:c.logo.startsWith('https://')?Image.network(c.logo,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.tv)):const Icon(Icons.tv))),
     title:Text(c.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800)),
