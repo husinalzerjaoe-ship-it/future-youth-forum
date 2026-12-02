@@ -169,6 +169,14 @@ jobs:
         env:
           ACTIVEPIECES_WEBHOOK_URL: ${{ secrets.ACTIVEPIECES_WEBHOOK_URL }}
         run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          Path("/tmp/assistant-dart-defines.json").write_text(
+              json.dumps({"ACTIVEPIECES_WEBHOOK_URL": os.environ.get("ACTIVEPIECES_WEBHOOK_URL", "").strip()})
+          )
+          PY
           flutter build apk --release --dart-define=LOVEVERSE_TV=true --dart-define-from-file=/tmp/assistant-dart-defines.json
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/loveverse-tv-release.apk
           test -s build/app/outputs/flutter-apk/loveverse-tv-release.apk
