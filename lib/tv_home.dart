@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tv_football_center.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'game_center.dart';
 import 'match_center.dart';
@@ -20,8 +21,8 @@ class LoveVerseTvHomePage extends StatelessWidget {
           const Color(0xFF9B35F5), cinema),
       _TvDestination('مركز الألعاب', 'ألعاب وتحديات متنوعة', Icons.sports_esports_rounded,
           const Color(0xFF8136D9), const GameCenterPage()),
-      _TvDestination('نتائج المباريات', 'آخر النتائج ومتابعة اللقاءات', Icons.emoji_events_rounded,
-          const Color(0xFFE9A51A), const MatchCenterPage()),
+      _TvDestination('عالم كرة القدم', 'مصادر رسمية ونتائج ومصادرك الخاصة', Icons.sports_soccer_rounded,
+          const Color(0xFF16834A), const TvFootballCenterPage()),
     ];
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -54,8 +55,8 @@ class LoveVerseTvHomePage extends StatelessWidget {
                         onTap: () => _open(context, cinema)),
                       _SideItem(icon: Icons.sports_esports_rounded, title: 'الألعاب',
                         onTap: () => _open(context, const GameCenterPage())),
-                      _SideItem(icon: Icons.emoji_events_rounded, title: 'نتائج المباريات',
-                        onTap: () => _open(context, const MatchCenterPage())),
+                      _SideItem(icon: Icons.sports_soccer_rounded, title: 'عالم كرة القدم',
+                        onTap: () => _open(context, const TvFootballCenterPage())),
                       const Spacer(),
                       _SideItem(icon: Icons.logout_rounded, title: 'تسجيل الخروج',
                         onTap: () => FirebaseAuth.instance.signOut()),
