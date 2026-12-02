@@ -2571,3 +2571,4 @@ service cloud.firestore {
 }
 
 // Deployment trigger: publish the current member-scoped Firestore rules.
+// TV compatibility: individual playback progress and the shared published cinema catalogue use these same account-scoped rules; TV does not require chat or watch-sync permissions.
