@@ -18,7 +18,7 @@ class LoveVerseTvHomePage extends StatelessWidget {
       _TvDestination('نتائج المباريات', 'مركز النتائج ومتابعة اللقاءات', Icons.sports_soccer_rounded,
           const Color(0xFF2375C9), const MatchCenterPage()),
       _TvDestination('سينما الملتقى', 'أفلام ومسلسلات وأنمي وغرف مشاهدة', Icons.movie_creation_rounded,
-          const Color(0xFFB34F87), const CinemaV68Page()),
+          const Color(0xFFB34F87), const CinemaV68Page(tvMode: true)),
     ];
 
     return Directionality(
