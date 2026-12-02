@@ -6,7 +6,6 @@ on:
       - feature/v75-universal-media-player
     paths:
       - 'firestore.rules'
-      - 'firestore.indexes.json'
       - 'firebase.json'
       - '.github/workflows/deploy-firestore-rules.yml'
   workflow_dispatch:
@@ -25,9 +24,8 @@ jobs:
         run: |
           test -f firebase.json
           test -f firestore.rules
-          test -f firestore.indexes.json
-          node -e "const c=require('./firebase.json'); if(c.firestore?.rules !== 'firestore.rules' || c.firestore?.indexes !== 'firestore.indexes.json') process.exit(1)"
-          echo "Firestore rules and indexes configuration verified."
+          node -e "const c=require('./firebase.json'); if(c.firestore?.rules !== 'firestore.rules') process.exit(1)"
+          echo "Firestore rules configuration verified."
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
@@ -42,11 +40,10 @@ jobs:
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
 
-      - name: Deploy Firestore rules and indexes
-        run: firebase deploy --only firestore:rules,firestore:indexes --project futureyouth-69f8a --non-interactive
+      - name: Deploy Firestore rules only
+        run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
 
       - name: Deployment confirmation
-        run: echo "Firestore rules and indexes deployment completed for futureyouth-69f8a."
+        run: echo "Firestore rules deployment completed for futureyouth-69f8a."
 
-# Trigger a fresh deployment for the cinema catalogue index update.
-# Deploy both Firestore security rules and composite indexes for LoveVerse TV.
+# Keep index deployment separate until the Firebase service account has index-admin permission.
