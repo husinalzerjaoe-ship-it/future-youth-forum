@@ -7,7 +7,8 @@
 // games/invites/rooms/tournaments/clubs/community discussions;
 // shared files/watch parties; IPTV shared playlists and private libraries;
 // coin wallets/top-up requests; developer links/chat controls; and V63 call signaling.
-// V75 adds legacy-compatible DM inbox authorization and founder-managed cosmetic gifting.
+// V75.1: retain legacy-compatible DM inbox authorization for the three split inbox queries (memberA, memberB, members array), nested message/typing/read-receipt access, and founder-managed cosmetic gifting.
+// Deployment is scoped to Firestore rules only; Firebase Storage rules are unchanged.
 // Local-only preferences, cached lists, and on-device game data do not need Firestore rules.
 // Firestore denies every unmatched path by default; no blanket authenticated write rule is used.
 // Storage rules and Supabase RLS are separate systems and are NOT controlled by this file.
