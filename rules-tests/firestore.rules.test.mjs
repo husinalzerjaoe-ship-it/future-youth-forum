@@ -43,7 +43,7 @@ test('the private inbox array-contains query lists only the signed-in member con
 
   const inboxQuery = (uid) => query(
     collection(user(uid), 'conversations'),
-    where('members', 'array-contains', uid),
+    or(where('memberA', '==', uid), where('memberB', '==', uid)),
   );
   const aliceInbox = await getDocs(inboxQuery('alice'));
   assert.equal(aliceInbox.size, 2);
