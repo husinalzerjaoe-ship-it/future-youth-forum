@@ -73,6 +73,21 @@ test('legacy private conversations migrate safely and restore full two-member me
   const results = await getDocs(inbox);
   assert.equal(results.size, 1);
   const legacyRef = doc(user('alice'), 'conversations/legacy-alice-bob');
+  // Legacy two-field conversations must support chat and inbox preview
+  // updates even before the app performs the canonical members migration.
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/messages/pre-migration'), {
+    senderId: 'alice', senderName: 'Alice', senderRole: 'member',
+    type: 'text', text: 'قبل الترحيل', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(legacyRef, {
+    lastMessage: 'قبل الترحيل', updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/typing/alice'), {
+    uid: 'alice', typing: true, updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'conversations/legacy-alice-bob/readReceipts/bob'), {
+    uid: 'bob', lastReadMessageId: 'pre-migration', lastReadAt: serverTimestamp(),
+  }));
   await assertSucceeds(updateDoc(legacyRef, {
     members: ['alice', 'bob'],
   }));
