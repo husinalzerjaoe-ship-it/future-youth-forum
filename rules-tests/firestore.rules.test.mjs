@@ -36,14 +36,14 @@ async function seed(path, data) {
   });
 }
 
-test('the inbox OR query lists only conversations indexed to the signed-in member', async () => {
+test('the private inbox array-contains query lists only the signed-in member conversations', async () => {
   await seed('conversations/dm-alice-bob', { members: ['alice', 'bob'], memberA: 'alice', memberB: 'bob', lastMessage: 'hello' });
   await seed('conversations/dm-alice-carol', { members: ['alice', 'carol'], memberA: 'alice', memberB: 'carol', lastMessage: 'hi' });
   await seed('conversations/dm-bob-carol', { members: ['bob', 'carol'], memberA: 'bob', memberB: 'carol', lastMessage: 'private' });
 
   const inboxQuery = (uid) => query(
     collection(user(uid), 'conversations'),
-    or(where('memberA', '==', uid), where('memberB', '==', uid)),
+    where('members', 'array-contains', uid),
   );
   const aliceInbox = await getDocs(inboxQuery('alice'));
   assert.equal(aliceInbox.size, 2);
@@ -1342,4 +1342,40 @@ test('cinema playback progress is private to its owner and accepts bounded HTTPS
     ...progress, titleId: 'film-4', positionMs: 999999999,
   }));
   await assertSucceeds(deleteDoc(doc(user('alice'), 'users/alice/cinemaProgress/film-1')));
+});
+
+test('founder can publish complete cinema metadata and members can read published titles', async () => {
+  const title = {
+    title: 'Test Film',
+    originalTitle: 'Original Test Film',
+    year: '2026',
+    type: 'فيلم',
+    posterUrl: 'https://media.example.test/poster.jpg',
+    backdropUrl: 'https://media.example.test/backdrop.jpg',
+    description: 'A test description',
+    sourceUrl: 'https://media.example.test/movie.m3u8',
+    sourceName: 'Approved test source',
+    sourceType: 'HLS',
+    subtitleUrl: 'https://media.example.test/subtitles.vtt',
+    trailerUrl: 'https://media.example.test/trailer.mp4',
+    ageRating: 'عام',
+    releaseDate: '2026-12-02',
+    productionDate: '2026-01',
+    productionCountry: 'Iraq',
+    genres: 'Drama, Mystery',
+    language: 'Arabic',
+    durationMinutes: 100,
+    status: 'published',
+    createdBy: 'founder-uid',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/test-film'), title));
+  await assertSucceeds(getDoc(doc(user('alice'), 'cinemaCatalog/test-film')));
+  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/forged-film'), {
+    ...title, createdBy: 'alice',
+  }));
+  await assertFails(setDoc(doc(founder(), 'cinemaCatalog/bad-source'), {
+    ...title, sourceUrl: 'javascript:alert(1)',
+  }));
 });
