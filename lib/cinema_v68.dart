@@ -32,18 +32,18 @@ class _CinemaV68PageState extends State<CinemaV68Page>{
  int tab=0;final labels=['المكتبة','محتوى مجاني','الحلقات','التقييمات','المشغل','المشاهدة','المجتمع','التقويم','الإدارة'];
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
  appBar:AppBar(title:const Text('سينما عالم الفريدو وفاطمه'),actions:[
-  IconButton(icon:const Icon(Icons.link),tooltip:'تشغيل رابط من أي سيرفر',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const UniversalMediaPlayerPage()))),
-  IconButton(icon:const Icon(Icons.groups),tooltip:'غرف المشاهدة',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WatchPartyLobbyPage()))),
-  PopupMenuButton<String>(onSelected:(v){Widget? p;if(v=='old')p=const CinemaHubPage();if(v=='vod')p=const VodCinemaLibraryPage();if(v=='new')p=const V22CinemaDiscoveryPage();if(p!=null)Navigator.push(c,MaterialPageRoute(builder:(_)=>p!));},itemBuilder:(_)=>const [PopupMenuItem(value:'old',child:Text('المكتبة المفتوحة القديمة')),PopupMenuItem(value:'vod',child:Text('مصادري الخاصة')),PopupMenuItem(value:'new',child:Text('اكتشاف الأعمال الحديثة'))])
+  if(!widget.tvMode)IconButton(icon:const Icon(Icons.link),tooltip:'تشغيل رابط من أي سيرفر',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const UniversalMediaPlayerPage()))),
+  if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),tooltip:'غرف المشاهدة',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WatchPartyLobbyPage()))),
+  if(!widget.tvMode)PopupMenuButton<String>(onSelected:(v){Widget? p;if(v=='old')p=const CinemaHubPage();if(v=='vod')p=const VodCinemaLibraryPage();if(v=='new')p=const V22CinemaDiscoveryPage();if(p!=null)Navigator.push(c,MaterialPageRoute(builder:(_)=>p!));},itemBuilder:(_)=>const [PopupMenuItem(value:'old',child:Text('المكتبة المفتوحة القديمة')),PopupMenuItem(value:'vod',child:Text('مصادري الخاصة')),PopupMenuItem(value:'new',child:Text('اكتشاف الأعمال الحديثة'))])
  ]),
  body:Column(children:[
   Container(margin:const EdgeInsets.all(12),padding:const EdgeInsets.all(16),decoration:BoxDecoration(borderRadius:BorderRadius.circular(20),gradient:const LinearGradient(colors:[Color(0xFF35205E),Color(0xFF14172E),Color(0xFF174455)])),child:const Row(children:[Icon(Icons.movie_filter,color:_gold,size:34),SizedBox(width:12),Expanded(child:Text('أفلام عربية وأجنبية • مسلسلات • أنمي • تقييمات • حلقات • مشاهدة جماعية',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)))])),
-  SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(labels.length,(i)=>Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(labels[i]),selected:tab==i,onSelected:(_)=>setState(()=>tab=i)))))),
-  Expanded(child:IndexedStack(index:tab,children:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
+  SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(widget.tvMode?2:labels.length,(i){final label=widget.tvMode?const ['المكتبة','متابعة المشاهدة'][i]:labels[i];return Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(label),selected:tab==i,onSelected:(_)=>setState(()=>tab=i)));}))),
+  Expanded(child:IndexedStack(index:tab,children:widget.tvMode?const [_Library(tvMode:true),_PlayerIndex(tvMode:true)]:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
  ])));
 }
 class _Library extends StatefulWidget{
- const _Library();
+ const _Library({this.tvMode=false});final bool tvMode;
  @override State<_Library> createState()=>_LibraryState();
 }
 class _LibraryState extends State<_Library>{
@@ -137,7 +137,7 @@ class _LibraryState extends State<_Library>{
  }
 }
 class CinemaTitleV68 extends StatelessWidget{
- const CinemaTitleV68({super.key,required this.id,required this.data});final String id;final Map<String,dynamic> data;
+ const CinemaTitleV68({super.key,required this.id,required this.data,this.tvMode=false});final String id;final Map<String,dynamic> data;final bool tvMode;
  CollectionReference<Map<String,dynamic>> get eps=>FirebaseFirestore.instance.collection(_col).doc(id).collection('episodes');
  CollectionReference<Map<String,dynamic>> get rates=>FirebaseFirestore.instance.collection(_col).doc(id).collection('ratings');
  CollectionReference<Map<String,dynamic>> get comments=>FirebaseFirestore.instance.collection(_col).doc(id).collection('comments');
@@ -195,7 +195,9 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
  ])));
 }
 
-String _clock(Duration d){String two(int n)=>n.toString().padLeft(2,'0');final h=d.inHours,m=d.inMinutes.remainder(60),s=d.inSeconds.remainder(60);return h>0?'$h:${two(m)}:${two(s)}':'${two(m)}:${two(s)}';}\n\nclass _SubtitleCue{const _SubtitleCue(this.start,this.end,this.text);final Duration start,end;final String text;}
+String _clock(Duration d){String two(int n)=>n.toString().padLeft(2,'0');final h=d.inHours,m=d.inMinutes.remainder(60),s=d.inSeconds.remainder(60);return h>0?'$h:${two(m)}:${two(s)}':'${two(m)}:${two(s)}';}
+
+class _SubtitleCue{const _SubtitleCue(this.start,this.end,this.text);final Duration start,end;final String text;}
 
 class _EpisodeIndex extends StatelessWidget{const _EpisodeIndex();@override Widget build(BuildContext c)=>_workList(c,'الحلقات');}
 class _RatingIndex extends StatelessWidget{const _RatingIndex();@override Widget build(BuildContext c)=>_workList(c,'التقييمات');}
