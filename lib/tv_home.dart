@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'tv_football_center.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'tv_developer_center.dart';
 import 'game_center.dart';
 import 'match_center.dart';
 import 'cinema_v68.dart';
@@ -9,6 +10,7 @@ const _bg = Color(0xFF070611);
 const _purple = Color(0xFF783BFA);
 const _violet = Color(0xFFC5A2FF);
 const _gold = Color(0xFFE8C477);
+const _tvName = 'عالم الأفلام والرياضة';
 
 class LoveVerseTvHomePage extends StatelessWidget {
   const LoveVerseTvHomePage({super.key});
@@ -17,7 +19,7 @@ class LoveVerseTvHomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final cinema = const CinemaV68Page(tvMode: true);
     final destinations = <_TvDestination>[
-      _TvDestination('سينما الملتقى', 'أفلام ومسلسلات وأنمي', Icons.movie_creation_rounded,
+      _TvDestination('عالم الأفلام', 'أفلام ومسلسلات وأنمي', Icons.movie_creation_rounded,
           const Color(0xFF9B35F5), cinema),
       _TvDestination('مركز الألعاب', 'ألعاب وتحديات متنوعة', Icons.sports_esports_rounded,
           const Color(0xFF8136D9), const GameCenterPage()),
@@ -45,7 +47,7 @@ class LoveVerseTvHomePage extends StatelessWidget {
                     children: [
                       const Icon(Icons.play_circle_fill_rounded, color: _violet, size: 52),
                       const SizedBox(height: 5),
-                      const Text('LoveVerse TV', textAlign: TextAlign.center,
+                      const Text('عالم الأفلام والرياضة', textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
                       const Text('WATCH • PLAY • ENJOY', textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white54, fontSize: 9, letterSpacing: 1.2)),
@@ -57,6 +59,8 @@ class LoveVerseTvHomePage extends StatelessWidget {
                         onTap: () => _open(context, const GameCenterPage())),
                       _SideItem(icon: Icons.sports_soccer_rounded, title: 'عالم كرة القدم',
                         onTap: () => _open(context, const TvFootballCenterPage())),
+                      _SideItem(icon: Icons.campaign_rounded, title: 'المطور والتحديثات',
+                        onTap: () => _open(context, const TvDeveloperCenterPage())),
                       const Spacer(),
                       _SideItem(icon: Icons.logout_rounded, title: 'تسجيل الخروج',
                         onTap: () => FirebaseAuth.instance.signOut()),
@@ -73,7 +77,7 @@ class LoveVerseTvHomePage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(children: [
-                          const Expanded(child: Text('عالمك الترفيهي على الشاشة الكبيرة',
+                          const Expanded(child: Text('أفلامك ورياضتك على الشاشة الكبيرة',
                             style: TextStyle(color: Colors.white70, fontSize: 17, fontWeight: FontWeight.w600))),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -85,7 +89,7 @@ class LoveVerseTvHomePage extends StatelessWidget {
                             ),
                             child: const Row(mainAxisSize: MainAxisSize.min, children: [
                               Icon(Icons.auto_awesome, color: _gold, size: 15), SizedBox(width: 7),
-                              Text('LOVEVERSE', style: TextStyle(color: _gold, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                              Text('FILMS & SPORTS', style: TextStyle(color: _gold, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
                             ]),
                           ),
                         ]),
@@ -157,7 +161,7 @@ class LoveVerseTvHomePage extends StatelessWidget {
                           ]),
                         ),
                         const SizedBox(height: 18),
-                        const Text('أقسام LoveVerse TV', style: TextStyle(color: Colors.white,
+                        const Text('أقسام عالم الأفلام والرياضة', style: TextStyle(color: Colors.white,
                           fontSize: 21, fontWeight: FontWeight.w900)),
                         const SizedBox(height: 12),
                         Expanded(
