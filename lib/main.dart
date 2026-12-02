@@ -74,6 +74,7 @@ import 'v56_future_world.dart';
 import 'v58_experience_hub.dart';
 import 'v64_personal_toolbox.dart';
 import 'v65_post_drafts.dart';
+import 'sticker_library.dart';
 
 const brand = Color(0xFF6554D9);
 const darkBrand = Color(0xFF171936);
@@ -938,6 +939,9 @@ class _HomePageState extends State<HomePage> {
                 case 'inspiration':
                   Navigator.push(context, MaterialPageRoute(builder: (_) => const CreativeLibraryPage()));
                   break;
+                case 'stickerLibrary':
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const StickerLibraryPage()));
+                  break;
                 case 'extras':
                   Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraCommunityFeaturesPage()));
                   break;
@@ -1011,6 +1015,7 @@ class _HomePageState extends State<HomePage> {
               const PopupMenuItem(value: 'communityPlus', child: ListTile(leading: Icon(Icons.forum_outlined), title: Text('مجتمع الأوتاكو والنقاشات'), contentPadding: EdgeInsets.zero)),
               const PopupMenuItem(value: 'saved', child: ListTile(leading: Icon(Icons.bookmarks_outlined), title: Text('المحفوظات'), contentPadding: EdgeInsets.zero)),
               const PopupMenuItem(value: 'inspiration', child: ListTile(leading: Icon(Icons.auto_awesome), title: Text('مكتبة العبارات والأدعية'), contentPadding: EdgeInsets.zero)),
+              const PopupMenuItem(value: 'stickerLibrary', child: ListTile(leading: Icon(Icons.emoji_emotions_outlined), title: Text('مكتبة ملصقات عالم الفريدو وفاطمه'), subtitle: Text('GIF وWebP وLottie وPNG وحزم المجتمع'), contentPadding: EdgeInsets.zero)),
               const PopupMenuItem(value: 'extras', child: ListTile(leading: Icon(Icons.hub_outlined), title: Text('الغرف الخاصة والملفات والموسيقى'), contentPadding: EdgeInsets.zero)),
               const PopupMenuItem(value: 'safety', child: ListTile(leading: Icon(Icons.shield_outlined), title: Text('الأمان والحظر'), contentPadding: EdgeInsets.zero)),
               if (FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com')
