@@ -1080,11 +1080,8 @@ service cloud.firestore {
       // Support both the indexed memberA/memberB inbox and legacy conversations
       // that only contain the canonical members array. The client query includes
       // all three matching predicates so Firestore can prove membership.
-      allow list: if request.auth != null && (
-        (resource.data.members is list && request.auth.uid in resource.data.members)
-        || resource.data.memberA == request.auth.uid
-        || resource.data.memberB == request.auth.uid
-      );
+      allow list: if request.auth != null
+        && (resource.data.memberA == request.auth.uid || resource.data.memberB == request.auth.uid);
       allow create: if request.auth != null && accountNotBanned()
         && chatControlEnabled('directMessagesEnabled')
         && request.resource.data.members is list
@@ -1096,22 +1093,41 @@ service cloud.firestore {
         && usersNotBlocked(request.resource.data.members[0], request.resource.data.members[1]);
       allow update: if request.auth != null && accountNotBanned() && chatNotMuted()
         && chatControlEnabled('directMessagesEnabled')
-        && request.auth.uid in resource.data.members
-        && resource.data.members is list
-        && resource.data.members.size() == 2
-        && request.resource.data.members is list
-        && request.resource.data.members.size() == 2
-        // Allow only reordering of the same two members for legacy DMs.
-        && request.resource.data.members.hasAll(resource.data.members)
-        // Explicit inbox indexes must always mirror the canonical two-member array.
-        && (!('memberA' in request.resource.data) || request.resource.data.memberA == request.resource.data.members[0])
-        && (!('memberB' in request.resource.data) || request.resource.data.memberB == request.resource.data.members[1])
-        && resource.data.members.hasAll(request.resource.data.members)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberA', 'memberB', 'lastMessage', 'updatedAt', 'memberNames', 'backgrounds', 'pinnedBy', 'mutedBy'])
-        && (!('backgrounds' in request.resource.data) || request.resource.data.backgrounds is map)
-        && selfOnlyMemberFlag('pinnedBy')
-        && selfOnlyMemberFlag('mutedBy')
-        && usersNotBlocked(resource.data.members[0], resource.data.members[1]);
+        && (
+          // One-time migration for older conversations that used memberA/memberB only.
+          (
+            !('members' in resource.data)
+            && resource.data.memberA is string
+            && resource.data.memberB is string
+            && resource.data.memberA != resource.data.memberB
+            && request.auth.uid in [resource.data.memberA, resource.data.memberB]
+            && request.resource.data.members is list
+            && request.resource.data.members.size() == 2
+            && request.resource.data.members.hasAll([resource.data.memberA, resource.data.memberB])
+            && request.resource.data.memberA == resource.data.memberA
+            && request.resource.data.memberB == resource.data.memberB
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberNames', 'updatedAt'])
+            && usersNotBlocked(resource.data.memberA, resource.data.memberB)
+          )
+          ||
+          // Normal conversations: keep the same two participants and only allow approved metadata.
+          (
+            resource.data.members is list
+            && resource.data.members.size() == 2
+            && request.auth.uid in resource.data.members
+            && request.resource.data.members is list
+            && request.resource.data.members.size() == 2
+            && request.resource.data.members.hasAll(resource.data.members)
+            && (!('memberA' in request.resource.data) || request.resource.data.memberA == request.resource.data.members[0])
+            && (!('memberB' in request.resource.data) || request.resource.data.memberB == request.resource.data.members[1])
+            && resource.data.members.hasAll(request.resource.data.members)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberA', 'memberB', 'lastMessage', 'updatedAt', 'memberNames', 'backgrounds', 'pinnedBy', 'mutedBy'])
+            && (!('backgrounds' in request.resource.data) || request.resource.data.backgrounds is map)
+            && selfOnlyMemberFlag('pinnedBy')
+            && selfOnlyMemberFlag('mutedBy')
+            && usersNotBlocked(resource.data.members[0], resource.data.members[1])
+          )
+        );
       allow delete: if false;
 
       match /messages/{messageId} {
