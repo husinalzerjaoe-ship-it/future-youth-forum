@@ -1128,7 +1128,8 @@ service cloud.firestore {
           ||
           // Normal conversations: keep the same two participants and only allow approved metadata.
           (
-            resource.data.members is list
+            'members' in resource.data
+            && resource.data.members is list
             && resource.data.members.size() == 2
             && request.auth.uid in resource.data.members
             && request.resource.data.members is list
@@ -1150,14 +1151,14 @@ service cloud.firestore {
         function isMember() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
           return request.auth != null && (
-            (parent.data.members is list && request.auth.uid in parent.data.members)
-            || parent.data.memberA == request.auth.uid
-            || parent.data.memberB == request.auth.uid
+            (('members' in parent.data) && parent.data.members is list && request.auth.uid in parent.data.members)
+            || (('memberA' in parent.data) && parent.data.memberA == request.auth.uid)
+            || (('memberB' in parent.data) && parent.data.memberB == request.auth.uid)
           );
         }
         function members() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
-          return parent.data.members is list
+          return ('members' in parent.data) && parent.data.members is list
             ? parent.data.members
             : [parent.data.memberA, parent.data.memberB];
         }
