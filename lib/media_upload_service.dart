@@ -35,6 +35,10 @@ Future<String> uploadForumMedia(
     case 'stickers':
       prefix = '$folder/${user.uid}/';
       break;
+    case 'video-rooms':
+      if (roomId == null || roomId.isEmpty) throw ArgumentError('معرّف غرفة الفيديو مطلوب.');
+      prefix = 'video-rooms/$roomId/${user.uid}/';
+      break;
     case 'regional-chat':
       if (roomId == null || roomId.isEmpty) {
         throw ArgumentError('معرّف غرفة الدردشة مطلوب.');
