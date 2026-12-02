@@ -210,7 +210,7 @@ class _OpenCatalogState extends State<_OpenCatalog> {
   SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,children:[...categories.map((x)=>ChoiceChip(label:Text(x),selected:category==x,onSelected:(_){setState(()=>category=x);load();})),ChoiceChip(label:const Text('+18'),selected:category=='+18',onSelected:(_){setState(()=>category='+18');unlockAdult();})])),
   if(category=='+18')Expanded(child:adultUnlocked?adultList():const Center(child:Text('أكد العمر لفتح القسم.')))
   else ...[
-   const Padding(padding:EdgeInsets.all(7),child:Text('محتوى مجاني من النطاق العام. الأعمال التي تظهر اجتازت فحص ملف الفيديو، وتُحمّل الترجمة العربية داخل المشغّل عند توفرها.',style:TextStyle(fontSize:11,color:Colors.grey))),
+   const Padding(padding:EdgeInsets.all(7),child:Text('أعمال مجانية مرشحة ببيانات ترخيص الملكية العامة؛ راجع ترخيص كل عمل لأن بيانات الرفع قد لا تكون دقيقة. تُحمّل الترجمة العربية داخل المشغّل عند توفرها.',style:TextStyle(fontSize:11,color:Colors.grey))),
    if(busy)const LinearProgressIndicator(),
    if(error!=null)Text('تعذر التحميل: '+error!),
     Expanded(
