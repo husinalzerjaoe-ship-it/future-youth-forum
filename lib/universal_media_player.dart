@@ -313,7 +313,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
                         _video!.setPlaybackSpeed(v);
                         setState(() {});
                       },
-                      itemBuilder: (_) => [0.5, 0.75, 1, 1.25, 1.5, 2]
+                      itemBuilder: (_) => <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
                           .map((v) => PopupMenuItem(value: v, child: Text('${v}x')))
                           .toList(),
                     ),
