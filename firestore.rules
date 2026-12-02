@@ -353,7 +353,9 @@ service cloud.firestore {
     // V68 cinema catalogue, episodes, member ratings and discussion.
     match /cinemaCatalog/{titleId} {
       allow read: if request.auth != null && resource.data.status == 'published';
-      allow create: if isFounder()
+      // Any signed-in, non-banned member may publish a catalogue entry.
+      // Editing/removing published entries remains founder-only.
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','createdBy','createdAt','updatedAt'])
         && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 160
         && request.resource.data.originalTitle is string && request.resource.data.originalTitle.size() <= 160
@@ -363,15 +365,15 @@ service cloud.firestore {
         && request.resource.data.backdropUrl is string && request.resource.data.backdropUrl.size() <= 2048
         && request.resource.data.description is string && request.resource.data.description.size() <= 3000
         && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048
-        && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https://.*'))
-        && (request.resource.data.posterUrl == '' || request.resource.data.posterUrl.matches('https://.*'))
-        && (request.resource.data.backdropUrl == '' || request.resource.data.backdropUrl.matches('https://.*'))
-        && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'))))
+        && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https?://.*'))
+        && (request.resource.data.posterUrl == '' || request.resource.data.posterUrl.matches('https?://.*'))
+        && (request.resource.data.backdropUrl == '' || request.resource.data.backdropUrl.matches('https?://.*'))
+        && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))))
         && (!('ageRating' in request.resource.data) || request.resource.data.ageRating in ['عام','18+'])
         && request.resource.data.releaseDate is string && request.resource.data.releaseDate.size() <= 24
         && (!('sourceName' in request.resource.data) || (request.resource.data.sourceName is string && request.resource.data.sourceName.size() <= 120))
         && (!('sourceType' in request.resource.data) || (request.resource.data.sourceType is string && request.resource.data.sourceType.size() <= 40))
-        && (!('trailerUrl' in request.resource.data) || (request.resource.data.trailerUrl is string && request.resource.data.trailerUrl.size() <= 2048 && (request.resource.data.trailerUrl == '' || request.resource.data.trailerUrl.matches('https://.*'))))
+        && (!('trailerUrl' in request.resource.data) || (request.resource.data.trailerUrl is string && request.resource.data.trailerUrl.size() <= 2048 && (request.resource.data.trailerUrl == '' || request.resource.data.trailerUrl.matches('https?://.*'))))
         && (!('productionDate' in request.resource.data) || (request.resource.data.productionDate is string && request.resource.data.productionDate.size() <= 40))
         && (!('productionCountry' in request.resource.data) || (request.resource.data.productionCountry is string && request.resource.data.productionCountry.size() <= 80))
         && (!('genres' in request.resource.data) || (request.resource.data.genres is string && request.resource.data.genres.size() <= 300))
