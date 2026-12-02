@@ -354,7 +354,7 @@ service cloud.firestore {
     match /cinemaCatalog/{titleId} {
       allow read: if request.auth != null && resource.data.status == 'published';
       allow create: if isFounder()
-        && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','subtitleUrl','ageRating','releaseDate','status','createdBy','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','createdBy','createdAt','updatedAt'])
         && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 160
         && request.resource.data.originalTitle is string && request.resource.data.originalTitle.size() <= 160
         && request.resource.data.year is string && request.resource.data.year.size() <= 8
@@ -366,11 +366,19 @@ service cloud.firestore {
         && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'))))
         && (!('ageRating' in request.resource.data) || request.resource.data.ageRating in ['عام','18+'])
         && request.resource.data.releaseDate is string && request.resource.data.releaseDate.size() <= 24
+        && (!('sourceName' in request.resource.data) || (request.resource.data.sourceName is string && request.resource.data.sourceName.size() <= 120))
+        && (!('sourceType' in request.resource.data) || (request.resource.data.sourceType is string && request.resource.data.sourceType.size() <= 40))
+        && (!('trailerUrl' in request.resource.data) || (request.resource.data.trailerUrl is string && request.resource.data.trailerUrl.size() <= 2048 && (request.resource.data.trailerUrl == '' || request.resource.data.trailerUrl.matches('https://.*'))))
+        && (!('productionDate' in request.resource.data) || (request.resource.data.productionDate is string && request.resource.data.productionDate.size() <= 40))
+        && (!('productionCountry' in request.resource.data) || (request.resource.data.productionCountry is string && request.resource.data.productionCountry.size() <= 80))
+        && (!('genres' in request.resource.data) || (request.resource.data.genres is string && request.resource.data.genres.size() <= 300))
+        && (!('language' in request.resource.data) || (request.resource.data.language is string && request.resource.data.language.size() <= 80))
+        && (!('durationMinutes' in request.resource.data) || (request.resource.data.durationMinutes is int && request.resource.data.durationMinutes >= 0 && request.resource.data.durationMinutes <= 1000))
         && request.resource.data.status == 'published'
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
       allow update: if isFounder()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','subtitleUrl','ageRating','releaseDate','status','updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','updatedAt'])
         && request.resource.data.updatedAt == request.time
         && request.resource.data.status in ['published','hidden'];
       allow delete: if isFounder();
@@ -1068,10 +1076,8 @@ service cloud.firestore {
       // that only contain the canonical members array. The client query includes
       // all three matching predicates so Firestore can prove membership.
       allow list: if request.auth != null
-        && (resource.data.memberA == request.auth.uid
-          || resource.data.memberB == request.auth.uid
-          || (resource.data.get('members', []) is list
-            && request.auth.uid in resource.data.get('members', [])));
+        && resource.data.members is list
+        && request.auth.uid in resource.data.members;
       allow create: if request.auth != null && accountNotBanned()
         && chatControlEnabled('directMessagesEnabled')
         && request.resource.data.members is list
