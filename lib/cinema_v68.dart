@@ -148,7 +148,7 @@ class _OpenCatalogState extends State<_OpenCatalog> {
   if(category=='رسوم وأنمي')q+=' AND (subject:animation OR subject:cartoon OR subject:anime)';
   if(category=='وثائقيات')q+=' AND (subject:documentary OR subject:history OR subject:science)';
   if(category=='أفلام قصيرة')q+=' AND (subject:short OR runtime:[0 TO 1800])';
-  if(category=='مسلسلات')q+=' AND (subject:television OR subject:tv OR subject:series)';
+  if(category=='مسلسلات')q+=' AND collection:classic_tv';
   if(category=='أفلام عربية')q+=' AND (language:Arabic OR subject:Arabic)';
   if(term.isNotEmpty)q+=' AND "'+term.replaceAll('"','')+'"';
   return q;
@@ -167,6 +167,7 @@ class _OpenCatalogState extends State<_OpenCatalog> {
    for(final raw in docs){
     if(raw is! Map)continue;
     final id=(raw['identifier']??'').toString();if(id.isEmpty)continue;
+    final license=(raw['licenseurl']??'').toString().toLowerCase();if(!license.contains('publicdomain'))continue;
     try{
      final mr=await http.get(Uri.https('archive.org','/metadata/'+id)).timeout(const Duration(seconds:15));
      if(mr.statusCode!=200)continue;
@@ -185,8 +186,8 @@ class _OpenCatalogState extends State<_OpenCatalog> {
      final check=await http.head(Uri.parse(mediaUrl)).timeout(const Duration(seconds:12));
      final contentType=(check.headers['content-type']??'').toLowerCase();
      if(check.statusCode<200||check.statusCode>=400||(!contentType.contains('video')&&!contentType.contains('octet-stream')))continue;
-     final subName=subs.isEmpty?'':(subs.first['name']??'').toString();
-     final subUrl=subName.isEmpty?'':'https://archive.org/download/'+id+'/'+Uri.encodeComponent(subName);
+     String subUrl='';
+     for(final sub in subs){final subName=(sub['name']??'').toString();if(subName.isEmpty)continue;final candidate='https://archive.org/download/'+id+'/'+Uri.encodeComponent(subName);try{final sr=await http.get(Uri.parse(candidate)).timeout(const Duration(seconds:10));if(sr.statusCode>=200&&sr.statusCode<300&&RegExp(r'[\u0600-\u06FF]').hasMatch(utf8.decode(sr.bodyBytes,allowMalformed:true))){subUrl=candidate;break;}}catch(_){}}
      found.add({'title':(raw['title']??id).toString(),'year':(raw['year']??'').toString(),'url':mediaUrl,'poster':'https://archive.org/services/img/'+id,'arabicSub':subUrl.isNotEmpty,'subtitleUrl':subUrl});
     }catch(e){debugPrint('Skipped item: '+e.toString());}
    }
