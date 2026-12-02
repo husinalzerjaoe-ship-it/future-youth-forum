@@ -13,15 +13,19 @@ class _V74SharedSpacePageState extends State<V74SharedSpacePage>
   static const _spaceId = 'alfredo-fatima';
   final _db = FirebaseFirestore.instance;
   late final TabController _tabs;
+  final List<Offset> _activePoints = <Offset>[];
   final _title = TextEditingController();
   final _body = TextEditingController();
   DateTime _openAt = DateTime.now().add(const Duration(days: 7));
+  static const int _inkColor = 0xFF8B78FF;
   bool _saving = false;
 
   CollectionReference<Map<String, dynamic>> get _notes =>
       _db.collection('sharedSpaces').doc(_spaceId).collection('notes');
   CollectionReference<Map<String, dynamic>> get _capsules =>
       _db.collection('sharedSpaces').doc(_spaceId).collection('capsules');
+  CollectionReference<Map<String, dynamic>> get _strokes =>
+      _db.collection('sharedSpaces').doc(_spaceId).collection('strokes');
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
   String get _name {
     final user = FirebaseAuth.instance.currentUser;
@@ -30,7 +34,7 @@ class _V74SharedSpacePageState extends State<V74SharedSpacePage>
   }
 
   @override
-  void initState() { super.initState(); _tabs = TabController(length: 2, vsync: this); }
+  void initState() { super.initState(); _tabs = TabController(length: 3, vsync: this); }
   @override
   void dispose() { _tabs.dispose(); _title.dispose(); _body.dispose(); super.dispose(); }
 
@@ -103,17 +107,86 @@ class _V74SharedSpacePageState extends State<V74SharedSpacePage>
           bottom: TabBar(controller: _tabs, tabs: const [
             Tab(icon: Icon(Icons.sticky_note_2_outlined), text: 'ملاحظاتنا'),
             Tab(icon: Icon(Icons.hourglass_bottom), text: 'رسائل المستقبل'),
+            Tab(icon: Icon(Icons.draw_rounded), text: 'الرسم المشترك'),
           ])),
         body: TabBarView(controller: _tabs, children: [
-          _streamList(_notes, capsule: false), _streamList(_capsules, capsule: true),
+          _streamList(_notes, capsule: false), _streamList(_capsules, capsule: true), _sharedBoard(),
         ]),
-        floatingActionButton: FloatingActionButton.extended(
+        floatingActionButton: _tabs.index == 2 ? null : FloatingActionButton.extended(
           onPressed: _saving ? null : () => _compose(capsule: _tabs.index == 1),
           icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add),
           label: Text(_tabs.index == 1 ? 'رسالة جديدة' : 'ملاحظة جديدة'),
         ),
       ),
     );
+  }
+
+
+  Widget _sharedBoard() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _strokes.orderBy('createdAt', descending: false).limit(250).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return Center(child: Text('تعذر فتح اللوحة: ' + snapshot.error.toString()));
+        final strokes = snapshot.data?.docs.map((d) => d.data()).toList() ?? <Map<String, dynamic>>[];
+        return Column(children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(children: [
+              const Expanded(child: Text('ارسموا معاً — التغييرات تظهر للأعضاء المتصلين',
+                  style: TextStyle(fontWeight: FontWeight.w600))),
+              TextButton.icon(
+                onPressed: _clearMyStrokes,
+                icon: const Icon(Icons.cleaning_services_outlined),
+                label: const Text('محو رسوماتي'),
+              ),
+            ]),
+          ),
+          Expanded(child: LayoutBuilder(builder: (context, constraints) {
+            final size = Size(constraints.maxWidth, constraints.maxHeight);
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (details) => setState(() {
+                _activePoints
+                  ..clear()
+                  ..add(Offset(details.localPosition.dx / size.width, details.localPosition.dy / size.height));
+              }),
+              onPanUpdate: (details) => setState(() {
+                _activePoints.add(Offset(
+                  (details.localPosition.dx / size.width).clamp(0.0, 1.0),
+                  (details.localPosition.dy / size.height).clamp(0.0, 1.0),
+                ));
+              }),
+              onPanEnd: (_) async {
+                final points = _activePoints.map((p) => <String, double>{'x': p.dx, 'y': p.dy}).toList();
+                _activePoints.clear();
+                if (points.length < 2 || _uid.isEmpty) { if (mounted) setState(() {}); return; }
+                try {
+                  await _strokes.add({
+                    'points': points, 'color': _inkColor, 'ownerId': _uid,
+                    'ownerName': _name, 'createdAt': FieldValue.serverTimestamp(),
+                  });
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('تعذر حفظ الرسم: ' + e.toString())));
+                }
+                if (mounted) setState(() {});
+              },
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _SharedBoardPainter(strokes, _activePoints),
+              ),
+            );
+          })),
+        ]);
+      },
+    );
+  }
+
+  Future<void> _clearMyStrokes() async {
+    final own = await _strokes.where('ownerId', isEqualTo: _uid).limit(250).get();
+    final batch = _db.batch();
+    for (final doc in own.docs) { batch.delete(doc.reference); }
+    await batch.commit();
   }
 
   Widget _streamList(CollectionReference<Map<String, dynamic>> collection, {required bool capsule}) {
@@ -158,4 +231,53 @@ class _V74SharedSpacePageState extends State<V74SharedSpacePage>
       },
     );
   }
+}
+
+
+class _SharedBoardPainter extends CustomPainter {
+  const _SharedBoardPainter(this.strokes, this.active);
+  final List<Map<String, dynamic>> strokes;
+  final List<Offset> active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final background = Paint()..color = const Color(0xFFF8F7FC);
+    canvas.drawRect(Offset.zero & size, background);
+    final grid = Paint()..color = const Color(0xFFE8E5F0)..strokeWidth = 0.6;
+    for (double x = 0; x < size.width; x += 28) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    }
+    for (double y = 0; y < size.height; y += 28) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    for (final stroke in strokes) {
+      final raw = stroke['points'];
+      if (raw is! List || raw.length < 2) continue;
+      final pts = raw.whereType<Map>().map((p) => Offset(
+        ((p['x'] as num?)?.toDouble() ?? 0) * size.width,
+        ((p['y'] as num?)?.toDouble() ?? 0) * size.height,
+      )).toList();
+      _draw(canvas, size, pts, Color(stroke['color'] as int? ?? 0xFF8B78FF));
+    }
+    _draw(canvas, size, active, const Color(0xFF8B78FF));
+  }
+
+  void _draw(Canvas canvas, Size size, List<Offset> points, Color color) {
+    if (points.length < 2) return;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    final path = Path()..moveTo(points.first.dx * size.width, points.first.dy * size.height);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx * size.width, point.dy * size.height);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SharedBoardPainter oldDelegate) =>
+      oldDelegate.strokes != strokes || oldDelegate.active != active;
 }
