@@ -94,7 +94,7 @@ class _LibraryState extends State<_Library>{
       return Column(children:[
        Padding(padding:const EdgeInsets.fromLTRB(12,10,12,5),child:TextField(
         controller:search,onChanged:(v)=>setState(()=>query=v),
-        decoration:InputDecoration(hintText:'ابحث باسم الفيلم أو المسلسل أو الأنمي',prefixIcon:const Icon(Icons.search),suffixIcon:query.isEmpty?null:IconButton(onPressed:()=>setState(()=>{search.clear(),query=''}),icon:const Icon(Icons.close)),filled:true,fillColor:const Color(0xFF242039),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)),
+        decoration:InputDecoration(hintText:'ابحث باسم الفيلم أو المسلسل أو الأنمي',prefixIcon:const Icon(Icons.search),suffixIcon:query.isEmpty?null:IconButton(onPressed:(){setState((){search.clear();query='';})},icon:const Icon(Icons.close)),filled:true,fillColor:const Color(0xFF242039),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)),
        )),
        SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8),children:[
         ...types.map((x)=>Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:ChoiceChip(label:Text(x),selected:type==x,onSelected:(_)=>setState(()=>type=x)))),
@@ -108,7 +108,7 @@ class _LibraryState extends State<_Library>{
        Expanded(child:docs.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
         const Icon(Icons.movie_filter_outlined,size:48,color:_accent),const SizedBox(height:10),
         Text(onlyFavorites?'ما عندك أعمال محفوظة بالمفضلة.':query.isNotEmpty?'ما لقينا نتائج مطابقة.':'المكتبة فارغة حالياً.',style:const TextStyle(color:Colors.white70)),
-        if(query.isNotEmpty||onlyFavorites)TextButton(onPressed:()=>setState(()=>{query='',onlyFavorites=false,search.clear()}),child:const Text('مسح الفلاتر')),
+        if(query.isNotEmpty||onlyFavorites)TextButton(onPressed:(){setState((){query='';onlyFavorites=false;search.clear();})},child:const Text('مسح الفلاتر')),
        ])):GridView.builder(
         padding:const EdgeInsets.fromLTRB(10,6,10,14),itemCount:docs.length,
         gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.66,crossAxisSpacing:9,mainAxisSpacing:9),
