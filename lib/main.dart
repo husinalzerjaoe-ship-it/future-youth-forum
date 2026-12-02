@@ -76,6 +76,7 @@ import 'v58_experience_hub.dart';
 import 'v64_personal_toolbox.dart';
 import 'v65_post_drafts.dart';
 import 'sticker_library.dart';
+import 'v74_experience_hub.dart';
 
 const brand = Color(0xFF6554D9);
 const darkBrand = Color(0xFF171936);
@@ -762,6 +763,8 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: darkBrand, foregroundColor: Colors.white,
         title: const Text('عالم الفريدو وفاطمة'),
         actions: [
+          IconButton(tooltip: 'مركز التجربة الشامل V74', icon: const Icon(Icons.dashboard_customize_rounded),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const V74ExperienceHubPage()))),
           IconButton(tooltip: 'موسيقى الخلفية', icon: const Icon(Icons.music_note),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraCommunityFeaturesPage()))),
           IconButton(tooltip: 'البحث عن الأعضاء', icon: const Icon(Icons.search),
