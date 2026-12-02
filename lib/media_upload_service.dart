@@ -32,6 +32,7 @@ Future<String> uploadForumMedia(
     case 'watch-rooms':
     case 'shared-files':
     case 'music':
+    case 'stickers':
       prefix = '$folder/${user.uid}/';
       break;
     case 'regional-chat':
@@ -86,6 +87,7 @@ Future<String> uploadForumMedia(
     'wav': 'audio/wav',
     'ogg': 'audio/ogg',
     'flac': 'audio/flac',
+    'json': 'application/json',
   };
   final contentType = mimeTypes[ext];
   if (contentType == null) {
