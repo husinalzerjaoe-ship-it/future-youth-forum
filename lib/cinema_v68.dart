@@ -114,7 +114,7 @@ class _LibraryState extends State<_Library>{
         if(query.isNotEmpty||onlyFavorites)TextButton(onPressed:(){setState((){query='';onlyFavorites=false;search.clear();});},child:const Text('مسح الفلاتر')),
        ])):GridView.builder(
         padding:EdgeInsets.fromLTRB(widget.tvMode?18:10,6,widget.tvMode?18:10,14),itemCount:docs.length,
-        gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:widget.tvMode?5:2,childAspectRatio:widget.tvMode?.82:.66,crossAxisSpacing:widget.tvMode?14:9,mainAxisSpacing:widget.tvMode?14:9),
+        gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:widget.tvMode?5:2,childAspectRatio: widget.tvMode ? 0.82 : 0.66,crossAxisSpacing:widget.tvMode?14:9,mainAxisSpacing:widget.tvMode?14:9),
         itemBuilder:(c,i){
          final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
          return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(onTap:()=>_details(c,d,tvMode:widget.tvMode),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
