@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -103,6 +104,26 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
         cookie: _cookie.text,
       );
 
+  Future<MediaLinkKind> _detectKind(Uri uri) async {
+    final initial = UniversalMediaLink.classify(uri.toString());
+    if (initial == MediaLinkKind.direct) return initial;
+    // Some CDNs expose a stream without a file extension. A HEAD request can
+    // identify these by MIME type while following ordinary HTTP redirects.
+    try {
+      final response = await http.head(uri, headers: _headers)
+          .timeout(const Duration(seconds: 12));
+      final type = (response.headers['content-type'] ?? '').toLowerCase();
+      if (type.startsWith('video/') || type.startsWith('audio/') ||
+          type.contains('mpegurl') || type.contains('dash+xml') ||
+          type.contains('vnd.apple.mpegurl')) {
+        return MediaLinkKind.direct;
+      }
+    } catch (_) {
+      // A blocked HEAD request is common on embed hosts; let WebView handle it.
+    }
+    return MediaLinkKind.webPage;
+  }
+
   Future<void> _play() async {
     final uri = UniversalMediaLink.parse(_url.text);
     if (uri == null) {
@@ -115,9 +136,9 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       _busy = true;
       _error = null;
       _web = null;
-      _webMode = UniversalMediaLink.classify(_url.text) ==
-          MediaLinkKind.webPage;
     });
+    _webMode = await _detectKind(uri) == MediaLinkKind.webPage;
+    if (!mounted) return;
     if (_webMode) {
       _openWeb(uri);
       return;
