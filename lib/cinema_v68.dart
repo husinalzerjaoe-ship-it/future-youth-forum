@@ -28,85 +28,36 @@ Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> 
  if(!c.mounted)return;
  Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaTitleV68(id:d.id,data:data,tvMode:tvMode)));
 }
-String _normalizePosterUrl(Object? raw) {
-  if (raw is! String) return '';
-  final value = raw.trim();
-  if (value.isEmpty) return '';
-  if (value.startsWith('//')) return 'https:$value';
-  if (value.startsWith('/')) {
-    // TMDB stores poster_path as a relative path rather than a full URL.
-    return 'https://image.tmdb.org/t/p/w500$value';
-  }
-  final uri = Uri.tryParse(value);
-  if (uri == null || !uri.hasAuthority) return '';
-  if (uri.scheme == 'https') return value;
-  if (uri.scheme == 'http') {
-    return uri.replace(scheme: 'https').toString();
-  }
-  return '';
-}
-
 String _posterOf(Map<String,dynamic> data) {
-  const keys = [
-    'posterUrl', 'posterURL', 'poster_url', 'poster', 'posterPath',
-    'poster_path', 'posterImage', 'poster_image', 'imageUrl', 'image_url',
-    'image', 'coverUrl', 'cover_url', 'cover', 'coverImage', 'cover_image',
-    'thumbnailUrl', 'thumbnail_url', 'thumbnail', 'photoUrl', 'photo_url',
-    'stream_icon', 'logo', 'artwork', 'src',
-  ];
-  for (final key in keys) {
-    final value = data[key];
-    final direct = _normalizePosterUrl(value);
-    if (direct.isNotEmpty) return direct;
-    if (value is Map) {
-      for (final nested in [
-        'url', 'src', 'original', 'large', 'medium', 'small',
-        'large_image_url', 'image_url', 'secure_url',
-      ]) {
-        final candidate = _normalizePosterUrl(value[nested]);
-        if (candidate.isNotEmpty) return candidate;
-      }
-    }
+ for (final key in ['posterUrl','poster','imageUrl','image','coverUrl','cover','thumbnailUrl','thumbnail','photoUrl']) {
+  final value=data[key];
+  if(value is String && value.trim().startsWith('https://')) return value.trim();
+  if(value is Map) {
+   for(final nested in ['large','url','original','src']) {
+    final candidate=nested=='large'?(value['large_image_url']??value[nested]):value[nested];
+    if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
+   }
   }
-  final images = data['images'];
-  if (images is Map) {
-    for (final key in ['jpg', 'webp', 'png']) {
-      final imageSet = images[key];
-      if (imageSet is Map) {
-        for (final field in ['large_image_url', 'image_url', 'url']) {
-          final candidate = _normalizePosterUrl(imageSet[field]);
-          if (candidate.isNotEmpty) return candidate;
-        }
-      }
-    }
+ }
+ final images=data['images'];
+ if(images is Map) {
+  final jpg=images['jpg'];
+  if(jpg is Map) {
+   final candidate=jpg['large_image_url']??jpg['image_url'];
+   if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
   }
-  return '';
+ }
+ return '';
 }
-
 Widget _posterImage(Map<String,dynamic> data,{BoxFit fit=BoxFit.cover}) {
-  final url = _posterOf(data);
-  if (url.isEmpty) return _fallback();
-  return Image.network(
-    url,
-    fit: fit,
-    errorBuilder: (_, error, __) {
-      debugPrint('Cinema poster failed for ${data['title'] ?? 'unknown'}: $url — $error');
-      return _fallback();
-    },
-    loadingBuilder: (context, child, progress) => progress == null
-        ? child
-        : Container(
-            color: const Color(0xFF211C38),
-            alignment: Alignment.center,
-            child: const SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          ),
-  );
+ final url=_posterOf(data);
+ if(url.isEmpty) return _fallback();
+ return Image.network(url,fit:fit,
+  loadingBuilder:(context,child,progress)=>progress==null?child:
+   Container(color:const Color(0xFF211C38),alignment:Alignment.center,
+    child:const SizedBox(width:24,height:24,child:CircularProgressIndicator(strokeWidth:2))),
+  errorBuilder:(_,__,___)=>_fallback());
 }
-
 Widget _fallback() => const ColoredBox(
   color: Color(0xFF211C38),
   child: Center(child: Icon(Icons.movie, size: 48, color: _accent)),
