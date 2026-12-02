@@ -35,6 +35,35 @@ List<String> _conversationMembers(Map<String, dynamic> data) {
   }
   return <String>[];
 }
+Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _watchDirectConversations() {
+  final controller = StreamController<List<QueryDocumentSnapshot<Map<String, dynamic>>>>();
+  final queries = <Query<Map<String, dynamic>>>[
+    _db.collection('conversations').where('memberA', isEqualTo: _uid),
+    _db.collection('conversations').where('memberB', isEqualTo: _uid),
+    _db.collection('conversations').where('members', arrayContains: _uid),
+  ];
+  final latest = List<Map<String, QueryDocumentSnapshot<Map<String, dynamic>>>>.generate(3, (_) => {});
+  final subscriptions = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
+  void publish() {
+    final merged = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final group in latest) { merged.addAll(group); }
+    controller.add(merged.values.toList());
+  }
+  controller.onListen = () {
+    for (var index = 0; index < queries.length; index++) {
+      final slot = index;
+      subscriptions.add(queries[index].snapshots().listen((snapshot) {
+        latest[slot] = {for (final doc in snapshot.docs) doc.id: doc};
+        publish();
+      }, onError: controller.addError));
+    }
+  };
+  controller.onCancel = () async {
+    for (final subscription in subscriptions) { await subscription.cancel(); }
+  };
+  return controller.stream;
+}
+
 
 class DirectMessagesPage extends StatefulWidget {
   const DirectMessagesPage({super.key});
@@ -145,12 +174,8 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
             ),
           ),
         ),
-        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _db.collection('conversations').where(Filter.or(
-             Filter('memberA', isEqualTo: _uid),
-             Filter('memberB', isEqualTo: _uid),
-             Filter('members', arrayContains: _uid),
-           )).snapshots(),
+        Expanded(child: StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+          stream: _watchDirectConversations(),
           builder: (context, s) {
             if (s.hasError) {
               final error = s.error;
@@ -172,7 +197,7 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
               ));
             }
             if (!s.hasData) return const Center(child: CircularProgressIndicator());
-            final conversations = [...s.data!.docs]..sort((a, b) {
+            final conversations = [...s.data!]..sort((a, b) {
               final ap = (a.data()['pinnedBy'] is List) && List<String>.from(a.data()['pinnedBy']).contains(_uid);
               final bp = (b.data()['pinnedBy'] is List) && List<String>.from(b.data()['pinnedBy']).contains(_uid);
               if (ap != bp) return ap ? -1 : 1;
