@@ -5,6 +5,7 @@ import 'cinema_hub.dart';
 import 'enhanced_public_chat.dart';
 import 'region_chat_hub.dart';
 import 'v74_shared_space.dart';
+import 'livekit_calls.dart';
 import 'game_center.dart';
 import 'watch_party.dart';
 import 'premium_media_hub.dart';
@@ -34,7 +35,8 @@ class _V74Tool {
 /// Unified experience launcher, local personalization and quick actions.
 /// It reuses existing feature pages instead of replacing or duplicating them.
 class V74ExperienceHubPage extends StatefulWidget {
-  const V74ExperienceHubPage({super.key});
+  const V74ExperienceHubPage({super.key, this.directMessagesBuilder});
+  final WidgetBuilder? directMessagesBuilder;
 
   @override
   State<V74ExperienceHubPage> createState() => _V74ExperienceHubPageState();
@@ -58,10 +60,11 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
   late final List<_V74Tool> _tools = <_V74Tool>[
     _V74Tool('الدردشة العامة', 'المحادثة والوسائط والردود والتفاعلات', 'التواصل',
         Icons.forum_rounded, _v74Purple, () => const EnhancedPublicChatPage()),
-    _V74Tool('الرسائل الخاصة', 'افتح محادثاتك الفردية من مركز التجربة', 'التواصل',
-        Icons.mark_email_unread_rounded, _v74Cyan, () => const RegionChatHubPage()),
+    _V74Tool('الرسائل الخاصة', 'محادثاتك الفردية مع الأعضاء', 'التواصل',
+        Icons.mark_email_unread_rounded, _v74Cyan, () => widget.directMessagesBuilder?.call(context) ?? const RegionChatHubPage()),
     _V74Tool('السينما والمكتبة', 'أفلام ومسلسلات وأنمي ومفضلاتك', 'المشاهدة',
         Icons.movie_filter_rounded, const Color(0xFFB77BDB), () => const CinemaHubPage()),
+    _V74Tool('المكالمات الصوتية والمرئية', 'اتصال مباشر عبر LiveKit مع إعدادات الاتصال الحالية', 'التواصل', Icons.video_call_rounded, _v74Cyan, () => const LiveKitCallsPage()),
     _V74Tool('غرف المشاهدة', 'مشاهدة متزامنة ودردشة جماعية', 'المشاهدة',
         Icons.live_tv_rounded, const Color(0xFFDB9D57), () => const WatchPartyLobbyPage()),
     _V74Tool('مكتبة الموسيقى', 'المشغل والصوت وقوائم الوسائط', 'المشاهدة',
