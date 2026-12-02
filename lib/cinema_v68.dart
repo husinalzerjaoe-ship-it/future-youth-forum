@@ -202,7 +202,64 @@ class _OpenCatalogState extends State<_OpenCatalog> {
    const Padding(padding:EdgeInsets.all(7),child:Text('محتوى مجاني من النطاق العام. الترجمة العربية تظهر فقط عند العثور على ملف ترجمة عربي.',style:TextStyle(fontSize:11,color:Colors.grey))),
    if(busy)const LinearProgressIndicator(),
    if(error!=null)Text('تعذر التحميل: '+error!),
-   Expanded(child:rows.isEmpty&&!busy?const Center(child:Text('لا توجد نتائج قابلة للتشغيل بهذا التصنيف.')):GridView.builder(padding:const EdgeInsets.all(8),itemCount:rows.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.68,crossAxisSpacing:8,mainAxisSpacing:8),itemBuilder:(c,i){final x=rows[i];return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:x['title'].toString()))),child:Column(children:[Expanded(child:Image.network(x['poster'].toString(),fit:BoxFit.cover,width:double.infinity,errorBuilder:(_,__,___)=>_fallback())),Padding(padding:const EdgeInsets.all(7),child:Column(children:[Text(x['title'].toString(),maxLines:2,overflow:TextOverflow.ellipsis),Text(x['year'].toString(),style:const TextStyle(fontSize:10)),Text(x['arabicSub']==true?'ترجمة عربية متوفرة':'الترجمة غير مؤكدة',style:const TextStyle(fontSize:10))]))]))})),
+    Expanded(
+     child: rows.isEmpty && !busy
+      ? const Center(child: Text('لا توجد نتائج قابلة للتشغيل بهذا التصنيف.'))
+      : GridView.builder(
+       padding: const EdgeInsets.all(8),
+       itemCount: rows.length,
+       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: .68,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+       ),
+       itemBuilder: (c, i) {
+        final x = rows[i];
+        return Card(
+         clipBehavior: Clip.antiAlias,
+         child: InkWell(
+          onTap: () => Navigator.push(
+           c,
+           MaterialPageRoute(
+            builder: (_) => CinemaPlayerV68(
+             url: x['url'].toString(),
+             title: x['title'].toString(),
+            ),
+           ),
+          ),
+          child: Column(
+           children: [
+            Expanded(
+             child: Image.network(
+              x['poster'].toString(),
+              fit: BoxFit.cover,
+              width: double.infinity,
+              errorBuilder: (_, __, ___) => _fallback(),
+             ),
+            ),
+            Padding(
+             padding: const EdgeInsets.all(7),
+             child: Column(
+              children: [
+               Text(x['title'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+               Text(x['year'].toString(), style: const TextStyle(fontSize: 10)),
+               Text(
+                x['arabicSub'] == true
+                 ? 'ملف ترجمة عربي موجود (غير مدمج بالمشغل)'
+                 : 'الترجمة العربية غير مؤكدة',
+                style: const TextStyle(fontSize: 10),
+               ),
+              ],
+             ),
+            ),
+           ],
+          ),
+         ),
+        );
+       },
+      ),
+    ),
    if(!busy)TextButton.icon(onPressed:()=>load(more:true),icon:const Icon(Icons.expand_more),label:const Text('تحميل المزيد'))
   ]
  ]));
