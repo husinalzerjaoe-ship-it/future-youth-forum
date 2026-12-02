@@ -1,7 +1,7 @@
 name: future_youth_forum
 description: Alfredo and Fatima World - عالم الفريدو وفاطمة
 publish_to: 'none'
-version: 4.92.0+112
+version: 4.93.0+113
 environment:
   sdk: '>=3.10.0 <4.0.0'
 
