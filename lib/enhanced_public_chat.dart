@@ -16,6 +16,7 @@ import 'advanced_features.dart';
 import 'media_upload_service.dart';
 import 'v31_member_titles.dart';
 import 'local_bot.dart';
+import 'sticker_library.dart';
 
 const _chatBrand = Color(0xFF6554D9);
 const _founderEmail = 'husinalzerjaoe@gmail.com';
@@ -185,6 +186,21 @@ class _EnhancedPublicChatPageState extends State<EnhancedPublicChatPage> with Wi
     } catch (_) { if(mounted)setState(()=>_error='تعذر إرسال الرسالة. تحقق من قواعد Firestore والتخزين.'); }
     finally { if(mounted)setState(()=>_sending=false); }
   }
+  Future<void> _openStickerLibrary() async {
+    final selected = await Navigator.push<Map<String,dynamic>>(
+      context, MaterialPageRoute(builder: (_) => const StickerLibraryPage()),
+    );
+    if (selected == null || !mounted) return;
+    final format = (selected['format'] ?? 'png').toString();
+    final url = (selected['url'] ?? '').toString();
+    if (url.isEmpty) return;
+    final type = format == 'gif' ? 'gif' : format == 'mp4' ? 'video' : 'image';
+    await _send(
+      body: 'ملصق: ${selected['fileName'] ?? 'من مكتبة الملصقات'}',
+      mediaUrl: url, type: type, mediaFormat: format,
+    );
+  }
+
   Future<void> _sendImage() async {
     try {
       final f=await _picker.pickImage(source:ImageSource.gallery); if(f==null)return;
@@ -917,6 +933,7 @@ class _EnhancedPublicChatPageState extends State<EnhancedPublicChatPage> with Wi
                 if (value == 'video') _sendVideo();
                 if (value == 'gif') _sendGif();
                 if (value == 'stickers') _showStickers();
+                if (value == 'stickerLibrary') _openStickerLibrary();
                 if (value == 'voice') _toggleVoiceRecording();
               },
               itemBuilder: (c) => [
@@ -924,6 +941,7 @@ class _EnhancedPublicChatPageState extends State<EnhancedPublicChatPage> with Wi
                 const PopupMenuItem(value: 'video', child: Row(children: [Icon(Icons.video_library_outlined, size: 19), SizedBox(width: 9), Text('إرسال فيديو')])),
                 const PopupMenuItem(value: 'gif', child: Row(children: [Icon(Icons.gif_box_outlined, size: 19), SizedBox(width: 9), Text('إرسال GIF متحرك')])),
                 const PopupMenuItem(value: 'stickers', child: Row(children: [Icon(Icons.emoji_emotions_outlined, size: 19), SizedBox(width: 9), Text('ملصقات وإيموجي')])),
+                const PopupMenuItem(value: 'stickerLibrary', child: Row(children: [Icon(Icons.collections_outlined, size: 19), SizedBox(width: 9), Text('مكتبة ملصقات الفريدو وفاطمه')])),
                 PopupMenuItem(value: 'voice', child: Row(children: [
                   Icon(_recordingVoice ? Icons.stop_circle : Icons.mic_none, color: _recordingVoice ? Colors.red : _chatBrand, size: 19),
                   const SizedBox(width: 9), Text(_recordingVoice ? 'إيقاف وإرسال الفويس' : 'تسجيل رسالة صوتية'),
