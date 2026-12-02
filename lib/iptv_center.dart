@@ -390,7 +390,7 @@ class _TvIptvScreenState extends State<_TvIptvScreen> {
     final request=++_request;
     final old=_player; _player=null; await old?.dispose();
     if(!mounted)return;
-    setState(()=>{_selected=channel,_loading=true,_error=null});
+    setState(() { _selected=channel; _loading=true; _error=null; });
     try {
       final uri=Uri.parse(channel.url);
       if(!{'http','https'}.contains(uri.scheme)||uri.host.isEmpty) throw const FormatException();
@@ -404,7 +404,7 @@ class _TvIptvScreenState extends State<_TvIptvScreen> {
       await player.play();
       if(mounted)setState(()=>_loading=false);
     } catch(e) {
-      if(mounted&&request==_request)setState(()=>{_loading=false,_error='تعذر تشغيل هذه القناة. جرّب قناة أخرى أو تحقق من الرابط.'});
+      if(mounted&&request==_request)setState(() { _loading=false; _error='تعذر تشغيل هذه القناة. جرّب قناة أخرى أو تحقق من الرابط.'; });
     }
   }
   @override Widget build(BuildContext context) {
@@ -430,7 +430,8 @@ class _TvIptvScreenState extends State<_TvIptvScreen> {
               ])),
             Expanded(child:channels.isEmpty?const Center(child:Text('لا توجد قنوات مطابقة',style:TextStyle(color:Colors.white70))):
               ListView.builder(itemCount:channels.length,itemBuilder:(context,index){
-                final channel=channels[index],selected=_selected?.url==channel.url;
+                final channel=channels[index];
+                final selected=_selected?.url==channel.url;
                 return Padding(padding:const EdgeInsets.symmetric(horizontal:7,vertical:2),child:Focus(
                   autofocus:index==0&&_selected==null,
                   onFocusChange:(focused){if(focused)_play(channel);},
