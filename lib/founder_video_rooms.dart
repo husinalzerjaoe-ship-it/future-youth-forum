@@ -47,7 +47,7 @@ class _FounderVideoRoomsPageState extends State<FounderVideoRoomsPage> {
       final batch = _videoDb.batch();
       batch.set(room, {'title': title, 'ownerId': _uid,
         'ownerName': profile.data()?['name'] ?? user.displayName ?? 'Alfredo',
-        'memberCount': 1, 'active': true, 'createdAt': FieldValue.serverTimestamp()});
+        'memberCount': 1, 'memberIds': [_uid], 'active': true, 'createdAt': FieldValue.serverTimestamp()});
       batch.set(room.collection('members').doc(_uid), {'uid': _uid, 'role': 'owner', 'joinedAt': FieldValue.serverTimestamp()});
       batch.set(_videoDb.collection('videoRoomInvites').doc(_hash(code)),
         {'roomId': room.id, 'ownerId': _uid, 'active': true, 'createdAt': FieldValue.serverTimestamp()});
@@ -83,7 +83,7 @@ class _FounderVideoRoomsPageState extends State<FounderVideoRoomsPage> {
       final room = _videoDb.collection('videoRooms').doc(roomId);
       final snap = await room.get();
       if (!snap.exists || snap.data()?['active'] != true) throw StateError('الغرفة مغلقة.');
-      await room.collection('members').doc(_uid).set({'uid': _uid, 'role': 'member', 'joinedAt': FieldValue.serverTimestamp()});
+      await room.collection('members').doc(_uid).set({'uid': _uid, 'role': 'member', 'inviteHash': _hash(code), 'joinedAt': FieldValue.serverTimestamp()});
       if (!mounted) return;
       Navigator.push(context, MaterialPageRoute(builder: (_) => FounderVideoRoomPage(
         roomId: roomId, title: snap.data()?['title'] as String? ?? 'غرفة فيديو', owner: false)));
@@ -109,7 +109,7 @@ class _FounderVideoRoomsPageState extends State<FounderVideoRoomsPage> {
         const Padding(padding: EdgeInsets.all(12), child: Align(alignment: Alignment.centerRight,
           child: Text('الغرف التي انضممت إليها', style: TextStyle(fontWeight: FontWeight.bold)))),
         Expanded(child: StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
-          stream: _videoDb.collection('videoRooms').where('active', isEqualTo: true).snapshots(),
+          stream: _videoDb.collection('videoRooms').where('memberIds', arrayContains: _uid).snapshots(),
           builder: (c,s) {
             if (s.hasError) return Center(child: Text('تعذر تحميل الغرف: ' + s.error.toString()));
             if (!s.hasData) return const Center(child: CircularProgressIndicator());
