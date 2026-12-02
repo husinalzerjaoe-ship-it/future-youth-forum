@@ -83,7 +83,10 @@ class _FounderVideoRoomsPageState extends State<FounderVideoRoomsPage> {
       final room = _videoDb.collection('videoRooms').doc(roomId);
       final snap = await room.get();
       if (!snap.exists || snap.data()?['active'] != true) throw StateError('الغرفة مغلقة.');
-      await room.collection('members').doc(_uid).set({'uid': _uid, 'role': 'member', 'inviteHash': _hash(code), 'joinedAt': FieldValue.serverTimestamp()});
+      final batch = _videoDb.batch();
+      batch.set(room.collection('members').doc(_uid), {'uid': _uid, 'role': 'member', 'inviteHash': _hash(code), 'joinedAt': FieldValue.serverTimestamp()});
+      batch.update(room, {'memberIds': FieldValue.arrayUnion([_uid]), 'memberCount': FieldValue.increment(1)});
+      await batch.commit();
       if (!mounted) return;
       Navigator.push(context, MaterialPageRoute(builder: (_) => FounderVideoRoomPage(
         roomId: roomId, title: snap.data()?['title'] as String? ?? 'غرفة فيديو', owner: false)));
