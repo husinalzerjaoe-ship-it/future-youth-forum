@@ -1259,3 +1259,40 @@ test('saved stickers are private to their owner', async () => {
   }));
   await assertFails(getDoc(doc(user('bob'), 'users/alice/savedStickers/one')));
 });
+
+test('V68 cinema catalogue is founder managed and readable by members', async () => {
+  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/title-a'), {
+    title:'عمل تجريبي', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'',
+    backdropUrl:'', description:'وصف', sourceUrl:'', releaseDate:'', status:'published',
+    createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(user('alice'), 'cinemaCatalog/title-a')));
+  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/title-b'), {
+    title:'غير مصرح', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'',
+    backdropUrl:'', description:'', sourceUrl:'', releaseDate:'', status:'published',
+    createdBy:'alice', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+});
+
+test('V68 cinema ratings are owner-only and limited to scores 1 through 10', async () => {
+  await seed('cinemaCatalog/rating-title', {title:'عمل', status:'published'});
+  await assertSucceeds(setDoc(doc(user('alice'), 'cinemaCatalog/rating-title/ratings/alice'), {
+    userId:'alice', score:9, review:'جميل', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/rating-title/ratings/alice'), {
+    userId:'alice', score:11, review:'', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('bob'), 'cinemaCatalog/rating-title/ratings/alice'), {
+    userId:'alice', score:8, review:'', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+});
+
+test('V68 episodes require founder permission and secure HTTPS URLs', async () => {
+  await seed('cinemaCatalog/episode-title', {title:'مسلسل', status:'published'});
+  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/episode-title/episodes/e1'), {
+    title:'الأولى', season:1, episode:1, sourceUrl:'https://media.example/e1.mp4', createdAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/episode-title/episodes/e2'), {
+    title:'الثانية', season:1, episode:2, sourceUrl:'https://media.example/e2.mp4', createdAt:serverTimestamp(),
+  }));
+});
