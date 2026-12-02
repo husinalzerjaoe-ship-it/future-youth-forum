@@ -4,7 +4,7 @@ on:
   # Feature branches are accumulated without repeated APK builds.
   # Run the complete validation/build manually when the user requests the final package.
   push:
-    branches: [main, release/combined-mainline, feature/v38-ultimate-all-in-one, feature/v40-full-community-release, feature/v43-ultimate-full-upgrade, feature/v44-future-lab-full-upgrade, feature/v47-shared-iptv-library, feature/v48-community-evolution, feature/v49-complete-community-upgrade, feature/v50-dns-helper, feature/v51-iptv-channel-controls, feature/v52-community-reels-stories, feature/v53-community-universe, feature/v54-world-community, feature/v55-music-notifications-repair, feature/v56-dreams-stories-entertainment, feature/v57-iptv-entertainment-community-upgrade, feature/v58-experience-hub-full-upgrade, feature/v59-independent-vod-cinema-library, feature/v60-complete-forum-upgrade, feature/v61-comprehensive-upgrade, feature/v62-ultimate-comprehensive-upgrade, feature/v63-native-call-experience, feature/fatima-alfredo-rebrand-v66, feature/v66-free-media-recovery, feature/v67-sticker-library, feature/v68-cinema-universe]
+    branches: [main, release/combined-mainline, feature/v38-ultimate-all-in-one, feature/v40-full-community-release, feature/v43-ultimate-full-upgrade, feature/v44-future-lab-full-upgrade, feature/v47-shared-iptv-library, feature/v48-community-evolution, feature/v49-complete-community-upgrade, feature/v50-dns-helper, feature/v51-iptv-channel-controls, feature/v52-community-reels-stories, feature/v53-community-universe, feature/v54-world-community, feature/v55-music-notifications-repair, feature/v56-dreams-stories-entertainment, feature/v57-iptv-entertainment-community-upgrade, feature/v58-experience-hub-full-upgrade, feature/v59-independent-vod-cinema-library, feature/v60-complete-forum-upgrade, feature/v61-comprehensive-upgrade, feature/v62-ultimate-comprehensive-upgrade, feature/v63-native-call-experience, feature/fatima-alfredo-rebrand-v66, feature/v66-free-media-recovery, feature/v67-sticker-library, feature/v68-cinema-universe, feature/v69-balanced-complete-upgrade]
   pull_request:
     branches: [main]
 
@@ -131,7 +131,17 @@ jobs:
               json.dumps({"ACTIVEPIECES_WEBHOOK_URL": url})
           )
           PY
-          flutter build apk --release --dart-define-from-file=/tmp/assistant-dart-defines.json
+          for attempt in 1 2 3 4; do
+            echo "Android release build attempt $attempt/4"
+            if flutter build apk --release --dart-define-from-file=/tmp/assistant-dart-defines.json; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "Android release build failed after 4 attempts."
+          exit 1
       - name: Verify Godot project and native runtime inside APK
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
