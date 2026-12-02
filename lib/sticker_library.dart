@@ -208,18 +208,33 @@ class _StickerLibraryPageState extends State<StickerLibraryPage> {
             label: Text(c), selected: _category == c, onSelected: (_) => setState(() => _category = c),
           ))).toList())),
         if (_uploading) const LinearProgressIndicator(),
-        Expanded(child: StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
-          stream: _db.collection('stickerPacks').where('status', isEqualTo: 'approved').limit(80).snapshots(),
-          builder: (context, snap) {
-            if (snap.hasError) return Center(child: Text('تعذر تحميل المكتبة: ${snap.error}', style: const TextStyle(color: Colors.white70)));
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            var docs = snap.data!.docs;
-            if (_category == 'منشوراتي') docs = docs.where((d) => d.data()['ownerId'] == uid).toList();
-            else if (_category != 'الكل') docs = docs.where((d) => d.data()['category'] == _category).toList();
-            if (docs.isEmpty) return const Center(child: Text('لا توجد حزم منشورة بهذا التصنيف بعد.', style: TextStyle(color: Colors.white70)));
-            return ListView(children: docs.map(_packCard).toList());
-          },
-        )),
+        Expanded(child: ListView(children: [
+          if (_founder || _category == 'منشوراتي')
+            StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+              stream: (_founder
+                ? _db.collection('stickerPacks').where('status', isEqualTo: 'pending')
+                : _db.collection('stickerPacks').where('ownerId', isEqualTo: uid).where('status', isEqualTo: 'pending')).limit(40).snapshots(),
+              builder: (context, snap) {
+                if (!snap.hasData || snap.data!.docs.isEmpty) return const SizedBox.shrink();
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Padding(padding: const EdgeInsets.all(12), child: Text(_founder ? 'حزم تنتظر موافقتك' : 'حزمي قيد المراجعة', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold))),
+                  ...snap.data!.docs.map(_packCard),
+                ]);
+              },
+            ),
+          StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+            stream: _db.collection('stickerPacks').where('status', isEqualTo: 'approved').limit(80).snapshots(),
+            builder: (context, snap) {
+              if (snap.hasError) return Padding(padding: const EdgeInsets.all(20), child: Text('تعذر تحميل المكتبة: ${snap.error}', style: const TextStyle(color: Colors.white70)));
+              if (!snap.hasData) return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
+              var docs = snap.data!.docs;
+              if (_category == 'منشوراتي') docs = docs.where((d) => d.data()['ownerId'] == uid).toList();
+              else if (_category != 'الكل') docs = docs.where((d) => d.data()['category'] == _category).toList();
+              if (docs.isEmpty) return const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('لا توجد حزم منشورة بهذا التصنيف بعد.', style: TextStyle(color: Colors.white70))));
+              return Column(children: docs.map(_packCard).toList());
+            },
+          ),
+        ])),
         Padding(padding: const EdgeInsets.all(8), child: Text('الضغط على الملصق يختاره للإرسال • الحزم الجديدة تظهر بعد موافقة الإدارة',
           style: TextStyle(color: Colors.white.withValues(alpha: .6), fontSize: 11))),
       ]),
