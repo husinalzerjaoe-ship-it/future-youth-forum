@@ -1287,6 +1287,26 @@ test('V68 cinema ratings are owner-only and limited to scores 1 through 10', asy
   }));
 });
 
+
+test('founder can publish cinema with production metadata and a named source', async () => {
+  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/complete-title'), {
+    title:'عمل تجريبي', originalTitle:'Original title', year:'2026', type:'فيلم',
+    posterUrl:'https://media.example.test/poster.jpg', backdropUrl:'', description:'وصف',
+    sourceUrl:'https://media.example.test/master.m3u8', sourceName:'سيرفر مرخص', sourceType:'HLS',
+    subtitleUrl:'', trailerUrl:'https://media.example.test/trailer.mp4', ageRating:'عام',
+    releaseDate:'2026-11-20', productionDate:'2026-04', productionCountry:'العراق',
+    genres:'دراما، مغامرة', language:'العربية', durationMinutes:110,
+    status:'published', createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(founder(), 'cinemaCatalog/bad-source'), {
+    title:'عمل', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'', backdropUrl:'',
+    description:'', sourceUrl:'javascript:alert(1)', sourceName:'bad', sourceType:'HLS',
+    subtitleUrl:'', trailerUrl:'', ageRating:'عام', releaseDate:'', productionDate:'',
+    productionCountry:'', genres:'', language:'', durationMinutes:0, status:'published',
+    createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+});
+
 test('V68 episodes require founder permission and secure HTTPS URLs', async () => {
   await seed('cinemaCatalog/episode-title', {title:'مسلسل', status:'published'});
   await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/episode-title/episodes/e1'), {
