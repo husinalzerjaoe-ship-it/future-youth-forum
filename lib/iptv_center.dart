@@ -48,7 +48,8 @@ class IptvPlaylistParser {
 }
 
 class IptvCenterPage extends StatefulWidget {
-  const IptvCenterPage({super.key});
+  const IptvCenterPage({super.key, this.tvMode = false});
+  final bool tvMode;
   @override State<IptvCenterPage> createState()=>_IptvCenterPageState();
 }
 class _IptvCenterPageState extends State<IptvCenterPage> {
@@ -364,18 +365,18 @@ class _IptvCenterPageState extends State<IptvCenterPage> {
     const Text('شاهد قنواتك بمكان واحد',style:TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.w900)),
     const SizedBox(height:5),const Text('استيراد M3U وM3U8، ومشاركة مكتبتك مع أعضاء الملتقى.',style:TextStyle(color:Colors.white70)),
     const SizedBox(height:10),Text(_allChannels.length.toString()+' قناة • '+_channels.map((e)=>e.source).toSet().length.toString()+' مصدر محلي • '+_sharedChannels.length.toString()+' قناة مشتركة',style:const TextStyle(color:Colors.white)),
-    const SizedBox(height:12),Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:()=>_openWatchParty(),icon:const Icon(Icons.groups_rounded),label:const Text('غرف مشاهدة IPTV مع الأصدقاء')),OutlinedButton.icon(onPressed:_showEpgGuide,icon:const Icon(Icons.calendar_month),label:Text('دليل البرامج ('+_programs.length.toString()+')'))]), 
+    const SizedBox(height:12),Wrap(spacing:8,runSpacing:8,children:[...(widget.tvMode ? <Widget>[] : <Widget>[FilledButton.icon(onPressed:()=>_openWatchParty(),icon:const Icon(Icons.groups_rounded),label:const Text('غرف مشاهدة IPTV مع الأصدقاء'))]),OutlinedButton.icon(onPressed:_showEpgGuide,icon:const Icon(Icons.calendar_month),label:Text('دليل البرامج ('+_programs.length.toString()+')'))]), 
   ]));
   Widget _channelTile(IptvChannel c)=>Card(margin:const EdgeInsets.only(bottom:7),child:ListTile(
     leading:ClipRRect(borderRadius:BorderRadius.circular(9),child:Container(width:46,height:46,color:Theme.of(context).colorScheme.surfaceContainerHighest,padding:const EdgeInsets.all(5),child:c.logo.startsWith('https://')?Image.network(c.logo,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.tv)):const Icon(Icons.tv))),
     title:Text(c.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800)),
     subtitle:Text(c.group+' • '+c.source,maxLines:1,overflow:TextOverflow.ellipsis),
     trailing:Wrap(children:[
-      IconButton(tooltip:'شاهد مع الأصدقاء',onPressed:()=>_openWatchParty(c),icon:const Icon(Icons.groups_rounded)),
+      if(!widget.tvMode) IconButton(tooltip:'شاهد مع الأصدقاء',onPressed:()=>_openWatchParty(c),icon:const Icon(Icons.groups_rounded)),
       IconButton(tooltip:'المفضلة',onPressed:()=>_favorite(c),icon:Icon(_favorites.contains(c.id)?Icons.favorite:Icons.favorite_border,color:_favorites.contains(c.id)?Colors.redAccent:null)),
       IconButton(tooltip:'حذف من قائمتي',onPressed:()=>_removeChannel(c),icon:const Icon(Icons.delete_outline_rounded,color:Colors.redAccent)),
     ]),
-    onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>IptvPlayerPage(channel:c))),
+    onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>IptvPlayerPage(channel:c, tvMode:widget.tvMode))),
   ));
   Future<void> _refreshSource(String source) async {
     final old = _channels.where((e) => e.source == source).toList();
@@ -467,8 +468,9 @@ class _IptvCenterPageState extends State<IptvCenterPage> {
 }
 
 class IptvPlayerPage extends StatefulWidget {
-  const IptvPlayerPage({super.key,required this.channel});
+  const IptvPlayerPage({super.key,required this.channel, this.tvMode = false});
   final IptvChannel channel;
+  final bool tvMode;
   @override State<IptvPlayerPage> createState()=>_IptvPlayerPageState();
 }
 class _IptvPlayerPageState extends State<IptvPlayerPage> {
@@ -488,7 +490,7 @@ class _IptvPlayerPageState extends State<IptvPlayerPage> {
   String _time(Duration d)=>d.inMinutes.toString().padLeft(2,'0')+':'+(d.inSeconds%60).toString().padLeft(2,'0');
   @override Widget build(BuildContext context){
     final p=_player;
-    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:Text(widget.channel.name,maxLines:1,overflow:TextOverflow.ellipsis),actions:[IconButton(tooltip:'شاهد مع الأصدقاء',onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:widget.channel.url,initialName:'مشاهدة ${widget.channel.name}',forceDirect:true))),icon:const Icon(Icons.groups_rounded))]),body:Column(children:[
+    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:Text(widget.channel.name,maxLines:1,overflow:TextOverflow.ellipsis),actions:widget.tvMode?const []:[IconButton(tooltip:'شاهد مع الأصدقاء',onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:widget.channel.url,initialName:'مشاهدة ${widget.channel.name}',forceDirect:true))),icon:const Icon(Icons.groups_rounded))]),body:Column(children:[
       Expanded(child:Center(child:_loading?const CircularProgressIndicator(color:Colors.white):_error!=null||p==null||!p.value.isInitialized
         ?Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.live_tv,color:Colors.white70,size:48),const SizedBox(height:10),Text(_error??'تعذر تشغيل القناة.',textAlign:TextAlign.center,style:const TextStyle(color:Colors.white)),const SizedBox(height:12),FilledButton.icon(onPressed:_initialize,icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة'))]))
         :AspectRatio(aspectRatio:p.value.aspectRatio>0?p.value.aspectRatio:16/9,child:Stack(fit:StackFit.expand,children:[
