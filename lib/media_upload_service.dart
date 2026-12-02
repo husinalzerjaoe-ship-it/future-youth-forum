@@ -103,7 +103,7 @@ Future<String> uploadForumMedia(
   final storage = supabase.storage.from('forum-media');
 
   final isVideo = contentType.startsWith('video/');
-  if (folder == 'watch-rooms' || (folder == 'private-chat' && isVideo)) {
+  if (folder == 'watch-rooms' || folder == 'video-rooms' || (folder == 'private-chat' && isVideo)) {
     final localFile = File(file.path);
     if (!await localFile.exists()) throw StateError('ملف الفيديو غير موجود على الجهاز.');
     final fileSize = await localFile.length();
