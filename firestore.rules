@@ -313,6 +313,75 @@ service cloud.firestore {
       }
     }
 
+
+    // V68 cinema catalogue, episodes, member ratings and discussion.
+    match /cinemaCatalog/{titleId} {
+      allow read: if request.auth != null && resource.data.status == 'published';
+      allow create: if isFounder()
+        && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','releaseDate','status','createdBy','createdAt','updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 160
+        && request.resource.data.originalTitle is string && request.resource.data.originalTitle.size() <= 160
+        && request.resource.data.year is string && request.resource.data.year.size() <= 8
+        && request.resource.data.type in ['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي']
+        && request.resource.data.posterUrl is string && request.resource.data.posterUrl.size() <= 2048
+        && request.resource.data.backdropUrl is string && request.resource.data.backdropUrl.size() <= 2048
+        && request.resource.data.description is string && request.resource.data.description.size() <= 3000
+        && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048
+        && request.resource.data.releaseDate is string && request.resource.data.releaseDate.size() <= 24
+        && request.resource.data.status == 'published'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isFounder()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','releaseDate','status','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.status in ['published','hidden'];
+      allow delete: if isFounder();
+
+      match /episodes/{episodeId} {
+        allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
+        allow create: if isFounder()
+          && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','createdAt'])
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
+          && request.resource.data.season is int && request.resource.data.season >= 1 && request.resource.data.season <= 100
+          && request.resource.data.episode is int && request.resource.data.episode >= 1 && request.resource.data.episode <= 500
+          && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.matches('https://.*') && request.resource.data.sourceUrl.size() <= 2048
+          && request.resource.data.createdAt == request.time;
+        allow update: if isFounder()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl'])
+          && request.resource.data.title is string && request.resource.data.season is int && request.resource.data.episode is int
+          && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.matches('https://.*');
+        allow delete: if isFounder();
+      }
+
+      match /ratings/{userId} {
+        allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
+        allow create: if request.auth != null && accountNotBanned() && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['userId','score','review','createdAt','updatedAt'])
+          && request.resource.data.userId == userId && request.resource.data.score is int
+          && request.resource.data.score >= 1 && request.resource.data.score <= 10
+          && request.resource.data.review is string && request.resource.data.review.size() <= 500
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+        allow update: if request.auth != null && accountNotBanned() && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userId','score','review','updatedAt'])
+          && request.resource.data.userId == userId && request.resource.data.score is int
+          && request.resource.data.score >= 1 && request.resource.data.score <= 10
+          && request.resource.data.review is string && request.resource.data.review.size() <= 500
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /comments/{commentId} {
+        allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
+        allow create: if request.auth != null && accountNotBanned()
+          && request.resource.data.keys().hasOnly(['userId','text','createdAt'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if request.auth != null && (isFounder() || resource.data.userId == request.auth.uid);
+      }
+    }
+
     match /posts/{postId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && accountNotBanned()
