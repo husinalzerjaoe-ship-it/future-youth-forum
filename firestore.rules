@@ -59,6 +59,32 @@ service cloud.firestore {
         || (get(/databases/$(database)/documents/regionalChats/$(roomId)/bans/$(request.auth.uid)).data.permanent != true
           && get(/databases/$(database)/documents/regionalChats/$(roomId)/bans/$(request.auth.uid)).data.expiresAt <= request.time);
     }
+    // TV developer announcements and signed release metadata.
+    match /tvDeveloperPosts/{postId} {
+      allow read: if request.auth != null && accountNotBanned();
+      allow create: if request.auth != null && isFounder()
+        && request.resource.data.keys().hasOnly(['title','body','developerName','createdBy','createdAt','type'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 4000
+        && request.resource.data.developerName is string && request.resource.data.developerName.size() <= 80
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.type == 'announcement'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if request.auth != null && isFounder();
+    }
+    match /tvAppConfig/{releaseId} {
+      allow read: if request.auth != null && accountNotBanned();
+      allow create, update: if request.auth != null && isFounder()
+        && releaseId == 'stable'
+        && request.resource.data.keys().hasOnly(['version','apkUrl','releaseNotes','updatedAt','updatedBy'])
+        && request.resource.data.version is string && request.resource.data.version.size() <= 40
+        && request.resource.data.apkUrl is string && request.resource.data.apkUrl.matches('https://.*') && request.resource.data.apkUrl.size() <= 2048
+        && request.resource.data.releaseNotes is string && request.resource.data.releaseNotes.size() <= 3000
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if request.auth != null && isFounder();
+    }
+
     // Private account data, including email, is visible only to its owner.
     match /users/{userId} {
       allow create, read, update: if request.auth != null
