@@ -2431,5 +2431,111 @@ service cloud.firestore {
     // SharedPreferences. They do not create Firestore records, so no permissive
     // client-writable cloud collection is added until a synced schema is designed.
 
+    // Founder-managed private video rooms. Invite codes are stored only as SHA-256 document IDs.
+    match /videoRoomInvites/{inviteHash} {
+      allow get: if request.auth != null && accountNotBanned();
+      allow list: if false;
+      allow create: if isFounder() && accountNotBanned()
+        && request.resource.data.keys().hasOnly(['roomId','ownerId','active','createdAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.roomId is string
+        && request.resource.data.active == true
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isFounder()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /videoRooms/{roomId} {
+      function isRoomOwner() {
+        return request.auth != null && resource.data.ownerId == request.auth.uid;
+      }
+      function isRoomMember() {
+        return request.auth != null
+          && resource.data.memberIds is list
+          && request.auth.uid in resource.data.memberIds;
+      }
+      allow get, list: if request.auth != null && accountNotBanned() && isRoomMember();
+      allow create: if isFounder() && accountNotBanned()
+        && request.resource.data.keys().hasOnly([
+          'title','ownerId','ownerName','memberCount','memberIds','active','createdAt'
+        ])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 1
+        && request.resource.data.title.size() <= 60
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.memberCount == 1
+        && request.resource.data.active == true
+        && request.resource.data.createdAt == request.time;
+      allow update: if isFounder() && isRoomOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title','active','memberIds','memberCount'
+        ]);
+      allow delete: if isFounder() && isRoomOwner();
+
+      match /members/{memberId} {
+        function parentRoom() {
+          return get(/databases/$(database)/documents/videoRooms/$(roomId));
+        }
+        allow read: if request.auth != null
+          && request.auth.uid in parentRoom().data.memberIds;
+        allow create: if request.auth != null && accountNotBanned()
+          && memberId == request.auth.uid
+          && (
+            (isFounder() && parentRoom().data.ownerId == request.auth.uid)
+            || (
+              request.resource.data.inviteHash is string
+              && exists(/databases/$(database)/documents/videoRoomInvites/$(request.resource.data.inviteHash))
+              && get(/databases/$(database)/documents/videoRoomInvites/$(request.resource.data.inviteHash)).data.roomId == roomId
+              && get(/databases/$(database)/documents/videoRoomInvites/$(request.resource.data.inviteHash)).data.active == true
+              && request.auth.uid in parentRoom().data.memberIds
+                == false
+            )
+          );
+        allow update: if false;
+        allow delete: if request.auth != null
+          && (memberId == request.auth.uid || parentRoom().data.ownerId == request.auth.uid);
+      }
+
+      match /videos/{videoId} {
+        allow read: if request.auth != null && accountNotBanned()
+          && request.auth.uid in get(/databases/$(database)/documents/videoRooms/$(roomId)).data.memberIds;
+        allow create: if request.auth != null && isFounder()
+          && request.auth.uid == get(/databases/$(database)/documents/videoRooms/$(roomId)).data.ownerId
+          && request.resource.data.keys().hasOnly(['title','fileName','videoUrl','ownerId','createdAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 240
+          && request.resource.data.fileName is string
+          && request.resource.data.fileName.size() <= 240
+          && request.resource.data.videoUrl is string
+          && request.resource.data.videoUrl.matches('https://.*')
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if request.auth != null && isFounder()
+          && request.auth.uid == get(/databases/$(database)/documents/videoRooms/$(roomId)).data.ownerId;
+      }
+
+      match /messages/{messageId} {
+        allow read: if request.auth != null && accountNotBanned()
+          && request.auth.uid in get(/databases/$(database)/documents/videoRooms/$(roomId)).data.memberIds;
+        allow create: if request.auth != null && accountNotBanned()
+          && request.auth.uid in get(/databases/$(database)/documents/videoRooms/$(roomId)).data.memberIds
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName.size() <= 80
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if request.auth != null && isFounder()
+          && request.auth.uid == get(/databases/$(database)/documents/videoRooms/$(roomId)).data.ownerId;
+      }
+    }
+
   }
 }
