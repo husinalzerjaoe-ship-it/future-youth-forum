@@ -38,12 +38,12 @@ class _CinemaV68PageState extends State<CinemaV68Page>{
  ]),
  body:Column(children:[
   Container(margin:const EdgeInsets.all(12),padding:const EdgeInsets.all(16),decoration:BoxDecoration(borderRadius:BorderRadius.circular(20),gradient:const LinearGradient(colors:[Color(0xFF35205E),Color(0xFF14172E),Color(0xFF174455)])),child:const Row(children:[Icon(Icons.movie_filter,color:_gold,size:34),SizedBox(width:12),Expanded(child:Text('أفلام عربية وأجنبية • مسلسلات • أنمي • تقييمات • حلقات • مشاهدة جماعية',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)))])),
-  SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(widget.tvMode?2:labels.length,(i){final label=widget.tvMode?const ['المكتبة','متابعة المشاهدة'][i]:labels[i];return Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(label),selected:tab==i,onSelected:(_)=>setState(()=>tab=i)));}))),
-  Expanded(child:IndexedStack(index:tab,children:widget.tvMode?const [_Library(tvMode:true),_PlayerIndex(tvMode:true)]:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
+  SizedBox(height:widget.tvMode?58:46,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(widget.tvMode?3:labels.length,(i){final label=widget.tvMode?const ['المكتبة','متابعة المشاهدة','المفضلة'][i]:labels[i];return Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(label),selected:tab==i,onSelected:(_)=>setState(()=>tab=i)));}))),
+  Expanded(child:IndexedStack(index:tab,children:widget.tvMode?const [_Library(tvMode:true),_PlayerIndex(tvMode:true),_Library(tvMode:true,favoritesOnly:true)]:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
  ])));
 }
 class _Library extends StatefulWidget{
- const _Library({this.tvMode=false});final bool tvMode;
+ const _Library({this.tvMode=false,this.favoritesOnly=false});final bool tvMode,favoritesOnly;
  @override State<_Library> createState()=>_LibraryState();
 }
 class _LibraryState extends State<_Library>{
@@ -52,7 +52,7 @@ class _LibraryState extends State<_Library>{
  bool adultUnlocked=false,onlyFavorites=false;
  static const types=['الكل','فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'];
  String query='';
- @override void dispose(){search.dispose();super.dispose();}
+ @override void initState(){super.initState();onlyFavorites=widget.favoritesOnly;}\n @override void dispose(){search.dispose();super.dispose();}
  Future<void> _unlockAdults() async{
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:const Text('فتح تصنيف +18'),
