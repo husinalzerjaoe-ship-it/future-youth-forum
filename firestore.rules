@@ -1097,6 +1097,19 @@ service cloud.firestore {
       allow update: if request.auth != null && accountNotBanned() && chatNotMuted()
         && chatControlEnabled('directMessagesEnabled')
         && (
+          // Legacy conversations may continue receiving message previews before
+          // the client has completed the one-time members-array migration.
+          (
+            !('members' in resource.data)
+            && resource.data.memberA is string
+            && resource.data.memberB is string
+            && request.auth.uid in [resource.data.memberA, resource.data.memberB]
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'updatedAt'])
+            && request.resource.data.lastMessage is string
+            && request.resource.data.lastMessage.size() <= 1000
+            && usersNotBlocked(resource.data.memberA, resource.data.memberB)
+          )
+          ||
           // One-time migration for older conversations that used memberA/memberB only.
           (
             !('members' in resource.data)
@@ -1136,11 +1149,17 @@ service cloud.firestore {
       match /messages/{messageId} {
         function isMember() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
-          return parent.data.members is list
-            && request.auth.uid in parent.data.members;
+          return request.auth != null && (
+            (parent.data.members is list && request.auth.uid in parent.data.members)
+            || parent.data.memberA == request.auth.uid
+            || parent.data.memberB == request.auth.uid
+          );
         }
         function members() {
-          return get(/databases/$(database)/documents/conversations/$(conversationId)).data.members;
+          let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
+          return parent.data.members is list
+            ? parent.data.members
+            : [parent.data.memberA, parent.data.memberB];
         }
         allow read: if request.auth != null && isMember();
         allow create: if request.auth != null && accountNotBanned() && chatNotMuted()
@@ -1222,9 +1241,11 @@ service cloud.firestore {
       match /typing/{userId} {
         function isConversationMember() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
-          return request.auth != null
-            && parent.data.members is list
-            && request.auth.uid in parent.data.members;
+          return request.auth != null && (
+            (parent.data.members is list && request.auth.uid in parent.data.members)
+            || parent.data.memberA == request.auth.uid
+            || parent.data.memberB == request.auth.uid
+          );
         }
         allow read: if isConversationMember();
         allow create, update: if isConversationMember()
@@ -1239,9 +1260,11 @@ service cloud.firestore {
       match /readReceipts/{userId} {
         function isConversationMember() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
-          return request.auth != null
-            && parent.data.members is list
-            && request.auth.uid in parent.data.members;
+          return request.auth != null && (
+            (parent.data.members is list && request.auth.uid in parent.data.members)
+            || parent.data.memberA == request.auth.uid
+            || parent.data.memberB == request.auth.uid
+          );
         }
         allow read: if isConversationMember();
         allow create, update: if isConversationMember()
