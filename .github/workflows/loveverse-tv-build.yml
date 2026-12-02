@@ -88,7 +88,7 @@ jobs:
       - name: Verify TV build configuration
         run: |
           grep -q 'applicationIdSuffix = ".tv"' android/app/build.gradle.kts || grep -q 'applicationIdSuffix ".tv"' android/app/build.gradle
-          grep -q 'LoveVerse TV' android/app/src/main/AndroidManifest.xml
+          grep -q 'عالم الأفلام والرياضة' android/app/src/main/AndroidManifest.xml
           grep -q 'TvFootballCenterPage' lib/tv_home.dart
       - name: Build standalone LoveVerse TV APK
         env:
