@@ -1082,9 +1082,10 @@ service cloud.firestore {
       // that only contain the canonical members array. The client query includes
       // all three matching predicates so Firestore can prove membership.
       allow list: if request.auth != null && (
-        (('memberA' in resource.data) && resource.data.memberA == request.auth.uid)
-        || (('memberB' in resource.data) && resource.data.memberB == request.auth.uid)
-        || (('members' in resource.data && resource.data.members is list) && request.auth.uid in resource.data.members)
+        (resource.data.get('memberA', '') == request.auth.uid)
+        || (resource.data.get('memberB', '') == request.auth.uid)
+        || (resource.data.get('members', []) is list
+          && resource.data.get('members', []).hasAny([request.auth.uid]))
       );
       allow create: if request.auth != null && accountNotBanned()
         && chatControlEnabled('directMessagesEnabled')
@@ -2455,7 +2456,16 @@ service cloud.firestore {
           && resource.data.memberIds is list
           && request.auth.uid in resource.data.memberIds;
       }
-      allow get, list: if request.auth != null && accountNotBanned() && isRoomMember();
+      // Inbox query is constrained by memberIds arrayContains(uid). Keep the
+      // list rule directly expressed against the stored field so Firestore can
+      // prove authorization for the entire query without evaluating a helper
+      // that depends on a document read.
+      allow get: if request.auth != null && accountNotBanned()
+        && resource.data.get('memberIds', []) is list
+        && request.auth.uid in resource.data.get('memberIds', []);
+      allow list: if request.auth != null
+        && resource.data.get('memberIds', []) is list
+        && resource.data.get('memberIds', []).hasAny([request.auth.uid]);
       allow create: if isFounder() && accountNotBanned()
         && request.resource.data.keys().hasOnly([
           'title','ownerId','ownerName','memberCount','memberIds','active','createdAt'
