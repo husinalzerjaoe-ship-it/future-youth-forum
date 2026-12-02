@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - feature/v75-universal-media-player
-    workflow_dispatch:
+  workflow_dispatch:
     inputs:
       confirm_deploy:
         description: "اكتب DEPLOY لنشر قواعد Firestore على مشروع futureyouth-69f8a"
