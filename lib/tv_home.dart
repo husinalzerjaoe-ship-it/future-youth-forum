@@ -131,7 +131,6 @@ class _TvTile extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             canRequestFocus: true,
-            autofocus: autofocus,
             borderRadius: BorderRadius.circular(22),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => item.page)),
