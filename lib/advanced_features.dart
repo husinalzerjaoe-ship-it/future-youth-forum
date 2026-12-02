@@ -22,6 +22,20 @@ String get _uid => FirebaseAuth.instance.currentUser!.uid;
 
 String _chatId(String a, String b) => a.compareTo(b) < 0 ? '${a}_${b}' : '${b}_${a}';
 
+List<String> _conversationMembers(Map<String, dynamic> data) {
+  final raw = data['members'];
+  if (raw is List) {
+    final values = raw.whereType<String>().where((value) => value.isNotEmpty).toSet().toList()..sort();
+    if (values.length == 2) return values;
+  }
+  final first = data['memberA'];
+  final second = data['memberB'];
+  if (first is String && second is String && first.isNotEmpty && second.isNotEmpty && first != second) {
+    return <String>[first, second]..sort();
+  }
+  return <String>[];
+}
+
 class DirectMessagesPage extends StatefulWidget {
   const DirectMessagesPage({super.key});
   @override
@@ -166,7 +180,7 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
             });
             final visible = conversations.where((doc) {
               final data = doc.data();
-              final members = List<String>.from(data['members'] ?? []);
+              final members = _conversationMembers(data);
               final other = members.firstWhere((x) => x != _uid, orElse: () => '');
               final names = Map<String, dynamic>.from(data['memberNames'] ?? {});
               final name = (names[other] ?? 'عضو').toString().toLowerCase();
@@ -198,7 +212,7 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
               itemBuilder: (context, index) {
                 final doc = visible[index];
                 final d = doc.data();
-                final members = List<String>.from(d['members'] ?? []);
+                final members = _conversationMembers(d);
                 final other = members.firstWhere((x) => x != _uid, orElse: () => '');
                 final names = Map<String, dynamic>.from(d['memberNames'] ?? {});
                 final name = names[other] as String? ?? 'عضو';
@@ -231,7 +245,18 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
                     ]),
                   ]),
                   onLongPress: () => _showConversationOptions(doc),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DirectChatPage(conversationId: doc.id, otherUid: other, otherName: name))),
+                  onTap: () async {
+                    if (members.length != 2 || !members.contains(_uid)) return;
+                    try {
+                      if (doc.data()['members'] is! List) {
+                        await doc.reference.set({'members': members}, SetOptions(merge: true));
+                      }
+                      if (!context.mounted) return;
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => DirectChatPage(conversationId: doc.id, otherUid: other, otherName: name)));
+                    } on FirebaseException catch (e) {
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر استعادة المحادثة القديمة: ${e.code}')));
+                    }
+                  },
                 );
               },
             );
