@@ -78,7 +78,28 @@ class _FutureStyleStorePageState extends State<FutureStyleStorePage> {
         tx.set(ref,{'itemId':item.id,'name':item.name,'category':item.category,'price':item.price,
           'purchasedAt':FieldValue.serverTimestamp(),'grantedBy':_uid});
       });
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم إهداء العنصر للعضو')));
+      // Granting an inventory item and equipping it on the public profile are
+      // separate writes. Keep the gift if profile cosmetics cannot be updated.
+      try {
+        final profileRef=_db.collection('publicProfiles').doc(targetUid.trim());
+        final profile=await profileRef.get();
+        if(!profile.exists)throw StateError('الملف العام للعضو غير موجود');
+        final update=<String,dynamic>{'customTitleUpdatedAt':FieldValue.serverTimestamp()};
+        if(item.category=='ألقاب') {
+          update['activeStoreTitleIds']=FieldValue.arrayUnion([item.id]);
+        } else if(item.category=='إطارات') {
+          update.addAll({'profileFrameId':item.id,'profileFrameColor':item.color});
+        } else {
+          update.addAll({'profileDecoration':item.id,'profileDecorationColor':item.color});
+        }
+        await profileRef.update(update);
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم إهداء «${item.name}» وتفعيله في ملف العضو')));
+      } catch(profileError) {
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content:Text('تم حفظ الهدية بمخزون العضو، لكن تعذر إظهارها في ملفه: $profileError'),
+          duration:const Duration(seconds:6),
+        ));
+      }
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إرسال الهدية: $e')));}
     finally{if(mounted)setState(()=>_busy=false);}
   }
