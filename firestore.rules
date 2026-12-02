@@ -1082,10 +1082,10 @@ service cloud.firestore {
       // that only contain the canonical members array. The client query includes
       // all three matching predicates so Firestore can prove membership.
       allow list: if request.auth != null && (
-        (resource.data.get('memberA', '') == request.auth.uid)
-        || (resource.data.get('memberB', '') == request.auth.uid)
-        || (resource.data.get('members', []) is list
-          && resource.data.get('members', []).hasAny([request.auth.uid]))
+        (('memberA' in resource.data) && resource.data.memberA == request.auth.uid)
+        || (('memberB' in resource.data) && resource.data.memberB == request.auth.uid)
+        || (('members' in resource.data) && resource.data.members is list
+          && request.auth.uid in resource.data.members)
       );
       allow create: if request.auth != null && accountNotBanned()
         && chatControlEnabled('directMessagesEnabled')
@@ -2464,8 +2464,9 @@ service cloud.firestore {
         && resource.data.get('memberIds', []) is list
         && request.auth.uid in resource.data.get('memberIds', []);
       allow list: if request.auth != null
-        && resource.data.get('memberIds', []) is list
-        && resource.data.get('memberIds', []).hasAny([request.auth.uid]);
+        && ('memberIds' in resource.data)
+        && resource.data.memberIds is list
+        && request.auth.uid in resource.data.memberIds;
       allow create: if isFounder() && accountNotBanned()
         && request.resource.data.keys().hasOnly([
           'title','ownerId','ownerName','memberCount','memberIds','active','createdAt'
