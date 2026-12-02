@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -67,7 +66,9 @@ class CinemaTitleV68 extends StatelessWidget{
 class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.episodes=const [],this.index=0});final String url,title;final String? titleId;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
 class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;
  @override void initState(){super.initState();current=widget.index;url=widget.url;title=widget.title;init();}
- Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url));v=x;await x.initialize().timeout(const Duration(seconds:35));x.addListener(_onPlaybackProgress);await x.play();if(mounted)setState(()=>error=null);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url));v=x;await x.initialize().timeout(const Duration(seconds:35));
+ if(widget.titleId!=null){try{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid!=null){final saved=await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').doc(widget.titleId).get();final ms=(saved.data()?['positionMs'] as num?)?.toInt()??0;if(ms>5000&&ms<x.value.duration.inMilliseconds-10000){await x.seekTo(Duration(milliseconds:ms));}}}catch(e){debugPrint('Cinema resume position unavailable: $e');}}
+ x.addListener(_onPlaybackProgress);await x.play();if(mounted)setState(()=>error=null);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  void _onPlaybackProgress(){if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}}
  Future<void> _saveProgress({bool force=false})async{
  final uid=FirebaseAuth.instance.currentUser?.uid,id=widget.titleId,player=v;
