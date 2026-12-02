@@ -340,7 +340,7 @@ service cloud.firestore {
     match /cinemaCatalog/{titleId} {
       allow read: if request.auth != null && resource.data.status == 'published';
       allow create: if isFounder()
-        && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','releaseDate','status','createdBy','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','subtitleUrl','ageRating','releaseDate','status','createdBy','createdAt','updatedAt'])
         && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 160
         && request.resource.data.originalTitle is string && request.resource.data.originalTitle.size() <= 160
         && request.resource.data.year is string && request.resource.data.year.size() <= 8
@@ -349,12 +349,14 @@ service cloud.firestore {
         && request.resource.data.backdropUrl is string && request.resource.data.backdropUrl.size() <= 2048
         && request.resource.data.description is string && request.resource.data.description.size() <= 3000
         && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048
+        && request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'))
+        && request.resource.data.ageRating in ['عام','18+']
         && request.resource.data.releaseDate is string && request.resource.data.releaseDate.size() <= 24
         && request.resource.data.status == 'published'
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
       allow update: if isFounder()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','releaseDate','status','updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','subtitleUrl','ageRating','releaseDate','status','updatedAt'])
         && request.resource.data.updatedAt == request.time
         && request.resource.data.status in ['published','hidden'];
       allow delete: if isFounder();
@@ -362,16 +364,18 @@ service cloud.firestore {
       match /episodes/{episodeId} {
         allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
         allow create: if isFounder()
-          && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','createdAt'])
+          && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','createdAt'])
           && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
           && request.resource.data.season is int && request.resource.data.season >= 1 && request.resource.data.season <= 100
           && request.resource.data.episode is int && request.resource.data.episode >= 1 && request.resource.data.episode <= 500
           && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.matches('https://.*') && request.resource.data.sourceUrl.size() <= 2048
+          && request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'))
           && request.resource.data.createdAt == request.time;
         allow update: if isFounder()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl'])
           && request.resource.data.title is string && request.resource.data.season is int && request.resource.data.episode is int
-          && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.matches('https://.*');
+          && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.matches('https://.*')
+          && request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'));
         allow delete: if isFounder();
       }
 
