@@ -65,13 +65,15 @@ class CinemaTitleV68 extends StatelessWidget{
  ])));
 }
 
-class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.episodes=const [],this.index=0});final String url,title;final String? titleId;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
-class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;
+class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.subtitleUrl,this.episodes=const [],this.index=0});final String url,title;final String? titleId;final String? subtitleUrl;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
+class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;List<_SubtitleCue> _subtitleCues=[];String _activeSubtitle='';
  @override void initState(){super.initState();current=widget.index;url=widget.url;title=widget.title;init();}
  Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url));v=x;await x.initialize().timeout(const Duration(seconds:35));
+ if(widget.subtitleUrl!=null&&widget.subtitleUrl!.startsWith('https://')){await _loadSubtitles(widget.subtitleUrl!);}
  if(widget.titleId!=null){try{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid!=null){final saved=await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').doc(widget.titleId).get();final ms=(saved.data()?['positionMs'] as num?)?.toInt()??0;if(ms>5000&&ms<x.value.duration.inMilliseconds-10000){await x.seekTo(Duration(milliseconds:ms));}}}catch(e){debugPrint('Cinema resume position unavailable: $e');}}
  x.addListener(_onPlaybackProgress);await x.play();if(mounted)setState(()=>error=null);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
- void _onPlaybackProgress(){if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}}
+ void _onPlaybackProgress(){final pos=v?.value.position??Duration.zero;String caption='';for(final cue in _subtitleCues){if(pos>=cue.start&&pos<=cue.end){caption=cue.text;break;}}if(caption!=_activeSubtitle&&mounted)setState(()=>_activeSubtitle=caption);if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}}
+ Future<void> _loadSubtitles(String subtitleUrl)async{try{final response=await http.get(Uri.parse(subtitleUrl)).timeout(const Duration(seconds:15));if(response.statusCode<200||response.statusCode>=300)return;final raw=utf8.decode(response.bodyBytes,allowMalformed:true).replaceAll('\r','');final blocks=raw.split(RegExp(r'\n\s*\n'));final cues=< _SubtitleCue>[];final timing=RegExp(r'(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})');for(final block in blocks){final lines=block.split('\n');final index=lines.indexWhere((line)=>timing.hasMatch(line));if(index<0||index+1>=lines.length)continue;final match=timing.firstMatch(lines[index])!;int ms(int h,int m,int s,int milli)=>(h*3600+m*60+s)*1000+milli;final start=Duration(milliseconds:ms(int.tryParse(match.group(1)??'0')??0,int.parse(match.group(2)!),int.parse(match.group(3)!),int.parse(match.group(4)!)));final end=Duration(milliseconds:ms(int.tryParse(match.group(5)??'0')??0,int.parse(match.group(6)!),int.parse(match.group(7)!),int.parse(match.group(8)!)));final text=lines.skip(index+1).where((x)=>x.trim().isNotEmpty&&!x.startsWith('NOTE')).join('\n').replaceAll(RegExp(r'<[^>]+>'),'').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>').trim();if(text.isNotEmpty&&end>start)cues.add(_SubtitleCue(start,end,text));}cues.sort((a,b)=>a.start.compareTo(b.start));if(mounted)setState(()=>_subtitleCues=cues);}catch(e){debugPrint('Subtitle load failed: $e');}}
  Future<void> _saveProgress({bool force=false})async{
  final uid=FirebaseAuth.instance.currentUser?.uid,id=widget.titleId,player=v;
  if(uid==null||id==null||id.isEmpty||player==null||!player.value.isInitialized||_savingProgress)return;
@@ -88,12 +90,14 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
  Future<void> select(int i)async{if(i<0||i>=widget.episodes.length)return;final d=widget.episodes[i].data(),u=(d['sourceUrl']??'').toString();if(!u.startsWith('https://'))return;await _saveProgress(force:true);await v?.dispose();v=null;setState(() { current=i; url=u; title=(d['title']??widget.title).toString(); busy=true; });await init();}
  @override void dispose(){_saveProgress(force:true);v?.removeListener(_onPlaybackProgress);v?.dispose();super.dispose();}
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
- AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Center(child:busy?const CircularProgressIndicator():v?.value.isInitialized==true?AspectRatio(aspectRatio:v!.value.aspectRatio,child:VideoPlayer(v!)):Text(error??'الرابط غير جاهز',style:const TextStyle(color:Colors.white))))),
+ AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Stack(alignment:Alignment.center,children:[Positioned.fill(child:Center(child:busy?const CircularProgressIndicator():v?.value.isInitialized==true?AspectRatio(aspectRatio:v!.value.aspectRatio,child:VideoPlayer(v!)):Text(error??'الرابط غير جاهز',style:const TextStyle(color:Colors.white)))),if(_activeSubtitle.isNotEmpty)Positioned(left:12,right:12,bottom:22,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),decoration:BoxDecoration(color:Colors.black.withValues(alpha:.78),borderRadius:BorderRadius.circular(8)),child:Text(_activeSubtitle,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w600))))]))),
  if(v?.value.isInitialized==true)...[VideoProgressIndicator(v!,allowScrubbing:true),Row(mainAxisAlignment:MainAxisAlignment.center,children:[IconButton(onPressed:()=>v!.seekTo(v!.value.position-const Duration(seconds:10)),icon:const Icon(Icons.replay_10)),IconButton(onPressed:(){if(v!.value.isPlaying){v!.pause();_saveProgress(force:true);}else{v!.play();}setState((){});},icon:Icon(v!.value.isPlaying?Icons.pause:Icons.play_arrow)),IconButton(onPressed:()=>v!.seekTo(v!.value.position+const Duration(seconds:10)),icon:const Icon(Icons.forward_10)),PopupMenuButton<double>(onSelected:(x){speed=x;v!.setPlaybackSpeed(x);setState((){});},itemBuilder:(_)=><double>[.75,1,1.25,1.5,2].map((x)=>PopupMenuItem<double>(value:x,child:Text(x.toString()+'x'))).toList())])],
  if(widget.episodes.isNotEmpty)Row(children:[Expanded(child:OutlinedButton(onPressed:current>0?()=>select(current-1):null,child:const Text('الحلقة السابقة'))),Expanded(child:FilledButton(onPressed:current+1<widget.episodes.length?()=>select(current+1):null,child:const Text('الحلقة التالية')))]),
- const Text('غرف المشاهدة المتزامنة الحالية محفوظة. جودة التشغيل والترجمة تعتمد على المصدر.',style:TextStyle(color:Colors.grey,fontSize:12)),
+ Text(_subtitleCues.isNotEmpty?'الترجمة العربية مفعّلة داخل المشغّل.':'لا توجد ترجمة مدمجة لهذا المصدر. غرف المشاهدة الحالية محفوظة.',style:const TextStyle(color:Colors.grey,fontSize:12)),
  ])));
 }
+
+class _SubtitleCue{const _SubtitleCue(this.start,this.end,this.text);final Duration start,end;final String text;}
 
 class _EpisodeIndex extends StatelessWidget{const _EpisodeIndex();@override Widget build(BuildContext c)=>_workList(c,'الحلقات');}
 class _RatingIndex extends StatelessWidget{const _RatingIndex();@override Widget build(BuildContext c)=>_workList(c,'التقييمات');}
@@ -115,11 +119,11 @@ class _CalendarIndex extends StatelessWidget{const _CalendarIndex();@override Wi
 
 class _AdminIndex extends StatefulWidget{const _AdminIndex();@override State<_AdminIndex> createState()=>_AdminIndexState();}
 class _AdminIndexState extends State<_AdminIndex>{
- final title=TextEditingController(),original=TextEditingController(),year=TextEditingController(),poster=TextEditingController(),backdrop=TextEditingController(),desc=TextEditingController(),source=TextEditingController(),date=TextEditingController();String type='فيلم';bool busy=false;
+ final title=TextEditingController(),original=TextEditingController(),year=TextEditingController(),poster=TextEditingController(),backdrop=TextEditingController(),desc=TextEditingController(),source=TextEditingController(),subtitle=TextEditingController(),date=TextEditingController();String type='فيلم',ageRating='عام';bool busy=false;
  bool get founder=>FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com';
- @override void dispose(){for(final x in [title,original,year,poster,backdrop,desc,source,date]){x.dispose();}super.dispose();}
- Future<void> add()async{if(title.text.trim().length<2)return;if([poster.text,backdrop.text,source.text].any((x)=>x.trim().isNotEmpty&&!x.trim().startsWith('https://')))return;setState(()=>busy=true);try{final uid=FirebaseAuth.instance.currentUser!.uid;await FirebaseFirestore.instance.collection(_col).add({'title':title.text.trim(),'originalTitle':original.text.trim(),'year':year.text.trim(),'type':type,'posterUrl':poster.text.trim(),'backdropUrl':backdrop.text.trim(),'description':desc.text.trim(),'sourceUrl':source.text.trim(),'releaseDate':date.text.trim(),'status':'published','createdBy':uid,'createdAt':FieldValue.serverTimestamp(),'updatedAt':FieldValue.serverTimestamp()});for(final x in [title,original,year,poster,backdrop,desc,source,date]){x.clear();}if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تمت إضافة العمل')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذرت الإضافة: '+e.toString())));}finally{if(mounted)setState(()=>busy=false);}}
- @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف مصادر تملك حق استخدامها. لا نستضيف ملفات فيديو لتجنب الكلفة.'),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,decoration:const InputDecoration(labelText:'السنة')),TextField(controller:poster,decoration:const InputDecoration(labelText:'الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط تشغيل مرخص HTTPS')),TextField(controller:date,decoration:const InputDecoration(labelText:'موعد الإصدار YYYY-MM-DD')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ الحفظ':'إضافة العمل'))]);}
+ @override void dispose(){for(final x in [title,original,year,poster,backdrop,desc,source,subtitle,date]){x.dispose();}super.dispose();}
+ Future<void> add()async{if(title.text.trim().length<2)return;if([poster.text,backdrop.text,source.text,subtitle.text].any((x)=>x.trim().isNotEmpty&&!x.trim().startsWith('https://')))return;setState(()=>busy=true);try{final uid=FirebaseAuth.instance.currentUser!.uid;await FirebaseFirestore.instance.collection(_col).add({'title':title.text.trim(),'originalTitle':original.text.trim(),'year':year.text.trim(),'type':type,'posterUrl':poster.text.trim(),'backdropUrl':backdrop.text.trim(),'description':desc.text.trim(),'sourceUrl':source.text.trim(),'subtitleUrl':subtitle.text.trim(),'ageRating':ageRating,'releaseDate':date.text.trim(),'status':'published','createdBy':uid,'createdAt':FieldValue.serverTimestamp(),'updatedAt':FieldValue.serverTimestamp()});for(final x in [title,original,year,poster,backdrop,desc,source,subtitle,date]){x.clear();}if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تمت إضافة العمل')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذرت الإضافة: '+e.toString())));}finally{if(mounted)setState(()=>busy=false);}}
+ @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف مصادر تملك حق استخدامها. لا نستضيف ملفات فيديو لتجنب الكلفة.'),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,decoration:const InputDecoration(labelText:'السنة')),TextField(controller:poster,decoration:const InputDecoration(labelText:'الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط تشغيل مرخص HTTPS')),TextField(controller:subtitle,decoration:const InputDecoration(labelText:'رابط ترجمة SRT أو VTT (اختياري)')),DropdownButtonFormField<String>(value:ageRating,items:const [DropdownMenuItem(value:'عام',child:Text('تصنيف عام')),DropdownMenuItem(value:'18+',child:Text('تصنيف +18'))],onChanged:(x)=>setState(()=>ageRating=x??'عام')),TextField(controller:date,decoration:const InputDecoration(labelText:'موعد الإصدار YYYY-MM-DD')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ الحفظ':'إضافة العمل'))]);}
 }
 
 
@@ -151,7 +155,7 @@ class _OpenCatalogState extends State<_OpenCatalog> {
  }
  Future<void> load({bool more=false}) async {
   if(busy)return;
-  setState(()=>{busy=true,error=null});
+  setState((){busy=true;error=null;});
   if(!more){page=1;rows=[];}else{page++;}
   try{
    final uri=Uri.https('archive.org','/advancedsearch.php',{'q':query,'fl[]':'identifier,title,year,licenseurl','rows':'35','page':page.toString(),'output':'json','sort[]':'downloads desc'});
@@ -177,7 +181,13 @@ class _OpenCatalogState extends State<_OpenCatalog> {
      playable.sort((a,b)=>(int.tryParse((b['size']??'0').toString())??0).compareTo(int.tryParse((a['size']??'0').toString())??0));
      final filename=(playable.first['name']??'').toString();
      final subs=files.whereType<Map>().where((x){final n=(x['name']??'').toString().toLowerCase();return(n.endsWith('.srt')||n.endsWith('.vtt'))&&(n.contains('arab')||n.contains('ara')||n.contains('ar_'));}).toList();
-     found.add({'title':(raw['title']??id).toString(),'year':(raw['year']??'').toString(),'url':'https://archive.org/download/'+id+'/'+Uri.encodeComponent(filename),'poster':'https://archive.org/services/img/'+id,'arabicSub':subs.isNotEmpty});
+     final mediaUrl='https://archive.org/download/'+id+'/'+Uri.encodeComponent(filename);
+     final check=await http.head(Uri.parse(mediaUrl)).timeout(const Duration(seconds:12));
+     final contentType=(check.headers['content-type']??'').toLowerCase();
+     if(check.statusCode<200||check.statusCode>=400||(!contentType.contains('video')&&!contentType.contains('octet-stream')))continue;
+     final subName=subs.isEmpty?'':(subs.first['name']??'').toString();
+     final subUrl=subName.isEmpty?'':'https://archive.org/download/'+id+'/'+Uri.encodeComponent(subName);
+     found.add({'title':(raw['title']??id).toString(),'year':(raw['year']??'').toString(),'url':mediaUrl,'poster':'https://archive.org/services/img/'+id,'arabicSub':subUrl.isNotEmpty,'subtitleUrl':subUrl});
     }catch(e){debugPrint('Skipped item: '+e.toString());}
    }
    if(mounted)setState(()=>rows=more?[...rows,...found]:found);
@@ -199,7 +209,7 @@ class _OpenCatalogState extends State<_OpenCatalog> {
   SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,children:[...categories.map((x)=>ChoiceChip(label:Text(x),selected:category==x,onSelected:(_){setState(()=>category=x);load();})),ChoiceChip(label:const Text('+18'),selected:category=='+18',onSelected:(_){setState(()=>category='+18');unlockAdult();})])),
   if(category=='+18')Expanded(child:adultUnlocked?adultList():const Center(child:Text('أكد العمر لفتح القسم.')))
   else ...[
-   const Padding(padding:EdgeInsets.all(7),child:Text('محتوى مجاني من النطاق العام. الترجمة العربية تظهر فقط عند العثور على ملف ترجمة عربي.',style:TextStyle(fontSize:11,color:Colors.grey))),
+   const Padding(padding:EdgeInsets.all(7),child:Text('محتوى مجاني من النطاق العام. الأعمال التي تظهر اجتازت فحص ملف الفيديو، وتُحمّل الترجمة العربية داخل المشغّل عند توفرها.',style:TextStyle(fontSize:11,color:Colors.grey))),
    if(busy)const LinearProgressIndicator(),
    if(error!=null)Text('تعذر التحميل: '+error!),
     Expanded(
@@ -225,6 +235,7 @@ class _OpenCatalogState extends State<_OpenCatalog> {
             builder: (_) => CinemaPlayerV68(
              url: x['url'].toString(),
              title: x['title'].toString(),
+             subtitleUrl: (x['subtitleUrl']??'').toString(),
             ),
            ),
           ),
@@ -246,7 +257,7 @@ class _OpenCatalogState extends State<_OpenCatalog> {
                Text(x['year'].toString(), style: const TextStyle(fontSize: 10)),
                Text(
                 x['arabicSub'] == true
-                 ? 'ملف ترجمة عربي موجود (غير مدمج بالمشغل)'
+                 ? 'ترجمة عربية متوفرة'
                  : 'الترجمة العربية غير مؤكدة',
                 style: const TextStyle(fontSize: 10),
                ),
