@@ -11,7 +11,7 @@ import 'watch_party.dart';
 import 'universal_media_player.dart';
 
 const _col='cinemaCatalog', _accent=Color(0xFFB68CFF), _gold=Color(0xFFFFD88A);
-Stream<QuerySnapshot<Map<String,dynamic>>> _items()=>FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').limit(100).snapshots();
+Stream<QuerySnapshot<Map<String,dynamic>>> _items()=>FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').orderBy('createdAt',descending:true).limit(200).snapshots();
 Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> d,{bool tvMode=false}) async {
  final data=d.data();
  if((data['ageRating']??'عام')=='18+'){
