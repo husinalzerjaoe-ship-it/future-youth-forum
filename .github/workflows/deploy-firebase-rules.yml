@@ -26,6 +26,7 @@ on:
       - feature/v66-comprehensive-firestore-rules
       - feature/v66-free-media-recovery
       - feature/v67-sticker-library
+      - feature/v68-cinema-universe
     paths:
       - 'firestore.rules'
       - 'storage.rules'
