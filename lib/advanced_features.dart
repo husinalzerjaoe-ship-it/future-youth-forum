@@ -132,7 +132,7 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
           ),
         ),
         Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _db.collection('conversations').where(Filter.or(Filter('memberA', isEqualTo: _uid), Filter('memberB', isEqualTo: _uid))).snapshots(),
+          stream: _db.collection('conversations').where(Filter.or(Filter('memberA', isEqualTo: _uid), Filter('memberB', isEqualTo: _uid), Filter('members', arrayContains: _uid))).snapshots(),
           builder: (context, s) {
             if (s.hasError) {
               final error = s.error;
