@@ -363,6 +363,9 @@ service cloud.firestore {
         && request.resource.data.backdropUrl is string && request.resource.data.backdropUrl.size() <= 2048
         && request.resource.data.description is string && request.resource.data.description.size() <= 3000
         && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048
+        && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https://.*'))
+        && (request.resource.data.posterUrl == '' || request.resource.data.posterUrl.matches('https://.*'))
+        && (request.resource.data.backdropUrl == '' || request.resource.data.backdropUrl.matches('https://.*'))
         && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'))))
         && (!('ageRating' in request.resource.data) || request.resource.data.ageRating in ['عام','18+'])
         && request.resource.data.releaseDate is string && request.resource.data.releaseDate.size() <= 24
