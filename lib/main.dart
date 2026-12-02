@@ -779,6 +779,13 @@ class _HomePageState extends State<HomePage> {
           ),
           actions: [
             IconButton(
+              tooltip: 'الأدوات والمساحات الإضافية',
+              icon: const Icon(Icons.auto_awesome_mosaic_rounded),
+              onPressed: () => _open(V74ExperienceHubPage(
+                directMessagesBuilder: (_) => const DirectMessagesPage(),
+              )),
+            ),
+            IconButton(
               tooltip: 'البحث عن الأعضاء',
               icon: const Icon(Icons.search_rounded),
               onPressed: () => _open(const MemberSearchPage()),
