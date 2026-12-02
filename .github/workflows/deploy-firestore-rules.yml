@@ -25,6 +25,7 @@ jobs:
         run: |
           test -f firebase.json
           test -f firestore.rules
+test -f firestore.indexes.json
           node -e "const c=require('./firebase.json'); if(c.firestore?.rules !== 'firestore.rules') process.exit(1)"
           echo "Firestore rules file and firebase.json configuration found."
 
@@ -42,7 +43,7 @@ jobs:
         run: npm install --global firebase-tools
 
       - name: Deploy Firestore rules only
-        run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
+        run: firebase deploy --only firestore:rules,firestore:indexes --project futureyouth-69f8a --non-interactive
 
       - name: Deployment confirmation
-        run: echo "Firestore rules deployment completed for futureyouth-69f8a on the selected feature branch."
+        run: echo "Firestore rules and indexes deployment completed for futureyouth-69f8a on the selected feature branch."
