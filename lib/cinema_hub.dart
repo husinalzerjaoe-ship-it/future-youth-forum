@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'watch_party.dart';
 import 'v22_cinema_discovery.dart';
+import 'universal_media_player.dart';
 
 const _cinemaAccent = Color(0xFFB68CFF);
 
@@ -130,6 +131,46 @@ class _CinemaHubPageState extends State<CinemaHubPage> {
     }).toList();
   }
 
+  Future<void> _openServerPlayer() async {
+    final input = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('تشغيل رابط من أي سيرفر'),
+          content: TextField(
+            controller: input,
+            autofocus: true,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'رابط السيرفر أو البث',
+              hintText: 'https://server.example/e/...',
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('تشغيل')),
+          ],
+        ),
+      ),
+    );
+    final url = input.text.trim();
+    input.dispose();
+    if (accepted != true || !mounted) return;
+    if (!isSupportedMediaSourceUrl(url)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الرابط غير صالح؛ استخدم HTTP أو HTTPS.')),
+      );
+      return;
+    }
+    await Navigator.push(context, MaterialPageRoute(
+      builder: (_) => UniversalMediaPlayerPage(url: url),
+    ));
+  }
+
   void _details(_Film film) => showModalBottomSheet<void>(
     context: context, isScrollControlled: true, showDragHandle: true,
     builder: (_) => _FilmDetails(film: film, onFavorite: () => _favorite(film)));
@@ -138,6 +179,7 @@ class _CinemaHubPageState extends State<CinemaHubPage> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(title: const Text('سينما الملتقى'), actions: [
+        IconButton(tooltip: 'تشغيل رابط من أي سيرفر', icon: const Icon(Icons.link_rounded), onPressed: _openServerPlayer),
         IconButton(tooltip: 'غرف السينما', icon: const Icon(Icons.groups_rounded),
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CinemaRoomsPage()))),
       ]),
