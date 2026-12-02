@@ -1,30 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'advanced_features.dart';
-import 'enhanced_public_chat.dart';
 import 'game_center.dart';
 import 'match_center.dart';
 import 'cinema_v68.dart';
 
 /// A separate TV-first destination: large landscape tiles, D-pad focus and
-/// direct access to the existing authenticated community services.
+/// entertainment-only destinations; messaging is intentionally excluded.
 class LoveVerseTvHomePage extends StatelessWidget {
   const LoveVerseTvHomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final items = <_TvDestination>[
-      _TvDestination('الدردشة', 'تواصل مع الأصدقاء والرسائل', Icons.forum_rounded,
-          const Color(0xFF6757D9), const EnhancedPublicChatPage()),
       _TvDestination('الألعاب', 'ألعاب وتحديات كرة القدم', Icons.sports_esports_rounded,
           const Color(0xFF168C91), const GameCenterPage()),
       _TvDestination('نتائج المباريات', 'مركز النتائج ومتابعة اللقاءات', Icons.sports_soccer_rounded,
           const Color(0xFF2375C9), const MatchCenterPage()),
       _TvDestination('سينما الملتقى', 'أفلام ومسلسلات وأنمي وغرف مشاهدة', Icons.movie_creation_rounded,
           const Color(0xFFB34F87), const CinemaV68Page()),
-      _TvDestination('الرسائل الخاصة', 'محادثاتك الخاصة', Icons.mail_rounded,
-          const Color(0xFFB27B32), const DirectMessagesPage()),
     ];
 
     return Directionality(
