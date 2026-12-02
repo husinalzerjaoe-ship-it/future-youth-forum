@@ -801,23 +801,274 @@ class _HomePageState extends State<HomePage> {
               onPressed: () => _open(const NotificationsPage()),
             ),
             PopupMenuButton<String>(
-              tooltip: 'الحساب',
+              tooltip: 'المزيد من الخدمات',
+              icon: const Icon(Icons.more_vert),
               onSelected: (value) {
-                if (value == 'music') _open(const ExtraCommunityFeaturesPage());
-                if (value == 'logout') FirebaseAuth.instance.signOut();
+                switch (value) {
+                  case 'v56Hub':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V56FutureWorldPage()));
+                    break;
+                  case 'v58Hub':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V58ExperienceHubPage()));
+                    break;
+                  case 'v64Tools':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V64PersonalToolboxPage()));
+                    break;
+                  case 'v65Drafts':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V65PostDraftsPage()));
+                    break;
+                  case 'v54Hub':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V54WorldCommunityPage()));
+                    break;
+                  case 'v53Hub':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V53CommunityHubPage()));
+                    break;
+                  case 'v49Videos':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityReelsPage()));
+                    break;
+                  case 'dnsHelper':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const DnsHelperPage()));
+                    break;
+                  case 'v44':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => V44FutureLabPage(onOpen: (route) {
+                      switch (route) {
+                        case 'games':
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const GameCenterPage()));
+                          break;
+                        case 'events':
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityEventsPage()));
+                          break;
+                        case 'studio':
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureStudioPage()));
+                          break;
+                        case 'knowledge':
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const KnowledgeCornerPage()));
+                          break;
+                        case 'media':
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumMediaHubPage()));
+                          break;
+                        case 'iptv':
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const IptvCenterPage()));
+                          break;
+                        case 'community':
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityPlusPage()));
+                          break;
+                      }
+                    })));
+                    break;
+                  case 'v17':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V17SmartHubPage()));
+                    break;
+                  case 'v15':
+                  case 'v14':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V14CommandCenterPage()));
+                    break;
+                  case 'v12':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V12FuturisticHubPage()));
+                    break;
+                  case 'v11':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V11PremiumHubPage()));
+                    break;
+                  case 'media':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumMediaHubPage()));
+                    break;
+                  case 'recipes':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const IraqiRecipesPage()));
+                    break;
+                  case 'lifeHub':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureLifeHubPage()));
+                    break;
+                  case 'friendsFun':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendsFunWorldPage()));
+                    break;
+                  case 'cultureHub':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureCultureHubPage()));
+                    break;
+                  case 'styleStore':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureStyleStorePage()));
+                    break;
+                  case 'regionChats':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const RegionChatHubPage()));
+                    break;
+                  case 'utilityStudio':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureUtilityStudioPage()));
+                    break;
+                  case 'planner':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FuturePlannerPage()));
+                    break;
+                  case 'v6':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const V6CommunitySuitePage()));
+                    break;
+                  case 'dashboard':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureDashboardPage()));
+                    break;
+                  case 'knowledge':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const KnowledgeCornerPage()));
+                    break;
+                  case 'futureArcade':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureArcadePage()));
+                    break;
+                  case 'arcadeHub':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const ArcadeHubPage()));
+                    break;
+                  case 'friendsArena':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendsBattleArenaPage()));
+                    break;
+                  case 'godotLauncher':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const GodotGameLauncherPage()));
+                    break;
+                  case 'growth':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureGrowthPage()));
+                    break;
+                  case 'universe':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => FutureUniversePage(onOpen: (route) {
+                      Navigator.pop(context);
+                      switch (route) {
+                        case 'growth': Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureGrowthPage())); break;
+                        case 'communityPlus': Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityPlusPage())); break;
+                        case 'knowledge': Navigator.push(context, MaterialPageRoute(builder: (_) => const KnowledgeCornerPage())); break;
+                        case 'futureArcade': Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureArcadePage())); break;
+                        case 'studio': Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureStudioPage())); break;
+                        case 'events': Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityEventsPage())); break;
+                        case 'media': Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumMediaHubPage())); break;
+                        case 'safety': Navigator.push(context, MaterialPageRoute(builder: (_) => const MemberSafetyPage())); break;
+                        case 'engagement': Navigator.push(context, MaterialPageRoute(builder: (_) => const EngagementHubPage())); break;
+                        case 'friendsArena': Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendsBattleArenaPage())); break;
+                        case 'expansion': Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityExpansionPage())); break;
+                        case 'polls': Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityPollsPage())); break;
+                      }
+                    })));
+                    break;
+                  case 'achievements':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AchievementHubPage()));
+                    break;
+                  case 'engagement':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const EngagementHubPage()));
+                    break;
+                  case 'expansion':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityExpansionPage()));
+                    break;
+                  case 'studio':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FutureStudioPage()));
+                    break;
+                  case 'events':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityEventsPage()));
+                    break;
+                  case 'polls':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityPollsPage()));
+                    break;
+  
+                  case 'games':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const GameCenterPage()));
+                    break;
+                  case 'communityPlus':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityPlusPage()));
+                    break;
+                  case 'saved':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedPostsPage()));
+                    break;
+                  case 'inspiration':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CreativeLibraryPage()));
+                    break;
+                  case 'stickerLibrary':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const StickerLibraryPage()));
+                    break;
+                  case 'extras':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraCommunityFeaturesPage()));
+                    break;
+                  case 'safety':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const MemberSafetyPage()));
+                    break;
+                  case 'reports':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FounderReportsPage()));
+                    break;
+                  case 'moderation':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const ModerationLogPage()));
+                    break;
+                  case 'memberTitles':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const FounderMemberTitlesPage()));
+                    break;
+                  case 'localBot':
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const LocalHelperBotPage()));
+                    break;
+                  case 'aiAssistant':
+                    // Use the same configured Activepieces assistant as the
+                    // primary bot entry; the legacy page still points to an
+                    // obsolete n8n webhook and falsely appears disconnected.
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const LocalHelperBotPage()));
+                    break;
+                  case 'logout':
+                    FirebaseAuth.instance.signOut();
+                    break;
+                }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'music', child: ListTile(
-                  leading: Icon(Icons.music_note_rounded),
-                  title: Text('الموسيقى'),
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: 'v58Hub', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('مركز تجربة الملتقى V61'), subtitle: Text('أقسام المجتمع والألعاب والترفيه والإنتاجية'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v64Tools', child: ListTile(leading: Icon(Icons.build_circle_outlined), title: Text('صندوق أدوات V64 الشخصي'), subtitle: Text('يوميات وملاحظات ومؤقتات وأدوات نصوص'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v65Drafts', child: ListTile(leading: Icon(Icons.edit_note_rounded), title: Text('مسودات منشوراتي V65'), subtitle: Text('كتابة وحفظ وتعديل المنشورات قبل نشرها'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v56Hub', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('عالم المستقبل V56'), subtitle: Text('دفتر الأحلام والذكريات والقصص والترفيه'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v54Hub', child: ListTile(leading: Icon(Icons.public_rounded), title: Text('عالم شباب المستقبل V54'), subtitle: Text('مركز المجتمع والإشعارات والإنجازات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v53Hub', child: ListTile(leading: Icon(Icons.auto_awesome_mosaic_rounded), title: Text('عالم الملتقى V53'), subtitle: Text('بوابة المجتمع والفعاليات والإنجازات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v49Videos', child: ListTile(leading: Icon(Icons.smart_display_rounded), title: Text('ريلز الملتقى – مقاطع دائمة'), subtitle: Text('فيديوهات عمودية وتعليقات وإعجابات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'dnsHelper', child: ListTile(leading: Icon(Icons.dns_rounded), title: Text('DNS الذكي والاتصال'), subtitle: Text('فحص DNS وإعداد Private DNS'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v44', child: ListTile(leading: Icon(Icons.science_rounded), title: Text('مختبر المستقبل V44 – التحديات والأفكار والتركيز'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v17', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('مركز الملتقى الذكي V18'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v15', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('مركز الملتقى الشامل V15'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v14', child: ListTile(leading: Icon(Icons.dashboard_customize_rounded), title: Text('مركز الملتقى V14'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v12', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('بوابة V12 المستقبلية الجديدة'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v11', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('بوابة V11 الفخمة – كل المميزات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'media', child: ListTile(leading: Icon(Icons.library_music_rounded), title: Text('مكتبة ومشغّل المستقبل'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'recipes', child: ListTile(leading: Icon(Icons.restaurant_menu_rounded), title: Text('مطبخ المستقبل – وصفات عراقية وعربية'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'lifeHub', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('مركز حياة المستقبل – 57 أداة شخصية'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'friendsFun', child: ListTile(leading: Icon(Icons.celebration_rounded), title: Text('عالم الوناسة – ألعاب وتحديات الأصدقاء'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'cultureHub', child: ListTile(leading: Icon(Icons.menu_book_rounded), title: Text('مكتبة الشعر والاقتباسات والتحديات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'styleStore', child: ListTile(leading: Icon(Icons.storefront_rounded), title: Text('متجر ستايل المستقبل'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'regionChats', child: ListTile(leading: Icon(Icons.public_rounded), title: Text('مجالس العراق وسوريا والخليج'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'utilityStudio', child: ListTile(leading: Icon(Icons.calculate_rounded), title: Text('استوديو أدوات المستقبل – 11 أداة عملية'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'planner', child: ListTile(leading: Icon(Icons.event_note_rounded), title: Text('مخطط المستقبل – المهام والعادات والمذكرة'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'v6', child: ListTile(leading: Icon(Icons.groups_rounded), title: Text('المجتمع الشامل والأندية والمهام'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'dashboard', child: ListTile(leading: Icon(Icons.dashboard_customize_rounded), title: Text('بوابة المستقبل – لوحة يومي'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'knowledge', child: ListTile(leading: Icon(Icons.lightbulb_outline_rounded), title: Text('ركن المعرفة والاكتشاف اليومي'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'futureArcade', child: ListTile(leading: Icon(Icons.sports_esports_rounded), title: Text('مدينة الألعاب الجديدة 2D'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'arcadeHub', child: ListTile(leading: Icon(Icons.videogame_asset_rounded), title: Text('ألعاب الأركيد والتحديات الجديدة'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'friendsArena', child: ListTile(leading: Icon(Icons.people_alt_rounded), title: Text('منافسات الأصدقاء'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'godotLauncher', child: ListTile(leading: Icon(Icons.view_in_ar_rounded), title: Text('مغامرات Godot ثلاثية الأبعاد'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'growth', child: ListTile(leading: Icon(Icons.track_changes_rounded), title: Text('مسار تطوري والأهداف اليومية'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'universe', child: ListTile(leading: Icon(Icons.auto_awesome_mosaic_rounded), title: Text('كون المستقبل V33 – مركز التخصيص'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'achievements', child: ListTile(leading: Icon(Icons.workspace_premium_rounded), title: Text('الإنجازات والأوسمة'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'engagement', child: ListTile(leading: Icon(Icons.emoji_events_rounded), title: Text('النشاط والنقاط ولوحة الصدارة'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'expansion', child: ListTile(leading: Icon(Icons.event_available_rounded), title: Text('الفعاليات وغرف المشاهدة والمجتمعات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'studio', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('استوديو التصميم والبطاقات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'events', child: ListTile(leading: Icon(Icons.event_available), title: Text('تقويم وفعاليات المجتمع'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'polls', child: ListTile(leading: Icon(Icons.poll), title: Text('تصويتات واستطلاعات المجتمع'), contentPadding: EdgeInsets.zero)),
+  
+                const PopupMenuItem(value: 'games', child: ListTile(leading: Icon(Icons.sports_esports), title: Text('مركز الألعاب والتحديات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'communityPlus', child: ListTile(leading: Icon(Icons.forum_outlined), title: Text('مجتمع الأوتاكو والنقاشات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'saved', child: ListTile(leading: Icon(Icons.bookmarks_outlined), title: Text('المحفوظات'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'inspiration', child: ListTile(leading: Icon(Icons.auto_awesome), title: Text('مكتبة العبارات والأدعية'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'stickerLibrary', child: ListTile(leading: Icon(Icons.emoji_emotions_outlined), title: Text('مكتبة ملصقات عالم الفريدو وفاطمه'), subtitle: Text('GIF وWebP وLottie وPNG وحزم المجتمع'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'extras', child: ListTile(leading: Icon(Icons.hub_outlined), title: Text('الغرف الخاصة والملفات والموسيقى'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'safety', child: ListTile(leading: Icon(Icons.shield_outlined), title: Text('الأمان والحظر'), contentPadding: EdgeInsets.zero)),
+                if (FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com')
+                  const PopupMenuItem(value: 'reports', child: ListTile(leading: Icon(Icons.admin_panel_settings), title: Text('لوحة البلاغات'), contentPadding: EdgeInsets.zero)),
+                if (FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com')
+                  const PopupMenuItem(value: 'moderation', child: ListTile(leading: Icon(Icons.history), title: Text('سجل المشرفين'), contentPadding: EdgeInsets.zero)),
+                if (FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com')
+                  const PopupMenuItem(value: 'memberTitles', child: ListTile(leading: Icon(Icons.workspace_premium_outlined), title: Text('إدارة ألقاب الأعضاء'), contentPadding: EdgeInsets.zero)),
+                const PopupMenuItem(value: 'localBot', child: ListTile(
+                  leading: Icon(Icons.smart_toy_rounded),
+                  title: Text('المساعد المحلي السريع'),
+                  subtitle: Text('يعمل بدون اتصال بخدمة ذكاء اصطناعي'),
                   contentPadding: EdgeInsets.zero,
                 )),
-                PopupMenuDivider(),
-                PopupMenuItem(value: 'logout', child: ListTile(
-                  leading: Icon(Icons.logout_rounded),
-                  title: Text('تسجيل الخروج'),
+                const PopupMenuItem(value: 'aiAssistant', child: ListTile(
+                  leading: Icon(Icons.auto_awesome_rounded),
+                  title: Text('مساعد المستقبل الذكي'),
+                  subtitle: Text('محادثة ذكاء اصطناعي'),
                   contentPadding: EdgeInsets.zero,
                 )),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout), title: Text('تسجيل الخروج'), contentPadding: EdgeInsets.zero)),
               ],
             ),
           ],
