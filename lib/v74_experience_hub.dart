@@ -57,7 +57,7 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
     _V74Tool('الدردشة العامة', 'المحادثة والوسائط والردود والتفاعلات', 'التواصل',
         Icons.forum_rounded, _v74Purple, () => const EnhancedPublicChatPage()),
     _V74Tool('الرسائل الخاصة', 'افتح محادثاتك الفردية من مركز التجربة', 'التواصل',
-        Icons.mark_email_unread_rounded, _v74Cyan, () => const DirectMessagesPage()),
+        Icons.mark_email_unread_rounded, _v74Cyan, () => const RegionChatHubPage()),
     _V74Tool('السينما والمكتبة', 'أفلام ومسلسلات وأنمي ومفضلاتك', 'المشاهدة',
         Icons.movie_filter_rounded, const Color(0xFFB77BDB), () => const CinemaHubPage()),
     _V74Tool('غرف المشاهدة', 'مشاهدة متزامنة ودردشة جماعية', 'المشاهدة',
