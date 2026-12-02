@@ -278,7 +278,138 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
  Future<void> select(int i)async{if(i<0||i>=widget.episodes.length)return;final d=widget.episodes[i].data(),u=(d['sourceUrl']??'').toString();if(!u.startsWith('https://'))return;await _saveProgress(force:true);await v?.dispose();v=null;setState(() { current=i; url=u; title=(d['title']??widget.title).toString(); activeSubtitleUrl=(d['subtitleUrl']??'').toString(); _subtitleCues=[]; _activeSubtitle='';_autoAdvanceTriggered=false; busy=true; });await init();}
  @override void dispose(){_saveProgress(force:true);v?.removeListener(_onPlaybackProgress);v?.dispose();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);super.dispose();}
  @override Widget build(BuildContext c){if(widget.tvMode)return _buildTv(c);return _buildNormal(c);}
- Widget _buildTv(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(backgroundColor:Colors.black,body:Focus(autofocus:true,child:Stack(fit:StackFit.expand,children:[if(v?.value.isInitialized==true)Positioned.fill(child:FittedBox(fit:BoxFit.cover,child:SizedBox(width:MediaQuery.sizeOf(c).width,height:MediaQuery.sizeOf(c).width/v!.value.aspectRatio,child:VideoPlayer(v!))))else Center(child:busy?const CircularProgressIndicator(color:Colors.white):Text(error??'تعذر تشغيل الفيديو',style:const TextStyle(color:Colors.white))),if(busy)const Center(child:CircularProgressIndicator(color:Colors.white)),if(_activeSubtitle.isNotEmpty)Positioned(left:24,right:24,bottom:90,child:Container(padding:const EdgeInsets.all(10),color:Colors.black87,child:Text(_activeSubtitle,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.w700)))),if(v?.value.isInitialized==true)Positioned(left:20,right:20,bottom:16,child:Column(mainAxisSize:MainAxisSize.min,children:[VideoProgressIndicator(v!,allowScrubbing:true,colors:const VideoProgressColors(playedColor:Color(0xFFB68CFF),bufferedColor:Colors.white38,backgroundColor:Colors.white24)),Row(mainAxisAlignment:MainAxisAlignment.center,children:[IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_30,color:Colors.white,size:32)),IconButton(tooltip:'تشغيل وإيقاف',onPressed:(){if(v!.value.isPlaying){v!.pause();_saveProgress(force:true);}else{v!.play();}setState((){});},icon:Icon(v!.value.isPlaying?Icons.pause_circle:Icons.play_circle,color:Colors.white,size:42)),IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_30,color:Colors.white,size:32)),PopupMenuButton<double>(tooltip:'سرعة التشغيل',onSelected:(x){speed=x;v!.setPlaybackSpeed(x);setState((){});},itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2].map((x)=>PopupMenuItem<double>(value:x,child:Text(x.toString()+'x'))).toList())])])),if(error!=null&&!busy)Positioned(top:20,left:20,right:20,child:Text(error!,style:const TextStyle(color:Colors.redAccent),textAlign:TextAlign.center))]))));}
+  Widget _buildTv(BuildContext c) {
+    final player = v;
+    final ready = player != null && player.value.isInitialized;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (ready)
+              Center(
+                child: AspectRatio(
+                  aspectRatio: player.value.aspectRatio,
+                  child: VideoPlayer(player),
+                ),
+              )
+            else
+              Center(
+                child: busy
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : Text(error ?? 'تعذر تشغيل الفيديو',
+                        style: const TextStyle(color: Colors.white)),
+              ),
+            if (busy)
+              const Center(child: CircularProgressIndicator(color: Colors.white)),
+            if (_activeSubtitle.isNotEmpty)
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 92,
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  color: Colors.black87,
+                  child: Text(_activeSubtitle,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ),
+            if (ready)
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 18,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    VideoProgressIndicator(
+                      player,
+                      allowScrubbing: true,
+                      colors: const VideoProgressColors(
+                        playedColor: Color(0xFFB68CFF),
+                        bufferedColor: Colors.white38,
+                        backgroundColor: Colors.white24,
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: 'رجوع 30 ثانية',
+                          onPressed: () => player.seekTo(Duration(
+                            milliseconds: (player.value.position.inMilliseconds - 30000)
+                                .clamp(0, player.value.duration.inMilliseconds),
+                          )),
+                          icon: const Icon(Icons.replay_30,
+                              color: Colors.white, size: 32),
+                        ),
+                        IconButton(
+                          tooltip: 'تشغيل وإيقاف',
+                          onPressed: () {
+                            if (player.value.isPlaying) {
+                              player.pause();
+                              _saveProgress(force: true);
+                            } else {
+                              player.play();
+                            }
+                            setState(() {});
+                          },
+                          icon: Icon(
+                            player.value.isPlaying
+                                ? Icons.pause_circle
+                                : Icons.play_circle,
+                            color: Colors.white,
+                            size: 42,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'تقديم 30 ثانية',
+                          onPressed: () => player.seekTo(Duration(
+                            milliseconds: (player.value.position.inMilliseconds + 30000)
+                                .clamp(0, player.value.duration.inMilliseconds),
+                          )),
+                          icon: const Icon(Icons.forward_30,
+                              color: Colors.white, size: 32),
+                        ),
+                        PopupMenuButton<double>(
+                          tooltip: 'سرعة التشغيل',
+                          onSelected: (value) {
+                            speed = value;
+                            player.setPlaybackSpeed(value);
+                            setState(() {});
+                          },
+                          itemBuilder: (_) => <double>[
+                            .5, .75, 1, 1.25, 1.5, 1.75, 2
+                          ].map((value) => PopupMenuItem<double>(
+                            value: value,
+                            child: Text('${value}x'),
+                          )).toList(),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            if (error != null && !busy)
+              Positioned(
+                top: 20,
+                left: 20,
+                right: 20,
+                child: Text(error!,
+                    style: const TextStyle(color: Colors.redAccent),
+                    textAlign: TextAlign.center),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
  Widget _buildNormal(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
  AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Stack(alignment:Alignment.center,children:[Positioned.fill(child:Center(child:busy?const CircularProgressIndicator():v?.value.isInitialized==true?AspectRatio(aspectRatio:v!.value.aspectRatio,child:VideoPlayer(v!)):Text(error??'الرابط غير جاهز',style:const TextStyle(color:Colors.white)))),if(_activeSubtitle.isNotEmpty)Positioned(left:12,right:12,bottom:22,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),decoration:BoxDecoration(color:Colors.black.withValues(alpha:.78),borderRadius:BorderRadius.circular(8)),child:Text(_activeSubtitle,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w600))))]))),
  if(v?.value.isInitialized==true)...[if(widget.tvMode)Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:8),child:Column(children:[Slider(value:v!.value.duration.inMilliseconds<=0?0:(v!.value.position.inMilliseconds/v!.value.duration.inMilliseconds).clamp(0.0,1.0),onChanged:(value){v!.seekTo(Duration(milliseconds:(v!.value.duration.inMilliseconds*value).round()));setState((){});},),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(_clock(v!.value.position),style:const TextStyle(color:Colors.white70)),Text(_clock(v!.value.duration),style:const TextStyle(color:Colors.white70))])]))else VideoProgressIndicator(v!,allowScrubbing:true),Row(mainAxisAlignment:MainAxisAlignment.center,children:[IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_30)),IconButton(tooltip:'رجوع 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_10)),IconButton(tooltip:'تشغيل / إيقاف',onPressed:(){if(v!.value.isPlaying){v!.pause();_saveProgress(force:true);}else{v!.play();}setState((){});},icon:Icon(v!.value.isPlaying?Icons.pause:Icons.play_arrow)),IconButton(tooltip:'تقديم 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_10)),IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_30)),PopupMenuButton<double>(tooltip:'سرعة التشغيل',onSelected:(x){speed=x;v!.setPlaybackSpeed(x);setState((){});},itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2].map((x)=>PopupMenuItem<double>(value:x,child:Text(x.toString()+'x'))).toList())])],
