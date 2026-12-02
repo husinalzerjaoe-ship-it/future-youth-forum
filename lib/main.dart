@@ -30,6 +30,7 @@ import 'football_news.dart';
 import 'football_live_center.dart';
 import 'watch_party.dart';
 import 'cinema_hub.dart';
+import 'cinema_v68.dart';
 import 'match_center.dart';
 import 'iptv_center.dart';
 import 'game_center.dart';
@@ -1534,7 +1535,7 @@ class PostsPage extends StatelessWidget {
                 title: const Text('سينما الملتقى', style: TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: const Text('مكتبة الأفلام والمسلسلات وغرف المشاهدة مع الأصدقاء'),
                 trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CinemaHubPage())),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CinemaV68Page())),
               ),
             ),
             Card(
