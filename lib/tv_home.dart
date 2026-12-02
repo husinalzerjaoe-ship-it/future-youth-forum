@@ -225,7 +225,6 @@ class _SideItem extends StatelessWidget {
           color: selected || focused ? _purple : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
-            autofocus: selected,
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,
             child: Padding(
@@ -257,7 +256,6 @@ class _GlowButton extends StatelessWidget {
         color: _purple,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          autofocus: true,
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Padding(
@@ -304,7 +302,6 @@ class _TvTile extends StatelessWidget {
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
-            autofocus: autofocus,
             borderRadius: BorderRadius.circular(20),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => item.page)),
             child: Padding(
