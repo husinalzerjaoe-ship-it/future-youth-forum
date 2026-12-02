@@ -1296,3 +1296,30 @@ test('V68 episodes require founder permission and secure HTTPS URLs', async () =
     title:'الثانية', season:1, episode:2, sourceUrl:'https://media.example/e2.mp4', createdAt:serverTimestamp(),
   }));
 });
+
+
+test('cinema playback progress is private to its owner and accepts bounded HTTPS progress', async () => {
+  const progress = {
+    titleId: 'film-1',
+    title: 'Example Film',
+    episodeTitle: 'Example Film',
+    url: 'https://media.example.test/film.mp4',
+    positionMs: 120000,
+    durationMs: 7200000,
+    completed: false,
+    updatedAt: serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(user('alice'), 'users/alice/cinemaProgress/film-1'), progress));
+  await assertSucceeds(getDoc(doc(user('alice'), 'users/alice/cinemaProgress/film-1')));
+  await assertFails(getDoc(doc(user('bob'), 'users/alice/cinemaProgress/film-1')));
+  await assertFails(setDoc(doc(user('bob'), 'users/alice/cinemaProgress/film-2'), {
+    ...progress, titleId: 'film-2',
+  }));
+  await assertFails(setDoc(doc(user('alice'), 'users/alice/cinemaProgress/film-3'), {
+    ...progress, titleId: 'film-3', url: 'javascript:alert(1)',
+  }));
+  await assertFails(setDoc(doc(user('alice'), 'users/alice/cinemaProgress/film-4'), {
+    ...progress, titleId: 'film-4', positionMs: 999999999,
+  }));
+  await assertSucceeds(deleteDoc(doc(user('alice'), 'users/alice/cinemaProgress/film-1')));
+});
