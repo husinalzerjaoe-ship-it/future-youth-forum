@@ -2124,6 +2124,61 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    // Community sticker packs: members submit pending packs; only the founder approves.
+    match /stickerPacks/{packId} {
+      allow read: if request.auth != null && (
+        resource.data.status == 'approved'
+        || resource.data.ownerId == request.auth.uid
+        || isFounder()
+      );
+      allow create: if request.auth != null && accountNotBanned()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.title.size() <= 40
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 120
+        && request.resource.data.category in ['حب','ضحك','أنمي','تفاعل','الفريدو وفاطمه','متنوع']
+        && request.resource.data.status == 'pending'
+        && request.resource.data.stickers is list
+        && request.resource.data.stickers.size() >= 1
+        && request.resource.data.stickers.size() <= 20
+        && request.resource.data.stickerCount == request.resource.data.stickers.size()
+        && request.resource.data.coverUrl is string
+        && request.resource.data.coverUrl.matches('https://.*')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.stickers[0] is map
+        && request.resource.data.stickers[0].url is string
+        && request.resource.data.stickers[0].url.matches('https://.*')
+        && request.resource.data.stickers[0].format in ['gif','webp','png','lottie','mp4'];
+      allow update: if isFounder()
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','approvedBy','approvedAt'])
+        && request.resource.data.status == 'approved'
+        && request.resource.data.approvedBy == request.auth.uid
+        && request.resource.data.approvedAt == request.time;
+      allow delete: if request.auth != null
+        && (isFounder()
+          || (resource.data.ownerId == request.auth.uid && resource.data.status == 'pending'));
+    }
+
+    // A member may save or remove only their own sticker-library entries.
+    match /users/{userId}/savedStickers/{savedStickerId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.packId is string
+        && request.resource.data.stickerId is string
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('https://.*')
+        && request.resource.data.format in ['gif','webp','png','lottie','mp4']
+        && request.resource.data.savedAt == request.time;
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     // V26 gaming guide, local game library notes and wallpaper favourites use
     // SharedPreferences. They do not create Firestore records, so no permissive
     // client-writable cloud collection is added until a synced schema is designed.
