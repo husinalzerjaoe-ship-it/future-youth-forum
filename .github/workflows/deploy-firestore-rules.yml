@@ -1,0 +1,46 @@
+name: Deploy Firestore Rules — عالم الفريدو وفاطمة
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "اكتب DEPLOY لنشر قواعد Firestore على مشروع futureyouth-69f8a"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-firestore-rules:
+    if: ${{ inputs.confirm_deploy == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+
+      - name: Verify Firebase configuration
+        run: |
+          test -f firebase.json
+          test -f firestore.rules
+          node -e "const c=require('./firebase.json'); if(c.firestore?.rules !== 'firestore.rules') process.exit(1)"
+          echo "Firestore rules file and firebase.json configuration found."
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Deploy Firestore rules only
+        run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
+
+      - name: Deployment confirmation
+        run: echo "Firebase CLI completed Firestore rules deployment for futureyouth-69f8a."
