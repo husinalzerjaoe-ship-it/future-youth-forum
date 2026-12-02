@@ -4,9 +4,10 @@ import 'game_center.dart';
 import 'match_center.dart';
 import 'cinema_v68.dart';
 
-const _bg = Color(0xFF080817);
-const _purple = Color(0xFF7828F4);
-const _violet = Color(0xFFB58AFF);
+const _bg = Color(0xFF070611);
+const _purple = Color(0xFF783BFA);
+const _violet = Color(0xFFC5A2FF);
+const _gold = Color(0xFFE8C477);
 
 class LoveVerseTvHomePage extends StatelessWidget {
   const LoveVerseTvHomePage({super.key});
@@ -33,8 +34,9 @@ class LoveVerseTvHomePage extends StatelessWidget {
                 width: 205,
                 child: Container(
                   decoration: const BoxDecoration(
-                    color: Color(0xFF0D0B20),
-                    border: Border(left: BorderSide(color: Color(0x332F2360))),
+                    color: Color(0xFF0D0A1B),
+                    border: Border(left: BorderSide(color: Color(0x557D55B8))),
+                    boxShadow: [BoxShadow(color: Color(0x55000000), blurRadius: 24, offset: Offset(8, 0))],
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 24, 14, 18),
                   child: Column(
@@ -73,9 +75,17 @@ class LoveVerseTvHomePage extends StatelessWidget {
                           const Expanded(child: Text('عالمك الترفيهي على الشاشة الكبيرة',
                             style: TextStyle(color: Colors.white70, fontSize: 17, fontWeight: FontWeight.w600))),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
-                            decoration: BoxDecoration(border: Border.all(color: _violet), borderRadius: BorderRadius.circular(12)),
-                            child: const Text('LOVEVERSE', style: TextStyle(color: _violet, fontWeight: FontWeight.w900)),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0x222C1B43),
+                              border: Border.all(color: _gold.withValues(alpha: .8)),
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: const [BoxShadow(color: Color(0x337D55B8), blurRadius: 16)],
+                            ),
+                            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.auto_awesome, color: _gold, size: 15), SizedBox(width: 7),
+                              Text('LOVEVERSE', style: TextStyle(color: _gold, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                            ]),
                           ),
                         ]),
                         const SizedBox(height: 16),
@@ -90,9 +100,10 @@ class LoveVerseTvHomePage extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(24),
                                   gradient: const LinearGradient(
                                     begin: Alignment.topRight, end: Alignment.bottomLeft,
-                                    colors: [Color(0xFF382064), Color(0xFF17142D), Color(0xFF101B35)],
+                                    colors: [Color(0xFF51258B), Color(0xFF24163F), Color(0xFF101A32)],
                                   ),
-                                  border: Border.all(color: const Color(0x557B42D8)),
+                                  border: Border.all(color: const Color(0x88B58AFF), width: 1.4),
+                                  boxShadow: const [BoxShadow(color: Color(0x447B42D8), blurRadius: 34, spreadRadius: 1)],
                                 ),
                                 child: Stack(children: [
                                   Positioned(left: 8, top: 5, child: Icon(Icons.movie_filter_rounded,
@@ -124,9 +135,10 @@ class LoveVerseTvHomePage extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(24),
                                   gradient: const LinearGradient(
                                     begin: Alignment.topLeft, end: Alignment.bottomRight,
-                                    colors: [Color(0xFF143B58), Color(0xFF17152E), Color(0xFF301747)],
+                                    colors: [Color(0xFF176080), Color(0xFF17152E), Color(0xFF402052)],
                                   ),
-                                  border: Border.all(color: const Color(0x554B9AC5)),
+                                  border: Border.all(color: const Color(0x776CCBE8), width: 1.3),
+                                  boxShadow: const [BoxShadow(color: Color(0x333A9BCB), blurRadius: 28)],
                                 ),
                                 child: const Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -263,16 +275,22 @@ class _TvTile extends StatelessWidget {
     child: Builder(builder: (context) {
       final focused = Focus.of(context).hasFocus;
       return AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft,
             colors: [item.color.withValues(alpha: .95), item.color.withValues(alpha: .28)]),
-          border: Border.all(color: focused ? Colors.white : item.color.withValues(alpha: .65),
-            width: focused ? 3 : 1),
-          boxShadow: focused ? [BoxShadow(color: item.color.withValues(alpha: .38), blurRadius: 24)] : const [],
+          border: Border.all(color: focused ? _gold : item.color.withValues(alpha: .72),
+            width: focused ? 3 : 1.2),
+          boxShadow: focused ? [
+            BoxShadow(color: item.color.withValues(alpha: .48), blurRadius: 30, spreadRadius: 2),
+            const BoxShadow(color: Color(0x33E8C477), blurRadius: 12),
+          ] : const [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 7))],
         ),
-        child: Material(
+        child: Transform.scale(
+          scale: focused ? 1.025 : 1,
+          child: Material(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
@@ -291,6 +309,7 @@ class _TvTile extends StatelessWidget {
                     style: const TextStyle(color: Colors.white70, fontSize: 13)),
                 ]),
             ),
+          ),
           ),
         ),
       );
