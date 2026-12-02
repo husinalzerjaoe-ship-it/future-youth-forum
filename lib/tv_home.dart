@@ -140,7 +140,7 @@ class _TvTile extends StatelessWidget {
                     color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 5),
                   Text(item.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 13)),
+                    style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 13)),
                 ],
               ),
             ),
