@@ -89,10 +89,6 @@ Widget _posterImage(Map<String,dynamic> data,{BoxFit fit=BoxFit.cover}) {
   return Image.network(
     url,
     fit: fit,
-    headers: const {
-      'User-Agent': 'Mozilla/5.0 (Linux; Android  TV) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
-      'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-    },
     errorBuilder: (_, error, __) {
       debugPrint('Cinema poster failed for ${data['title'] ?? 'unknown'}: $url — $error');
       return _fallback();
