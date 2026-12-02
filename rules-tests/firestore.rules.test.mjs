@@ -57,6 +57,58 @@ test('the private inbox array-contains query lists only the signed-in member con
   assert.equal(malloryInbox.size, 0);
 });
 
+
+test('legacy private conversations migrate safely and restore full two-member messaging', async () => {
+  await seed('conversations/legacy-alice-bob', {
+    memberA: 'alice',
+    memberB: 'bob',
+    memberNames: { alice: 'Alice', bob: 'Bob' },
+    lastMessage: 'رسالة قديمة',
+  });
+
+  const inbox = query(
+    collection(user('alice'), 'conversations'),
+    or(where('memberA', '==', 'alice'), where('memberB', '==', 'alice')),
+  );
+  const results = await getDocs(inbox);
+  assert.equal(results.size, 1);
+  const legacyRef = doc(user('alice'), 'conversations/legacy-alice-bob');
+  await assertSucceeds(updateDoc(legacyRef, {
+    members: ['alice', 'bob'],
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/messages/new-1'), {
+    senderId: 'alice', senderName: 'Alice', senderRole: 'member',
+    type: 'text', text: 'رجعت المحادثة', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'conversations/legacy-alice-bob/readReceipts/bob'), {
+    uid: 'bob', lastReadMessageId: 'new-1', lastReadAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/typing/alice'), {
+    uid: 'alice', typing: true, updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(user('mallory'), 'conversations/legacy-alice-bob/messages/new-1')));
+  await assertFails(updateDoc(doc(user('mallory'), 'conversations/legacy-alice-bob'), {
+    lastMessage: 'محاولة اختراق',
+  }));
+});
+
+test('new private conversations support atomic-style message and inbox metadata updates', async () => {
+  const conversation = doc(user('alice'), 'conversations/alice_bob');
+  await assertSucceeds(setDoc(conversation, {
+    members: ['alice', 'bob'], memberA: 'alice', memberB: 'bob',
+    memberNames: { alice: 'Alice', bob: 'Bob' }, updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/alice_bob/messages/m1'), {
+    senderId: 'alice', senderName: 'Alice', senderRole: 'member',
+    type: 'text', text: 'هلا', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(conversation, {
+    lastMessage: 'هلا', updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(user('bob'), 'conversations/alice_bob/messages/m1')));
+  await assertFails(getDoc(doc(user('mallory'), 'conversations/alice_bob')));
+});
+
 test('conversation members can pin and mute only their own inbox preferences', async () => {
   await seed('conversations/dm-prefs', { members: ['alice', 'bob'] });
 
@@ -1260,17 +1312,22 @@ test('saved stickers are private to their owner', async () => {
   await assertFails(getDoc(doc(user('bob'), 'users/alice/savedStickers/one')));
 });
 
-test('V68 cinema catalogue is founder managed and readable by members', async () => {
-  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/title-a'), {
+test('V68 cinema catalogue allows member publishing but keeps edits founder-only', async () => {
+  const title = {
     title:'عمل تجريبي', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'',
-    backdropUrl:'', description:'وصف', sourceUrl:'', releaseDate:'', status:'published',
-    createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
-  }));
-  await assertSucceeds(getDoc(doc(user('alice'), 'cinemaCatalog/title-a')));
-  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/title-b'), {
-    title:'غير مصرح', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'',
-    backdropUrl:'', description:'', sourceUrl:'', releaseDate:'', status:'published',
+    backdropUrl:'', description:'وصف', sourceUrl:'', sourceName:'مصدر', sourceType:'HLS',
+    subtitleUrl:'', trailerUrl:'', ageRating:'عام', releaseDate:'', productionDate:'',
+    productionCountry:'', genres:'', language:'', durationMinutes:0, status:'published',
     createdBy:'alice', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(user('alice'), 'cinemaCatalog/title-a'), title));
+  await assertSucceeds(getDoc(doc(user('bob'), 'cinemaCatalog/title-a')));
+  await assertFails(updateDoc(doc(user('bob'), 'cinemaCatalog/title-a'), {title:'تعديل غير مصرح'}));
+  await assertSucceeds(updateDoc(doc(founder(), 'cinemaCatalog/title-a'), {
+    status:'hidden', updatedAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('bob'), 'cinemaCatalog/title-b'), {
+    ...title, createdBy:'alice',
   }));
 });
 
@@ -1378,9 +1435,10 @@ test('founder can publish complete cinema metadata and members can read publishe
   };
   await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/test-film'), title));
   await assertSucceeds(getDoc(doc(user('alice'), 'cinemaCatalog/test-film')));
-  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/forged-film'), {
+  await assertSucceeds(setDoc(doc(user('alice'), 'cinemaCatalog/member-film'), {
     ...title, createdBy: 'alice',
   }));
+  await assertFails(updateDoc(doc(user('alice'), 'cinemaCatalog/test-film'), { title: 'غير مصرح' }));
   await assertFails(setDoc(doc(founder(), 'cinemaCatalog/bad-source'), {
     ...title, sourceUrl: 'javascript:alert(1)',
   }));
