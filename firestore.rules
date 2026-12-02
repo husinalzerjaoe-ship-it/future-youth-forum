@@ -277,7 +277,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'customTitle', 'customTitleColor', 'customTitleEndColor', 'customTitleFont',
           'customTitleGradient', 'customTitleGlow', 'customTitleIcon',
-          'customTitleExpiresAt', 'customTitleUpdatedAt'
+          'customTitleExpiresAt', 'customTitleUpdatedAt', 'activeStoreTitleIds',
+          'profileFrameId', 'profileFrameColor', 'profileDecoration', 'profileDecorationColor'
         ])
         && request.resource.data.customTitle is string
         && request.resource.data.customTitle.size() <= 32
@@ -295,6 +296,18 @@ service cloud.firestore {
         && (request.resource.data.customTitleExpiresAt == null
           || request.resource.data.customTitleExpiresAt is timestamp)
         && request.resource.data.customTitleUpdatedAt == request.time
+        && request.resource.data.get('activeStoreTitleIds', []) is list
+        && request.resource.data.get('activeStoreTitleIds', []).size() <= 12
+        && request.resource.data.get('profileFrameId', '') is string
+        && request.resource.data.get('profileFrameId', '').size() <= 40
+        && request.resource.data.get('profileFrameColor', 0) is int
+        && request.resource.data.get('profileFrameColor', 0) >= 0
+        && request.resource.data.get('profileFrameColor', 0) <= 4294967295
+        && request.resource.data.get('profileDecoration', '') is string
+        && request.resource.data.get('profileDecoration', '').size() <= 40
+        && request.resource.data.get('profileDecorationColor', 0) is int
+        && request.resource.data.get('profileDecorationColor', 0) >= 0
+        && request.resource.data.get('profileDecorationColor', 0) <= 4294967295
       );
       allow delete: if false;
 
