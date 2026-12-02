@@ -77,6 +77,8 @@ jobs:
         run: sed -i 's/android:label="forum"/android:label="LoveVerse"/' android/app/src/main/AndroidManifest.xml
       - name: Configure LoveVerse launcher icon
         run: python scripts/configure_android_branding.py
+      - name: Configure Android TV / Plasma Smart TV support
+        run: python scripts/configure_android_tv.py
       - name: Verify Android Flutter embedding v2 manifest
         run: |
           python - <<'PY'
