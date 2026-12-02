@@ -1223,3 +1223,39 @@ test('V63 direct call sessions are limited to caller and invited callee', async 
     ...call, callerId: 'alice',
   }));
 });
+
+test('members can submit sticker packs pending approval and cannot self-approve', async () => {
+  const alice = user('alice');
+  const pack = {
+    title: 'حزمة أنمي', description: 'ملصقات تجريبية', category: 'أنمي',
+    ownerId: 'alice', ownerName: 'Alice', coverUrl: 'https://cdn.example/sticker.png',
+    stickers: [{ id: 's1', url: 'https://cdn.example/sticker.png', format: 'png' }],
+    stickerCount: 1, status: 'pending', createdAt: serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(alice, 'stickerPacks/pack-a'), pack));
+  await assertFails(updateDoc(doc(alice, 'stickerPacks/pack-a'), {
+    status: 'approved', approvedBy: 'alice', approvedAt: serverTimestamp(),
+  }));
+});
+
+test('founder can approve sticker packs and members can read approved packs', async () => {
+  await seed('stickerPacks/pack-b', {
+    title: 'حزمة', description: '', category: 'متنوع', ownerId: 'alice', ownerName: 'Alice',
+    coverUrl: 'https://cdn.example/sticker.png',
+    stickers: [{ id: 's1', url: 'https://cdn.example/sticker.png', format: 'png' }],
+    stickerCount: 1, status: 'pending', createdAt: Timestamp.now(),
+  });
+  const admin = founder();
+  await assertSucceeds(updateDoc(doc(admin, 'stickerPacks/pack-b'), {
+    status: 'approved', approvedBy: 'founder-uid', approvedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(user('bob'), 'stickerPacks/pack-b')));
+});
+
+test('saved stickers are private to their owner', async () => {
+  await assertSucceeds(setDoc(doc(user('alice'), 'users/alice/savedStickers/one'), {
+    packId: 'pack-a', stickerId: 's1', url: 'https://cdn.example/sticker.gif',
+    format: 'gif', savedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(user('bob'), 'users/alice/savedStickers/one')));
+});
