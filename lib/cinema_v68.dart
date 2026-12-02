@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +16,7 @@ Widget _fallback()=>const ColoredBox(color:Color(0xFF211C38),child:Center(child:
 
 class CinemaV68Page extends StatefulWidget{const CinemaV68Page({super.key});@override State<CinemaV68Page> createState()=>_CinemaV68PageState();}
 class _CinemaV68PageState extends State<CinemaV68Page>{
- int tab=0;final labels=['المكتبة','الحلقات','التقييمات','المشغل','المشاهدة','المجتمع','التقويم','الإدارة'];
+ int tab=0;final labels=['المكتبة','محتوى مجاني','الحلقات','التقييمات','المشغل','المشاهدة','المجتمع','التقويم','الإدارة'];
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
  appBar:AppBar(title:const Text('سينما عالم الفريدو وفاطمه'),actions:[
   IconButton(icon:const Icon(Icons.groups),tooltip:'غرف المشاهدة',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WatchPartyLobbyPage()))),
@@ -23,7 +25,7 @@ class _CinemaV68PageState extends State<CinemaV68Page>{
  body:Column(children:[
   Container(margin:const EdgeInsets.all(12),padding:const EdgeInsets.all(16),decoration:BoxDecoration(borderRadius:BorderRadius.circular(20),gradient:const LinearGradient(colors:[Color(0xFF35205E),Color(0xFF14172E),Color(0xFF174455)])),child:const Row(children:[Icon(Icons.movie_filter,color:_gold,size:34),SizedBox(width:12),Expanded(child:Text('أفلام عربية وأجنبية • مسلسلات • أنمي • تقييمات • حلقات • مشاهدة جماعية',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)))])),
   SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(labels.length,(i)=>Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(labels[i]),selected:tab==i,onSelected:(_)=>setState(()=>tab=i)))))),
-  Expanded(child:IndexedStack(index:tab,children:const [_Library(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
+  Expanded(child:IndexedStack(index:tab,children:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
  ])));
 }
 class _Library extends StatelessWidget{const _Library();@override Widget build(BuildContext c)=>StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:_items(),builder:(c,s){
@@ -118,4 +120,82 @@ class _AdminIndexState extends State<_AdminIndex>{
  @override void dispose(){for(final x in [title,original,year,poster,backdrop,desc,source,date]){x.dispose();}super.dispose();}
  Future<void> add()async{if(title.text.trim().length<2)return;if([poster.text,backdrop.text,source.text].any((x)=>x.trim().isNotEmpty&&!x.trim().startsWith('https://')))return;setState(()=>busy=true);try{final uid=FirebaseAuth.instance.currentUser!.uid;await FirebaseFirestore.instance.collection(_col).add({'title':title.text.trim(),'originalTitle':original.text.trim(),'year':year.text.trim(),'type':type,'posterUrl':poster.text.trim(),'backdropUrl':backdrop.text.trim(),'description':desc.text.trim(),'sourceUrl':source.text.trim(),'releaseDate':date.text.trim(),'status':'published','createdBy':uid,'createdAt':FieldValue.serverTimestamp(),'updatedAt':FieldValue.serverTimestamp()});for(final x in [title,original,year,poster,backdrop,desc,source,date]){x.clear();}if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تمت إضافة العمل')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذرت الإضافة: '+e.toString())));}finally{if(mounted)setState(()=>busy=false);}}
  @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف مصادر تملك حق استخدامها. لا نستضيف ملفات فيديو لتجنب الكلفة.'),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,decoration:const InputDecoration(labelText:'السنة')),TextField(controller:poster,decoration:const InputDecoration(labelText:'الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط تشغيل مرخص HTTPS')),TextField(controller:date,decoration:const InputDecoration(labelText:'موعد الإصدار YYYY-MM-DD')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ الحفظ':'إضافة العمل'))]);}
+}
+
+class _OpenCatalog extends StatefulWidget {
+ const _OpenCatalog();
+ @override State<_OpenCatalog> createState()=>_OpenCatalogState();
+}
+class _OpenCatalogState extends State<_OpenCatalog> {
+ final search=TextEditingController();
+ String category='أفلام';
+ bool busy=false;
+ String? error;
+ List<Map<String,dynamic>> rows=[];
+ @override void initState(){super.initState();load();}
+ @override void dispose(){search.dispose();super.dispose();}
+ String get query {
+  final term=search.text.trim();
+  final kind=category=='أنمي ورسوم'?'animation OR cartoon OR anime':category=='وثائقيات'?'documentary OR history OR science':'feature film';
+  final base='mediatype:movies AND licenseurl:*publicdomain*';
+  return term.isEmpty?base+' AND ('+kind+')':base+' AND "'+term+'"';
+ }
+ Future<void> load() async {
+  setState(()=>{busy=true,error=null});
+  try {
+   final uri=Uri.https('archive.org','/advancedsearch.php',{'q':query,'fl[]':'identifier,title,year,description,licenseurl','rows':'30','page':'1','output':'json','sort[]':'downloads desc'});
+   final response=await http.get(uri,headers:{'User-Agent':'FutureYouthForumCinema/1.0'}).timeout(const Duration(seconds:25));
+   if(response.statusCode!=200) throw Exception('خدمة المكتبة غير متاحة حالياً ('+response.statusCode.toString()+')');
+   final decoded=jsonDecode(utf8.decode(response.bodyBytes)) as Map<String,dynamic>;
+   final docs=((decoded['response'] as Map?)?['docs'] as List?)??[];
+   final found=<Map<String,dynamic>>[];
+   for(final raw in docs.take(18)){
+    if(raw is! Map)continue;
+    final id=(raw['identifier']??'').toString();
+    if(id.isEmpty)continue;
+    try {
+     final meta=await http.get(Uri.https('archive.org','/metadata/'+id)).timeout(const Duration(seconds:18));
+     if(meta.statusCode!=200)continue;
+     final data=jsonDecode(utf8.decode(meta.bodyBytes)) as Map<String,dynamic>;
+     final files=((data['files'] as List?)??[]);
+     final playable=files.whereType<Map>().where((x){
+      final name=(x['name']??'').toString().toLowerCase();
+      final format=(x['format']??'').toString().toLowerCase();
+      final size=int.tryParse((x['size']??'0').toString())??0;
+      return name.endsWith('.mp4') && !name.contains('_thumb') && size>1000000 && (format.contains('mpeg4')||format.contains('h.264')||format.contains('mp4'));
+     }).toList();
+     if(playable.isEmpty)continue;
+     playable.sort((a,b)=>(int.tryParse((b['size']??'0').toString())??0).compareTo(int.tryParse((a['size']??'0').toString())??0));
+     final file=(playable.first['name']??'').toString();
+     final subtitles=files.whereType<Map>().where((x){
+      final n=(x['name']??'').toString().toLowerCase();
+      return (n.endsWith('.srt')||n.endsWith('.vtt'))&&(n.contains('arab')||n.contains('ara')||n.contains('ar_'));
+     }).map((x)=>(x['name']??'').toString()).toList();
+     found.add({'id':id,'title':(raw['title']??id).toString(),'year':(raw['year']??'').toString(),'url':'https://archive.org/download/'+id+'/'+Uri.encodeComponent(file),'poster':'https://archive.org/services/img/'+id,'arabicSubtitleFiles':subtitles});
+    } catch(e){debugPrint('Archive item skipped: '+e.toString());}
+   }
+   if(!mounted)return;
+   setState(()=>rows=found);
+  } catch(e){if(mounted)setState(()=>error=e.toString());}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Column(children:[
+  Padding(padding:const EdgeInsets.fromLTRB(12,10,12,4),child:TextField(controller:search,onSubmitted:(_)=>load(),decoration:InputDecoration(hintText:'ابحث عن فيلم أو رسوم متحركة...',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:load,icon:const Icon(Icons.arrow_forward)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14))))),
+  Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Wrap(spacing:6,children:['أفلام','أنمي ورسوم','وثائقيات'].map((x)=>ChoiceChip(label:Text(x),selected:category==x,onSelected:(_){setState(()=>category=x);load();})).toList())),
+  const Padding(padding:EdgeInsets.all(8),child:Text('كتالوج مجاني من أرشيف الإنترنت للأعمال الموسومة بالنطاق العام. المحتوى الحديث محدود، والترجمة العربية غير مضمونة؛ لا نعرضه على أنه مدبلج أو مترجم إلا إذا تحقق ذلك.',style:TextStyle(fontSize:11,color:Colors.grey))),
+  if(busy)const LinearProgressIndicator(),
+  if(error!=null)Padding(padding:const EdgeInsets.all(12),child:Text('تعذر جلب المحتوى: '+error!)),
+  Expanded(child:rows.isEmpty&&!busy?const Center(child:Text('ماكو نتائج قابلة للتشغيل حالياً. جرّب بحثاً آخر.')):GridView.builder(padding:const EdgeInsets.all(10),itemCount:rows.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.68,crossAxisSpacing:8,mainAxisSpacing:8),itemBuilder:(c,i){
+   final x=rows[i],subs=x['arabicSubtitleFiles'] as List;
+   return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:x['title'].toString()))),child:Column(children:[
+    Expanded(child:Image.network(x['poster'].toString(),width:double.infinity,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback())),
+    Padding(padding:const EdgeInsets.all(7),child:Column(children:[
+     Text(x['title'].toString(),maxLines:2,overflow:TextOverflow.ellipsis),
+     Text('نطاق عام • '+x['year'].toString(),style:const TextStyle(fontSize:10,color:Colors.grey)),
+     Text(subs.isNotEmpty?'ملف ترجمة عربية موجود':'بدون ترجمة عربية مؤكدة',style:TextStyle(fontSize:10,color:subs.isNotEmpty?Colors.green:Colors.orange)),
+     const Text('اضغط للمشاهدة',style:TextStyle(fontSize:11,fontWeight:FontWeight.bold))
+    ]))
+   ])));
+  })),
+ ]));
 }
