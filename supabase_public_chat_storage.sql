@@ -12,7 +12,7 @@ values (
   'forum-media',
   true,
   52428800,
-  array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','audio/mp4','audio/aac','audio/mpeg','audio/wav','audio/ogg','audio/flac','application/vnd.android.package-archive','application/octet-stream','application/zip','application/pdf']
+  array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','audio/mp4','audio/aac','audio/mpeg','audio/wav','audio/ogg','audio/flac','application/json','application/vnd.android.package-archive','application/octet-stream','application/zip','application/pdf']
 )
 on conflict (id) do update set
   public = excluded.public,
@@ -40,7 +40,7 @@ with check (
     (
       (storage.foldername(name))[1] in (
         'public-chat','profiles','stories','posts','private-chat','voice-messages','watch-rooms',
-        'chat-backgrounds','anime-wallpapers','shared-files','music'
+        'chat-backgrounds','anime-wallpapers','shared-files','music','stickers'
       )
       and (storage.foldername(name))[2] = (auth.jwt()->>'sub')
     )
