@@ -11,7 +11,19 @@ import 'watch_party.dart';
 
 const _col='cinemaCatalog', _accent=Color(0xFFB68CFF), _gold=Color(0xFFFFD88A);
 Stream<QuerySnapshot<Map<String,dynamic>>> _items()=>FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').limit(100).snapshots();
-void _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> d)=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaTitleV68(id:d.id,data:d.data())));
+Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> d) async {
+ final data=d.data();
+ if((data['ageRating']??'عام')=='18+'){
+  final allowed=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(
+   title:const Text('محتوى للبالغين +18'),
+   content:const Text('هذا العمل مصنّف للبالغين. هل تؤكد أنك بعمر 18 سنة أو أكثر؟ هذا تأكيد ذاتي وليس تحققاً رسمياً من العمر.'),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('رجوع')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('أنا +18، متابعة'))],
+  ));
+  if(allowed!=true)return;
+ }
+ if(!c.mounted)return;
+ Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaTitleV68(id:d.id,data:data)));
+}
 Widget _fallback()=>const ColoredBox(color:Color(0xFF211C38),child:Center(child:Icon(Icons.movie,size:48,color:_accent)));
 
 class CinemaV68Page extends StatefulWidget{const CinemaV68Page({super.key});@override State<CinemaV68Page> createState()=>_CinemaV68PageState();}
@@ -28,16 +40,100 @@ class _CinemaV68PageState extends State<CinemaV68Page>{
   Expanded(child:IndexedStack(index:tab,children:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
  ])));
 }
-class _Library extends StatelessWidget{const _Library();@override Widget build(BuildContext c)=>StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:_items(),builder:(c,s){
- if(s.hasError)return const Center(child:Text('تعذر تحميل المكتبة.'));if(!s.hasData)return const Center(child:CircularProgressIndicator());final docs=s.data!.docs;
- if(docs.isEmpty)return const Center(child:Text('المكتبة جاهزة لإضافة الأعمال من لوحة الإدارة.'));
- return GridView.builder(padding:const EdgeInsets.all(10),itemCount:docs.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.68,crossAxisSpacing:8,mainAxisSpacing:8),itemBuilder:(c,i){
- final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString();return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>_details(c,d),child:Column(children:[
- Expanded(child:p.startsWith('https://')?Image.network(p,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback()),
- Padding(padding:const EdgeInsets.all(8),child:Column(children:[Text((x['title']??'').toString(),maxLines:2,overflow:TextOverflow.ellipsis),Text((x['type']??'فيلم').toString()+' • '+(x['year']??'').toString(),style:const TextStyle(color:Colors.grey,fontSize:11))]))
- ])));});
-});}
-
+class _Library extends StatefulWidget{
+ const _Library();
+ @override State<_Library> createState()=>_LibraryState();
+}
+class _LibraryState extends State<_Library>{
+ final search=TextEditingController();
+ String type='الكل';
+ bool adultUnlocked=false,onlyFavorites=false;
+ static const types=['الكل','فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'];
+ String query='';
+ @override void dispose(){search.dispose();super.dispose();}
+ Future<void> _unlockAdults() async{
+  final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+   title:const Text('فتح تصنيف +18'),
+   content:const Text('سيظهر فقط المحتوى الذي صنّفه مدير المكتبة +18. هل تؤكد أن عمرك 18 سنة أو أكثر؟ التأكيد الذاتي لا يُعدّ تحققاً رسمياً من العمر.'),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد +18'))],
+  ));
+  if(mounted&&ok==true)setState(()=>adultUnlocked=true);
+ }
+ Future<void> _toggleFavorite(String id,Map<String,dynamic> data) async{
+  final uid=FirebaseAuth.instance.currentUser?.uid;
+  if(uid==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('سجّل الدخول حتى تحفظ المفضلة.')));return;}
+  final ref=FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaFavorites').doc(id);
+  try{
+   final old=await ref.get();
+   if(old.exists){await ref.delete();}
+   else{await ref.set({'title':(data['title']??'').toString(),'year':(data['year']??'').toString(),'addedAt':FieldValue.serverTimestamp()});}
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر تحديث المفضلة. تحقق من اتصالك وقواعد Firestore.')));}
+ }
+ @override Widget build(BuildContext c){
+  final uid=FirebaseAuth.instance.currentUser?.uid;
+  final favRef=uid==null?null:FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaFavorites');
+  return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+   stream:_items(),
+   builder:(c,s){
+    if(s.hasError)return const Center(child:Text('تعذر تحميل المكتبة. راجع اتصال Firestore وقواعده.'));
+    if(!s.hasData)return const Center(child:CircularProgressIndicator());
+    final favStream=favRef?.snapshots();
+    return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+     stream:favStream,
+     builder:(c,f){
+      final favoriteIds=(f.data?.docs??[]).map((d)=>d.id).toSet();
+      final docs=s.data!.docs.where((d){
+       final x=d.data(),title=(x['title']??'').toString().toLowerCase(),original=(x['originalTitle']??'').toString().toLowerCase();
+       final adult=(x['ageRating']??'عام')=='18+';
+       if(adult&&!adultUnlocked)return false;
+       if(onlyFavorites&&!favoriteIds.contains(d.id))return false;
+       if(type!='الكل'&&(x['type']??'فيلم')!=type)return false;
+       if(query.isNotEmpty&&!title.contains(query.toLowerCase())&&!original.contains(query.toLowerCase()))return false;
+       return true;
+      }).toList()..sort((a,b)=>(b.data()['year']??'').toString().compareTo((a.data()['year']??'').toString()));
+      return Column(children:[
+       Padding(padding:const EdgeInsets.fromLTRB(12,10,12,5),child:TextField(
+        controller:search,onChanged:(v)=>setState(()=>query=v),
+        decoration:InputDecoration(hintText:'ابحث باسم الفيلم أو المسلسل أو الأنمي',prefixIcon:const Icon(Icons.search),suffixIcon:query.isEmpty?null:IconButton(onPressed:()=>setState(()=>{search.clear(),query=''}),icon:const Icon(Icons.close)),filled:true,fillColor:const Color(0xFF242039),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)),
+       )),
+       SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8),children:[
+        ...types.map((x)=>Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:ChoiceChip(label:Text(x),selected:type==x,onSelected:(_)=>setState(()=>type=x)))),
+       ])),
+       Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:Row(children:[
+        FilterChip(avatar:const Icon(Icons.favorite,size:16),label:const Text('مفضلاتي'),selected:onlyFavorites,onSelected:(v)=>setState(()=>onlyFavorites=v)),
+        const SizedBox(width:8),
+        FilterChip(avatar:const Icon(Icons.lock_outline,size:16),label:Text(adultUnlocked?'+18 مفتوح':'إظهار +18'),selected:adultUnlocked,onSelected:(v){if(v){_unlockAdults();}else{setState(()=>adultUnlocked=false);}}),
+        const Spacer(),Text('${docs.length} عمل',style:const TextStyle(color:Colors.white60,fontSize:12)),
+       ])),
+       Expanded(child:docs.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Icon(Icons.movie_filter_outlined,size:48,color:_accent),const SizedBox(height:10),
+        Text(onlyFavorites?'ما عندك أعمال محفوظة بالمفضلة.':query.isNotEmpty?'ما لقينا نتائج مطابقة.':'المكتبة فارغة حالياً.',style:const TextStyle(color:Colors.white70)),
+        if(query.isNotEmpty||onlyFavorites)TextButton(onPressed:()=>setState(()=>{query='',onlyFavorites=false,search.clear()}),child:const Text('مسح الفلاتر')),
+       ])):GridView.builder(
+        padding:const EdgeInsets.fromLTRB(10,6,10,14),itemCount:docs.length,
+        gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.66,crossAxisSpacing:9,mainAxisSpacing:9),
+        itemBuilder:(c,i){
+         final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
+         return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(onTap:()=>_details(c,d),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Expanded(child:Stack(fit:StackFit.expand,children:[
+           p.startsWith('https://')?Image.network(p,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback(),
+           Positioned(top:6,left:6,child:IconButton.filledTonal(onPressed:()=>_toggleFavorite(d.id,x),icon:Icon(isFav?Icons.favorite:Icons.favorite_border,color:isFav?Colors.pinkAccent:Colors.white),tooltip:isFav?'إزالة من المفضلة':'أضف للمفضلة')),
+           if(adult)const Positioned(top:8,right:8,child:Text('+18',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,backgroundColor:Colors.red))),
+          ])),
+          Padding(padding:const EdgeInsets.fromLTRB(8,7,8,9),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           Text((x['title']??'عمل بدون عنوان').toString(),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),
+           const SizedBox(height:3),Text('${(x['type']??'فيلم')} • ${(x['year']??'غير محدد')}',style:const TextStyle(color:Colors.white60,fontSize:11)),
+          ])),
+         ])));
+        },
+       )),
+      ]);
+     },
+    );
+   },
+  );
+ }
+}
 class CinemaTitleV68 extends StatelessWidget{
  const CinemaTitleV68({super.key,required this.id,required this.data});final String id;final Map<String,dynamic> data;
  CollectionReference<Map<String,dynamic>> get eps=>FirebaseFirestore.instance.collection(_col).doc(id).collection('episodes');
