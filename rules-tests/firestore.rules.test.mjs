@@ -1288,7 +1288,7 @@ test('V68 cinema ratings are owner-only and limited to scores 1 through 10', asy
 });
 
 
-test('founder can publish cinema with production metadata and a named source', async () => {
+test('authenticated members can publish cinema metadata while edits remain founder-only', async () => {
   await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/complete-title'), {
     title:'عمل تجريبي', originalTitle:'Original title', year:'2026', type:'فيلم',
     posterUrl:'https://media.example.test/poster.jpg', backdropUrl:'', description:'وصف',
@@ -1297,6 +1297,12 @@ test('founder can publish cinema with production metadata and a named source', a
     releaseDate:'2026-11-20', productionDate:'2026-04', productionCountry:'العراق',
     genres:'دراما، مغامرة', language:'العربية', durationMinutes:110,
     status:'published', createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'cinemaCatalog/member-published'), {
+    title:'منشور عضو', originalTitle:'', year:'2026', type:'مسلسل', posterUrl:'http://media.example.test/poster.jpg', backdropUrl:'',
+    description:'', sourceUrl:'http://media.example.test/show.m3u8', sourceName:'مصدر', sourceType:'HLS', subtitleUrl:'', trailerUrl:'',
+    ageRating:'عام', releaseDate:'', productionDate:'', productionCountry:'', genres:'', language:'', durationMinutes:0,
+    status:'published', createdBy:'alice', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
   }));
   await assertFails(setDoc(doc(founder(), 'cinemaCatalog/bad-source'), {
     title:'عمل', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'', backdropUrl:'',
