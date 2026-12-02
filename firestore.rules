@@ -1081,8 +1081,8 @@ service cloud.firestore {
       // that only contain the canonical members array. The client query includes
       // all three matching predicates so Firestore can prove membership.
       allow list: if request.auth != null && (
-        resource.data.memberA == request.auth.uid
-        || resource.data.memberB == request.auth.uid
+        (('memberA' in resource.data) && resource.data.memberA == request.auth.uid)
+        || (('memberB' in resource.data) && resource.data.memberB == request.auth.uid)
         || (('members' in resource.data && resource.data.members is list) && request.auth.uid in resource.data.members)
       );
       allow create: if request.auth != null && accountNotBanned()
@@ -1263,8 +1263,8 @@ service cloud.firestore {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
           return request.auth != null && (
             (('members' in parent.data && parent.data.members is list) && request.auth.uid in parent.data.members)
-            || parent.data.memberA == request.auth.uid
-            || parent.data.memberB == request.auth.uid
+            || (('memberA' in parent.data) && parent.data.memberA == request.auth.uid)
+            || (('memberB' in parent.data) && parent.data.memberB == request.auth.uid)
           );
         }
         allow read: if isConversationMember();
