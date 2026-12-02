@@ -188,7 +188,7 @@ class _EnhancedPublicChatPageState extends State<EnhancedPublicChatPage> with Wi
   }
   Future<void> _openStickerLibrary() async {
     final selected = await Navigator.push<Map<String,dynamic>>(
-      context, MaterialPageRoute(builder: (_) => const StickerLibraryPage()),
+      context, MaterialPageRoute(builder: (_) => const StickerLibraryPage(selectMode: true)),
     );
     if (selected == null || !mounted) return;
     final format = (selected['format'] ?? 'png').toString();
