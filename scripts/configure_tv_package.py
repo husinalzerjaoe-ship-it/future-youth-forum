@@ -20,7 +20,7 @@ if not manifest.is_file():
     raise SystemExit("AndroidManifest.xml not found")
 xml = manifest.read_text()
 if 'android:label="LoveVerse"' in xml:
-    xml = xml.replace('android:label="LoveVerse"', 'android:label="LoveVerse TV"', 1)
+    xml = xml.replace('android:label="LoveVerse"', 'android:label="عالم الأفلام والرياضة"', 1)
 else:
     raise SystemExit("Expected LoveVerse launcher label was not found")
 manifest.write_text(xml)
