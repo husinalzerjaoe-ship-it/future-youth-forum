@@ -1563,10 +1563,15 @@ class _FullScreenDirectVideoPageState extends State<_FullScreenDirectVideoPage> 
 
   @override void initState() {
     super.initState();
-    _controller.initialize().then((_) {
-      if (mounted) setState(() => _ready = true);
-    }).catchError((_) {
-      if (mounted) setState(() => _error = 'تعذر تشغيل الفيديو. تحقق من الاتصال.');
+    _controller.initialize().then((_) async {
+      if (!mounted) return;
+      setState(() => _ready = true);
+      // Start playback as soon as the recipient opens the video message.
+      await _controller.play();
+    }).catchError((Object error) {
+      if (mounted) {
+        setState(() => _error = 'تعذر تشغيل هذا الفيديو. قد تكون صيغته أو ترميزه غير مدعوم، أو أن رابط التخزين غير متاح.');
+      }
     });
   }
 
