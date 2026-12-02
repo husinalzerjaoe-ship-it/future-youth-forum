@@ -24,7 +24,7 @@ jobs:
       - name: Check LiveKit token worker syntax
         run: node --check workers/livekit-token/src/index.js
       - name: Check Android build scripts syntax
-        run: python -m py_compile scripts/configure_android_audio.py scripts/configure_godot_android.py scripts/configure_android_branding.py
+        run: python -m py_compile scripts/configure_android_audio.py scripts/configure_godot_android.py scripts/configure_android_branding.py scripts/configure_android_tv.py scripts/configure_tv_package.py
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -159,4 +159,19 @@ jobs:
         with:
           name: future-youth-forum-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Configure separate LoveVerse TV package
+        run: python scripts/configure_tv_package.py
+      - name: Build standalone LoveVerse TV APK
+        env:
+          ACTIVEPIECES_WEBHOOK_URL: ${{ secrets.ACTIVEPIECES_WEBHOOK_URL }}
+        run: |
+          flutter build apk --release --dart-define=LOVEVERSE_TV=true --dart-define-from-file=/tmp/assistant-dart-defines.json
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/loveverse-tv-release.apk
+          test -s build/app/outputs/flutter-apk/loveverse-tv-release.apk
+      - name: Upload standalone TV APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: loveverse-tv-release-apk
+          path: build/app/outputs/flutter-apk/loveverse-tv-release.apk
           if-no-files-found: error
