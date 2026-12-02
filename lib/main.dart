@@ -78,6 +78,9 @@ import 'v65_post_drafts.dart';
 import 'sticker_library.dart';
 import 'v74_experience_hub.dart';
 import 'founder_video_rooms.dart';
+import 'tv_home.dart';
+
+const bool kLoveVerseTvBuild = bool.fromEnvironment('LOVEVERSE_TV');
 
 const brand = Color(0xFF6554D9);
 const darkBrand = Color(0xFF171936);
@@ -108,6 +111,10 @@ Future<void> _notifyContentMentions({
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kLoveVerseTvBuild) {
+    await SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
 
   // Keep release builds from showing an unexplained blank/white screen when a
   // widget throws during build. The real exception is still written to logs.
@@ -460,7 +467,9 @@ class AuthGate extends StatelessWidget {
           )),
         );
       }
-      return snapshot.hasData ? const HomePage() : const AuthPage();
+      return snapshot.hasData
+          ? (kLoveVerseTvBuild ? const LoveVerseTvHomePage() : const HomePage())
+          : const AuthPage();
     },
   );
 }
