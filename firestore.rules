@@ -2281,6 +2281,54 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
+    // V74 shared collaboration space: authenticated members can read shared notes
+    // and future messages; authors alone may remove their own entries.
+    match /sharedSpaces/{spaceId}/notes/{noteId} {
+      allow read: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima';
+      allow create: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima'
+        && request.resource.data.keys().hasOnly(['title','body','ownerId','ownerName','createdAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 1
+        && request.resource.data.title.size() <= 90
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 1
+        && request.resource.data.body.size() <= 2500
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima'
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /sharedSpaces/{spaceId}/capsules/{capsuleId} {
+      allow read: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima';
+      allow create: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima'
+        && request.resource.data.keys().hasOnly(['title','body','ownerId','ownerName','createdAt','openAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 1
+        && request.resource.data.title.size() <= 90
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 1
+        && request.resource.data.body.size() <= 2500
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.openAt is timestamp
+        && request.resource.data.openAt > request.time;
+      allow update: if false;
+      allow delete: if request.auth != null && accountNotBanned()
+        && spaceId == 'alfredo-fatima'
+        && resource.data.ownerId == request.auth.uid;
+    }
+
     // V26 gaming guide, local game library notes and wallpaper favourites use
     // SharedPreferences. They do not create Firestore records, so no permissive
     // client-writable cloud collection is added until a synced schema is designed.
