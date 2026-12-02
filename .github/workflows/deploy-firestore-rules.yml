@@ -49,3 +49,4 @@ jobs:
         run: echo "Firestore rules and indexes deployment completed for futureyouth-69f8a."
 
 # Trigger a fresh deployment for the cinema catalogue index update.
+# Deploy both Firestore security rules and composite indexes for LoveVerse TV.
