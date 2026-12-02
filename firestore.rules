@@ -63,6 +63,28 @@ service cloud.firestore {
         && request.auth.uid == userId;
       allow delete: if false;
 
+      // Per-account cinema resume state; never visible to other members.
+      match /cinemaProgress/{titleId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
+          && request.auth.uid == userId && accountNotBanned()
+          && request.resource.data.keys().hasOnly([
+            'titleId','title','episodeTitle','url','positionMs','durationMs','completed','updatedAt'
+          ])
+          && request.resource.data.titleId == titleId
+          && request.resource.data.title is string && request.resource.data.title.size() <= 160
+          && request.resource.data.episodeTitle is string && request.resource.data.episodeTitle.size() <= 220
+          && request.resource.data.url is string && request.resource.data.url.matches('https://.*')
+          && request.resource.data.url.size() <= 2048
+          && request.resource.data.positionMs is int
+          && request.resource.data.positionMs >= 0 && request.resource.data.positionMs <= 86400000
+          && request.resource.data.durationMs is int
+          && request.resource.data.durationMs >= 0 && request.resource.data.durationMs <= 86400000
+          && request.resource.data.completed is bool
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
       match /savedClips/{clipId} {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow create: if request.auth != null && accountNotBanned()
