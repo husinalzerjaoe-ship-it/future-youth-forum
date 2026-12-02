@@ -764,7 +764,7 @@ class _HomePageState extends State<HomePage> {
         title: const Text('عالم الفريدو وفاطمة'),
         actions: [
           IconButton(tooltip: 'مركز التجربة الشامل V74', icon: const Icon(Icons.dashboard_customize_rounded),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const V74ExperienceHubPage()))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => V74ExperienceHubPage(directMessagesBuilder: (_) => const DirectMessagesPage())))),
           IconButton(tooltip: 'موسيقى الخلفية', icon: const Icon(Icons.music_note),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraCommunityFeaturesPage()))),
           IconButton(tooltip: 'البحث عن الأعضاء', icon: const Icon(Icons.search),
