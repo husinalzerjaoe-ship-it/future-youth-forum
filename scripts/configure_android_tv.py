@@ -40,8 +40,9 @@ if activity is None:
 
 # Add the Android TV launcher entry without replacing the regular phone launcher.
 has_tv_launcher = any(
-    intent.find("category[@android:name='android.intent.category.LEANBACK_LAUNCHER']") is not None
+    category.get(android + "name") == "android.intent.category.LEANBACK_LAUNCHER"
     for intent in activity.findall("intent-filter")
+    for category in intent.findall("category")
 )
 if not has_tv_launcher:
     intent = ET.SubElement(activity, "intent-filter")
