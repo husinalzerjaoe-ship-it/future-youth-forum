@@ -27,6 +27,36 @@ Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> 
  if(!c.mounted)return;
  Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaTitleV68(id:d.id,data:data,tvMode:tvMode)));
 }
+String _posterOf(Map<String,dynamic> data) {
+ for (final key in ['posterUrl','poster','imageUrl','image','coverUrl','cover','thumbnailUrl','thumbnail','photoUrl']) {
+  final value=data[key];
+  if(value is String && value.trim().startsWith('https://')) return value.trim();
+  if(value is Map) {
+   for(final nested in ['large','url','original','src']) {
+    final candidate=nested=='large'?(value['large_image_url']??value[nested]):value[nested];
+    if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
+   }
+  }
+ }
+ final images=data['images'];
+ if(images is Map) {
+  final jpg=images['jpg'];
+  if(jpg is Map) {
+   final candidate=jpg['large_image_url']??jpg['image_url'];
+   if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
+  }
+ }
+ return '';
+}
+Widget _posterImage(Map<String,dynamic> data,{BoxFit fit=BoxFit.cover}) {
+ final url=_posterOf(data);
+ if(url.isEmpty) return _fallback();
+ return Image.network(url,fit:fit,
+  loadingBuilder:(context,child,progress)=>progress==null?child:
+   Container(color:const Color(0xFF211C38),alignment:Alignment.center,
+    child:const SizedBox(width:24,height:24,child:CircularProgressIndicator(strokeWidth:2))),
+  errorBuilder:(_,__,___)=>_fallback());
+}
 Widget _fallback()=>const ColoredBox(color:Color(0xFF211C38),child:Center(child:Icon(Icons.movie,size:48,color:_accent)));
 
 class CinemaV68Page extends StatefulWidget{const CinemaV68Page({super.key,this.tvMode=false});final bool tvMode;@override State<CinemaV68Page> createState()=>_CinemaV68PageState();}
@@ -118,10 +148,10 @@ class _LibraryState extends State<_Library>{
         padding:EdgeInsets.fromLTRB(widget.tvMode?18:10,6,widget.tvMode?18:10,14),itemCount:docs.length,
          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: widget.tvMode ? 5 : 2, childAspectRatio: widget.tvMode ? 0.82 : 0.66, crossAxisSpacing: widget.tvMode ? 14.0 : 9.0, mainAxisSpacing: widget.tvMode ? 14.0 : 9.0),
         itemBuilder:(c,i){
-         final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
+         final d=docs[i],x=d.data(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
          return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(onTap:()=>_details(c,d,tvMode:widget.tvMode),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Expanded(child:Stack(fit:StackFit.expand,children:[
-           p.startsWith('https://')?Image.network(p,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback(),
+           _posterImage(x),
            Positioned(top:6,left:6,child:IconButton.filledTonal(onPressed:()=>_toggleFavorite(d.id,x),icon:Icon(isFav?Icons.favorite:Icons.favorite_border,color:isFav?Colors.pinkAccent:Colors.white),tooltip:isFav?'إزالة من المفضلة':'أضف للمفضلة')),
            if(adult)const Positioned(top:8,right:8,child:Text('+18',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,backgroundColor:Colors.red))),
           ])),
@@ -153,7 +183,7 @@ class CinemaTitleV68 extends StatelessWidget{
  Future<void> addComment(BuildContext c)async{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid==null)return;final t=TextEditingController();final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('تعليق'),content:TextField(controller:t,maxLength:500,maxLines:3),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('نشر'))]));if(ok==true&&t.text.trim().isNotEmpty)await comments.add({'userId':uid,'text':t.text.trim(),'createdAt':FieldValue.serverTimestamp()});t.dispose();}
  Future<void> addEpisode(BuildContext c)async{final t=TextEditingController(),u=TextEditingController(),sub=TextEditingController(),s=TextEditingController(text:'1'),n=TextEditingController(text:'1');final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('إضافة حلقة'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:t,decoration:const InputDecoration(labelText:'اسم الحلقة')),TextField(controller:s,decoration:const InputDecoration(labelText:'الموسم')),TextField(controller:n,decoration:const InputDecoration(labelText:'رقم الحلقة')),TextField(controller:u,decoration:const InputDecoration(labelText:'رابط HTTPS')),TextField(controller:sub,decoration:const InputDecoration(labelText:'رابط ترجمة SRT/VTT (اختياري)'))]),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('إضافة'))]));if(ok==true&&t.text.trim().isNotEmpty&&u.text.startsWith('https://')&&(sub.text.trim().isEmpty||sub.text.trim().startsWith('https://')))await eps.add({'title':t.text.trim(),'season':int.tryParse(s.text)??1,'episode':int.tryParse(n.text)??1,'sourceUrl':u.text.trim(),'subtitleUrl':sub.text.trim(),'createdAt':FieldValue.serverTimestamp()});t.dispose();u.dispose();sub.dispose();s.dispose();n.dispose();}
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text((data['title']??'تفاصيل العمل').toString()),actions:[IconButton(onPressed:()=>rate(c),icon:const Icon(Icons.star,color:_gold)),if(FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')IconButton(onPressed:()=>addEpisode(c),icon:const Icon(Icons.playlist_add))]),body:ListView(padding:const EdgeInsets.all(14),children:[
- ClipRRect(borderRadius:BorderRadius.circular(16),child:AspectRatio(aspectRatio:16/8,child:((data['backdropUrl']??data['posterUrl'])??'').toString().startsWith('https://')?Image.network((data['backdropUrl']??data['posterUrl']).toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback())),
+ ClipRRect(borderRadius:BorderRadius.circular(16),child:AspectRatio(aspectRatio:16/8,child:((data['backdropUrl']??'').toString().startsWith('https://'))?Image.network((data['backdropUrl']).toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>_posterImage(data)):_posterImage(data))),
  Text((data['title']??'').toString(),style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),Text((data['originalTitle']??'').toString()+' • '+(data['year']??'').toString()+' • '+(data['type']??'').toString()),Text((data['description']??'').toString()),
  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:rates.snapshots(),builder:(c,s){final r=s.data?.docs??[];final avg=r.isEmpty?0.0:r.fold<double>(0,(v,d)=>v+((d.data()['score'] as num?)?.toDouble()??0))/r.length;return ListTile(leading:const Icon(Icons.star,color:_gold),title:Text(r.isEmpty?'لا توجد تقييمات':avg.toStringAsFixed(1)+' / 10'),subtitle:Text(r.length.toString()+' تقييم'),trailing:TextButton(onPressed:()=>rate(c),child:const Text('قيّم')));}),
  if((data['sourceUrl']??'').toString().startsWith('https://'))...[
