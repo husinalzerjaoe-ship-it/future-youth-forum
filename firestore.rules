@@ -2562,3 +2562,5 @@ service cloud.firestore {
 
   }
 }
+
+// Deployment trigger: publish the current member-scoped Firestore rules.
