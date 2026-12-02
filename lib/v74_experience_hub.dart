@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cinema_hub.dart';
 import 'enhanced_public_chat.dart';
+import 'region_chat_hub.dart';
 import 'game_center.dart';
 import 'watch_party.dart';
 import 'premium_media_hub.dart';
