@@ -365,6 +365,13 @@ service cloud.firestore {
               && request.resource.data.mediaUrl.matches('https://.*')
               && request.resource.data.mediaUrl.size() <= 2048
             )
+            || (
+              request.resource.data.text == ''
+              && request.resource.data.mediaType == 'video'
+              && request.resource.data.videoUrl is string
+              && request.resource.data.videoUrl.matches('https://.*')
+              && request.resource.data.videoUrl.size() <= 2048
+            )
           );
         allow update: if request.auth != null
           && resource.data.authorId == request.auth.uid
