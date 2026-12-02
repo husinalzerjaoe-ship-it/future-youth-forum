@@ -14,6 +14,13 @@ const _violet = Color(0xFFC5A2FF);
 const _gold = Color(0xFFE8C477);
 const _tvName = 'عالم الأفلام والرياضة';
 
+bool _isTvActivateKey(LogicalKeyboardKey key) =>
+    key == LogicalKeyboardKey.select ||
+    key == LogicalKeyboardKey.enter ||
+    key == LogicalKeyboardKey.numpadEnter ||
+    key == LogicalKeyboardKey.gameButtonA ||
+    key == LogicalKeyboardKey.space;
+
 class LoveVerseTvHomePage extends StatelessWidget {
   const LoveVerseTvHomePage({super.key});
 
@@ -58,7 +65,7 @@ class LoveVerseTvHomePage extends StatelessWidget {
                       const Text('WATCH • PLAY • ENJOY', textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white54, fontSize: 9, letterSpacing: 1.2)),
                       const SizedBox(height: 34),
-                      _SideItem(icon: Icons.home_rounded, title: 'الرئيسية', selected: true, onTap: () {}),
+                      _SideItem(icon: Icons.home_rounded, title: 'الرئيسية', selected: true, onTap: () {}, autofocus: false),
                       _SideItem(icon: Icons.movie_filter_rounded, title: 'سينما العالم',
                         onTap: () => _open(context, cinema)),
                       _SideItem(icon: Icons.sports_esports_rounded, title: 'الألعاب',
@@ -215,23 +222,31 @@ class _TvDestination {
 }
 
 class _SideItem extends StatelessWidget {
-  const _SideItem({required this.icon, required this.title, required this.onTap, this.selected = false});
+  const _SideItem({required this.icon, required this.title, required this.onTap, this.selected = false, this.autofocus = false});
   final IconData icon;
   final String title;
   final VoidCallback onTap;
-  final bool selected;
+  final bool selected, autofocus;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Focus(
-      autofocus: title == 'الرئيسية',
+      autofocus: autofocus,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent && _isTvActivateKey(event.logicalKey)) {
+          onTap();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
       child: Builder(builder: (context) {
         final focused = Focus.of(context).hasFocus;
         return Material(
           color: selected || focused ? _purple : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
-            canRequestFocus: true,
+            canRequestFocus: false,
             focusColor: const Color(0x66C5A2FF),
             borderRadius: BorderRadius.circular(14),
             onTap: onTap,
@@ -240,8 +255,10 @@ class _SideItem extends StatelessWidget {
               child: Row(children: [
                 Icon(icon, color: Colors.white, size: 23),
                 const SizedBox(width: 12),
-                Expanded(child: Text(title, style: const TextStyle(color: Colors.white,
-                  fontSize: 14, fontWeight: FontWeight.w700))),
+                Expanded(child: Text(title, style: TextStyle(
+                  color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700,
+                  shadows: focused ? const [Shadow(color: _gold, blurRadius: 12)] : null,
+                ))),
               ]),
             ),
           ),
@@ -256,24 +273,41 @@ class _GlowButton extends StatelessWidget {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) => Focus(
+    onKeyEvent: (node, event) {
+      if (event is KeyDownEvent && _isTvActivateKey(event.logicalKey)) {
+        onTap();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
     child: Builder(builder: (context) {
       final focused = Focus.of(context).hasFocus;
-      return Material(
-        color: _purple,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        decoration: BoxDecoration(
+          color: _purple,
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
-              const SizedBox(width: 8),
-              Icon(icon, color: Colors.white, size: 22),
-              if (focused) const SizedBox(width: 4),
-            ]),
+          border: Border.all(color: focused ? _gold : Colors.transparent, width: 2),
+          boxShadow: focused ? const [BoxShadow(color: Color(0x88E8C477), blurRadius: 18)] : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            canRequestFocus: false,
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                const SizedBox(width: 8),
+                Icon(icon, color: Colors.white, size: 22),
+              ]),
+            ),
           ),
         ),
       );
@@ -285,49 +319,61 @@ class _TvTile extends StatelessWidget {
   const _TvTile({required this.item, required this.autofocus});
   final _TvDestination item;
   final bool autofocus;
+
   @override
-  Widget build(BuildContext context) => Focus(
-    autofocus: autofocus,
-    child: Builder(builder: (context) {
-      final focused = Focus.of(context).hasFocus;
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft,
-            colors: [item.color.withValues(alpha: .95), item.color.withValues(alpha: .28)]),
-          border: Border.all(color: focused ? _gold : item.color.withValues(alpha: .72),
-            width: focused ? 3 : 1.2),
-          boxShadow: focused ? [
-            BoxShadow(color: item.color.withValues(alpha: .48), blurRadius: 30, spreadRadius: 2),
-            const BoxShadow(color: Color(0x33E8C477), blurRadius: 12),
-          ] : const [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 7))],
-        ),
-        child: Transform.scale(
-          scale: focused ? 1.025 : 1,
-          child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-          child: InkWell(
+  Widget build(BuildContext context) {
+    void open() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => item.page));
+    return Focus(
+      autofocus: autofocus,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent && _isTvActivateKey(event.logicalKey)) {
+          open();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Builder(builder: (context) {
+        final focused = Focus.of(context).hasFocus;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => item.page)),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(item.icon, color: Colors.white, size: 43),
-                  const SizedBox(height: 14),
-                  Text(item.title, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 5),
-                  Text(item.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                ]),
+            gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft,
+              colors: [item.color.withValues(alpha: .95), item.color.withValues(alpha: .28)]),
+            border: Border.all(color: focused ? _gold : item.color.withValues(alpha: .72),
+              width: focused ? 3 : 1.2),
+            boxShadow: focused
+              ? [BoxShadow(color: item.color.withValues(alpha: .48), blurRadius: 30, spreadRadius: 2),
+                 const BoxShadow(color: Color(0x33E8C477), blurRadius: 12)]
+              : const [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 7))],
+          ),
+          child: Transform.scale(
+            scale: focused ? 1.025 : 1,
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                canRequestFocus: false,
+                borderRadius: BorderRadius.circular(20),
+                onTap: open,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(item.icon, color: Colors.white, size: 43),
+                      const SizedBox(height: 14),
+                      Text(item.title, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 5),
+                      Text(item.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                    ]),
+                ),
+              ),
             ),
           ),
-          ),
-        ),
-      );
-    }),
-  );
+        );
+      }),
+    );
+  }
 }
