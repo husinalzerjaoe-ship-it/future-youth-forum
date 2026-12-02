@@ -1,6 +1,13 @@
 name: Deploy Firestore Rules — عالم الفريدو وفاطمة
 
 on:
+  push:
+    branches:
+      - feature/v75-universal-media-player
+    paths:
+      - 'firestore.rules'
+      - 'firebase.json'
+      - '.github/workflows/deploy-firestore-rules.yml'
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -13,7 +20,6 @@ permissions:
 
 jobs:
   deploy-firestore-rules:
-    if: ${{ inputs.confirm_deploy == 'DEPLOY' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout selected branch
