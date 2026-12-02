@@ -98,20 +98,20 @@ Future<String> uploadForumMedia(
   final supabase = Supabase.instance.client;
   final storage = supabase.storage.from('forum-media');
 
-  if (folder == 'watch-rooms') {
+  final isVideo = contentType.startsWith('video/');
+  if (folder == 'watch-rooms' || (folder == 'private-chat' && isVideo)) {
     final localFile = File(file.path);
     if (!await localFile.exists()) throw StateError('ملف الفيديو غير موجود على الجهاز.');
     final fileSize = await localFile.length();
     const maxVideoBytes = 50 * 1024 * 1024;
     if (fileSize <= 0) throw StateError('ملف الفيديو فارغ ولا يمكن رفعه.');
     if (fileSize > maxVideoBytes) {
-      throw StateError('المشروع يعمل بالخطة المجانية؛ الحد الأعلى للملف 50MB حتى لا تحتاج إلى ترقية مدفوعة.');
+      throw StateError('حجم الفيديو يتجاوز 50 ميغابايت. قلّل حجمه أو أرسل نسخة أقصر حتى يبقى التطبيق على الخطة المجانية.');
     }
 
-    // Stream large files in TUS chunks rather than loading the whole video
-    // into memory. Persist the upload fingerprint for interruption recovery.
-    // Keep the public project endpoint aligned with Supabase.initialize in main.dart.
-    // This is a publishable client key, not a service-role secret.
+    // Use resumable TUS uploads for private-chat videos as well as watch-room
+    // videos. The previous binary upload buffered the entire video in RAM and
+    // was fragile on mobile networks / larger clips.
     const projectRef = 'xwfzdiftlzrjsprnbwpf';
     const publishableKey = 'sb_publishable_kra9SFgnuh5CtvV2-2n4mQ_7q_iJzbY';
     final tusEndpoint = Uri.parse(
@@ -146,7 +146,7 @@ Future<String> uploadForumMedia(
       onProgress?.call(1.0);
       return storage.getPublicUrl(path);
     } catch (e) {
-      throw StateError('تعذر رفع الفيديو الكبير. تحقق من حد الرفع العام في Supabase وخطة التخزين والاتصال. ($e)');
+      throw StateError('فشل رفع الفيديو إلى التخزين. تحقق من الاتصال وحد الملف 50MB وصلاحيات Supabase. ($e)');
     }
   }
 
