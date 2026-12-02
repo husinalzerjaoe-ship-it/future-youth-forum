@@ -54,9 +54,7 @@ import 'future_style_store.dart';
 import 'future_utility_studio.dart';
 import 'v52_community_reels.dart';
 import 'v53_community_hub.dart';
-import 'v54_world_community.dart';
 import 'v56_future_world.dart';
-import 'v58_experience_hub.dart';
 import 'v64_personal_toolbox.dart';
 import 'v65_post_drafts.dart';
 import 'dns_helper.dart';
@@ -127,8 +125,6 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   (title:'مسودات المنشورات',subtitle:'اكتب واحفظ وعدّل منشوراتك قبل النشر',category:'المجتمع',icon:Icons.edit_note_rounded,page:const V65PostDraftsPage()),
   (title:'صندوق الأدوات الشخصية',subtitle:'ملاحظات ومؤقتات وأدوات يومية',category:'المعرفة',icon:Icons.build_circle_outlined,page:const V64PersonalToolboxPage()),
   (title:'عالم الذكريات والمستقبل',subtitle:'ذكريات وقصص وأحلام ومساحات شخصية',category:'المعرفة',icon:Icons.auto_awesome_rounded,page:const V56FutureWorldPage()),
-  (title:'مركز تجربة المجتمع',subtitle:'مركز إضافي للأقسام والتجارب السابقة',category:'المجتمع',icon:Icons.dashboard_customize_rounded,page:const V58ExperienceHubPage()),
-  (title:'عالم شباب المستقبل',subtitle:'مجتمع وإشعارات وإنجازات',category:'المجتمع',icon:Icons.public_rounded,page:const V54WorldCommunityPage()),
   (title:'مركز مجتمع الملتقى',subtitle:'بوابة الفعاليات والأندية والإنجازات',category:'المجتمع',icon:Icons.groups_rounded,page:const V53CommunityHubPage()),
   (title:'مساعد الاتصال وDNS',subtitle:'أدوات فحص DNS وإعدادات الاتصال',category:'المعرفة',icon:Icons.dns_rounded,page:const DnsHelperPage()),
  ];
