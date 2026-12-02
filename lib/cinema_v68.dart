@@ -8,6 +8,7 @@ import 'cinema_hub.dart';
 import 'v22_cinema_discovery.dart';
 import 'v59_vod_cinema_library.dart';
 import 'watch_party.dart';
+import 'universal_media_player.dart';
 
 const _col='cinemaCatalog', _accent=Color(0xFFB68CFF), _gold=Color(0xFFFFD88A);
 Stream<QuerySnapshot<Map<String,dynamic>>> _items()=>FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').limit(100).snapshots();
@@ -31,6 +32,7 @@ class _CinemaV68PageState extends State<CinemaV68Page>{
  int tab=0;final labels=['المكتبة','محتوى مجاني','الحلقات','التقييمات','المشغل','المشاهدة','المجتمع','التقويم','الإدارة'];
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
  appBar:AppBar(title:const Text('سينما عالم الفريدو وفاطمه'),actions:[
+  IconButton(icon:const Icon(Icons.link),tooltip:'تشغيل رابط من أي سيرفر',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const UniversalMediaPlayerPage()))),
   IconButton(icon:const Icon(Icons.groups),tooltip:'غرف المشاهدة',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WatchPartyLobbyPage()))),
   PopupMenuButton<String>(onSelected:(v){Widget? p;if(v=='old')p=const CinemaHubPage();if(v=='vod')p=const VodCinemaLibraryPage();if(v=='new')p=const V22CinemaDiscoveryPage();if(p!=null)Navigator.push(c,MaterialPageRoute(builder:(_)=>p!));},itemBuilder:(_)=>const [PopupMenuItem(value:'old',child:Text('المكتبة المفتوحة القديمة')),PopupMenuItem(value:'vod',child:Text('مصادري الخاصة')),PopupMenuItem(value:'new',child:Text('اكتشاف الأعمال الحديثة'))])
  ]),
