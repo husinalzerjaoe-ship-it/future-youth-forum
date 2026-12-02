@@ -25,6 +25,7 @@ on:
       - feature/fatima-alfredo-rebrand-v66
       - feature/v66-comprehensive-firestore-rules
       - feature/v66-free-media-recovery
+      - feature/v67-sticker-library
     paths:
       - 'firestore.rules'
       - 'storage.rules'
