@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cinema_hub.dart';
 import 'enhanced_public_chat.dart';
 import 'region_chat_hub.dart';
+import 'v74_shared_space.dart';
 import 'game_center.dart';
 import 'watch_party.dart';
 import 'premium_media_hub.dart';
@@ -52,7 +53,7 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
   List<String> _recent = <String>[];
   bool _loading = true;
 
-  static const _categories = <String>['الكل', 'التواصل', 'المشاهدة', 'الألعاب', 'الإبداع', 'المجتمع', 'الإدارة'];
+  static const _categories = <String>['الكل', 'التواصل', 'المشاهدة', 'الألعاب', 'الإبداع', 'المجتمع', 'المشاركة', 'الإدارة'];
 
   late final List<_V74Tool> _tools = <_V74Tool>[
     _V74Tool('الدردشة العامة', 'المحادثة والوسائط والردود والتفاعلات', 'التواصل',
@@ -75,6 +76,7 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
         Icons.event_available_rounded, _v74Gold, () => const CommunityEventsPage()),
     _V74Tool('المجتمع الشامل', 'مساحات المجتمع وأدوات الأعضاء', 'المجتمع',
         Icons.diversity_3_rounded, const Color(0xFFB77BDB), () => const V6CommunitySuitePage()),
+    _V74Tool('المساحة المشتركة', 'ملاحظات سحابية ورسائل مؤجلة للمستقبل', 'المشاركة', Icons.diversity_2_rounded, _v74Gold, () => const V74SharedSpacePage()),
     _V74Tool('صحة التطبيق', 'فحص الاتصال وذاكرة الصور والخدمات', 'الإدارة',
         Icons.health_and_safety_rounded, const Color(0xFF55B88C), () => const V60AppHealthPage()),
   ];
