@@ -81,6 +81,27 @@ class _TvDiagnosticsPageState extends State<TvDiagnosticsPage> {
     }
 
     try {
+      await FirebaseFirestore.instance
+          .collection('iptvSharedPlaylists')
+          .limit(1)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 15));
+      results.add(const _DiagnosticResult(
+        'قوائم IPTV المشتركة',
+        'نجح الاتصال وقراءة القوائم المشتركة',
+        true,
+        '',
+      ));
+    } catch (e) {
+      results.add(_DiagnosticResult(
+        'قوائم IPTV المشتركة',
+        'فشل فحص القوائم: ' + _shortError(e),
+        false,
+        '',
+      ));
+    }
+
+    try {
       await SharedPreferences.getInstance();
       results.add(const _DiagnosticResult(
         'الحفظ المحلي', 'التخزين المحلي متاح', true, '',
