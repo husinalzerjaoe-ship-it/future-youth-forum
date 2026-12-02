@@ -183,7 +183,8 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
                 const SizedBox(height: 14),
                 const Text('آخر ما فتحته', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
                 ..._recent.map((name) {
-                  final tool = _tools.where((t) => t.title == name).firstOrNull;
+                  final matches = _tools.where((t) => t.title == name);
+                  final tool = matches.isEmpty ? null : matches.first;
                   if (tool == null) return const SizedBox.shrink();
                   return ListTile(
                     leading: Icon(tool.icon, color: tool.color),
@@ -244,12 +245,12 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
               ),
               SwitchListTile(
                 value: _dataSaver, title: const Text('توفير البيانات'),
-                subtitle: const Text('تفضيل تحميل أقل داخل إعدادات هذه التجربة'),
+                subtitle: const Text('يحفظ اختيارك محلياً؛ تطبيقه على كل مشغلات الوسائط يحتاج ربطاً إضافياً'),
                 onChanged: (v) async { setState(() => _dataSaver = v); setSheetState(() {}); await _save('v74_data_saver', v); },
               ),
               SwitchListTile(
                 value: _doNotDisturb, title: const Text('وضع عدم الإزعاج'),
-                subtitle: const Text('حفظ تفضيلك المحلي؛ لا يعطّل إشعارات النظام تلقائياً'),
+                subtitle: const Text('يحفظ تفضيلك محلياً؛ لا يعطّل إشعارات النظام تلقائياً'),
                 onChanged: (v) async { setState(() => _doNotDisturb = v); setSheetState(() {}); await _save('v74_dnd', v); },
               ),
               SwitchListTile(
@@ -275,8 +276,10 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
   Widget build(BuildContext context) {
     final tools = _visibleTools;
     final favorites = _tools.where((t) => _favorites.contains(t.title)).toList();
-    final recentTools = _recent.map((name) => _tools.where((t) => t.title == name).firstOrNull)
-        .whereType<_V74Tool>().toList();
+    final recentTools = _recent.map((name) {
+      final matches = _tools.where((t) => t.title == name);
+      return matches.isEmpty ? null : matches.first;
+    }).whereType<_V74Tool>().toList();
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -284,7 +287,6 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
         data: Theme.of(context).copyWith(
           scaffoldBackgroundColor: _v74Navy,
           colorScheme: Theme.of(context).colorScheme.copyWith(primary: _accentColor, secondary: _v74Cyan),
-          cardTheme: CardThemeData(color: _v74Panel, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
         ),
         child: Scaffold(
           appBar: AppBar(
