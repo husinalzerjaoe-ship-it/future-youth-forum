@@ -49,4 +49,4 @@ jobs:
         run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
 
       - name: Deployment confirmation
-        run: echo "Firebase CLI completed Firestore rules deployment for futureyouth-69f8a."
+        run: echo "Firestore rules deployment completed for futureyouth-69f8a on the selected feature branch."
