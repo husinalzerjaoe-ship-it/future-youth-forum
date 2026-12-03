@@ -5,6 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'universal_media_player.dart';
 import 'watch_party.dart';
 
 const _vodSecure = FlutterSecureStorage();
@@ -138,12 +140,34 @@ class _VodCinemaLibraryPageState extends State<VodCinemaLibraryPage> {
 
 class _VodPlayer extends StatefulWidget{const _VodPlayer({required this.url,required this.title});final String url,title;@override State<_VodPlayer> createState()=>_VodPlayerState();}
 class _VodPlayerState extends State<_VodPlayer>{
-  VideoPlayerController? _c;String? _error;
+  VideoPlayerController? _c;WebViewController? _web;bool _webMode=false,_busy=true;String? _error;
   @override void initState(){super.initState();_init();}
-  Future<void> _init()async{try{final c=VideoPlayerController.networkUrl(Uri.parse(widget.url));_c=c;await c.initialize().timeout(const Duration(seconds:35));await c.play();if(mounted)setState((){});}catch(e){if(mounted)setState(()=>_error=e.toString());}}
-  @override void dispose(){_c?.dispose();super.dispose();}
+  void _openWeb(Uri uri){
+    final w=WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(NavigationDelegate(
+        onPageFinished:(_){if(mounted)setState(()=>_busy=false);},
+        onWebResourceError:(e){if(e.isForMainFrame==true&&mounted)setState(()=>_error='تعذر فتح المصدر: ${e.description}');},
+      ));
+    _web=w;_webMode=true;w.loadRequest(uri,headers:const {'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'});
+  }
+  Future<void> _init()async{
+    final uri=UniversalMediaLink.parse(widget.url);
+    try{
+      if(uri==null)throw FormatException('رابط المصدر غير صالح');
+      if(UniversalMediaLink.classify(uri.toString())==MediaLinkKind.webPage){_openWeb(uri);return;}
+      final c=VideoPlayerController.networkUrl(uri,httpHeaders:const {'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'});
+      _c=c;await c.initialize().timeout(const Duration(seconds:45));await c.play();
+      if(mounted)setState(()=>_error=null);
+    }catch(e){
+      debugPrint('VOD playback failed: $e');await _c?.dispose();_c=null;
+      if(uri!=null&&mounted){_openWeb(uri);_error=null;}else if(mounted)setState(()=>_error='تعذر تشغيل هذا المصدر: $e');
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+  @override void dispose(){_c?.dispose();_web=null;super.dispose();}
   @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.title)),body:ListView(padding:const EdgeInsets.all(14),children:[
-    AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Center(child:_c?.value.isInitialized==true?AspectRatio(aspectRatio:_c!.value.aspectRatio,child:VideoPlayer(_c!)):Text(_error??'جاري التحميل',style:const TextStyle(color:Colors.white))))),
+    AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:_webMode&&_web!=null?WebViewWidget(controller:_web!):Center(child:_busy?const CircularProgressIndicator():_c?.value.isInitialized==true?AspectRatio(aspectRatio:_c!.value.aspectRatio,child:VideoPlayer(_c!)):Text(_error??'تعذر تشغيل المصدر',style:const TextStyle(color:Colors.white))))),
     if(_c?.value.isInitialized==true)VideoProgressIndicator(_c!,allowScrubbing:true),
     if(_c?.value.isInitialized==true)IconButton(onPressed:()=>setState(()=>_c!.value.isPlaying?_c!.pause():_c!.play()),icon:Icon(_c!.value.isPlaying?Icons.pause:Icons.play_arrow)),
     FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:widget.url,initialName:widget.title,cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('شاهد مع أصدقائك بمزامنة')),
