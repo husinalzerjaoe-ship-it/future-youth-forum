@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'cinema_hub.dart';
 import 'v22_cinema_discovery.dart';
@@ -29,40 +27,7 @@ Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> 
  if(!c.mounted)return;
  Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaTitleV68(id:d.id,data:data,tvMode:tvMode)));
 }
-String _posterOf(Map<String,dynamic> data) {
- for (final key in ['posterUrl','poster','imageUrl','image','coverUrl','cover','thumbnailUrl','thumbnail','photoUrl']) {
-  final value=data[key];
-  if(value is String && value.trim().startsWith('https://')) return value.trim();
-  if(value is Map) {
-   for(final nested in ['large','url','original','src']) {
-    final candidate=nested=='large'?(value['large_image_url']??value[nested]):value[nested];
-    if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
-   }
-  }
- }
- final images=data['images'];
- if(images is Map) {
-  final jpg=images['jpg'];
-  if(jpg is Map) {
-   final candidate=jpg['large_image_url']??jpg['image_url'];
-   if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
-  }
- }
- return '';
-}
-Widget _posterImage(Map<String,dynamic> data,{BoxFit fit=BoxFit.cover}) {
- final url=_posterOf(data);
- if(url.isEmpty) return _fallback();
- return Image.network(url,fit:fit,
-  loadingBuilder:(context,child,progress)=>progress==null?child:
-   Container(color:const Color(0xFF211C38),alignment:Alignment.center,
-    child:const SizedBox(width:24,height:24,child:CircularProgressIndicator(strokeWidth:2))),
-  errorBuilder:(_,__,___)=>_fallback());
-}
-Widget _fallback() => const ColoredBox(
-  color: Color(0xFF211C38),
-  child: Center(child: Icon(Icons.movie, size: 48, color: _accent)),
-);
+Widget _fallback()=>const ColoredBox(color:Color(0xFF211C38),child:Center(child:Icon(Icons.movie,size:48,color:_accent)));
 
 class CinemaV68Page extends StatefulWidget{const CinemaV68Page({super.key,this.tvMode=false});final bool tvMode;@override State<CinemaV68Page> createState()=>_CinemaV68PageState();}
 class _CinemaV68PageState extends State<CinemaV68Page>{
@@ -153,10 +118,10 @@ class _LibraryState extends State<_Library>{
         padding:EdgeInsets.fromLTRB(widget.tvMode?18:10,6,widget.tvMode?18:10,14),itemCount:docs.length,
          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: widget.tvMode ? 5 : 2, childAspectRatio: widget.tvMode ? 0.82 : 0.66, crossAxisSpacing: widget.tvMode ? 14.0 : 9.0, mainAxisSpacing: widget.tvMode ? 14.0 : 9.0),
         itemBuilder:(c,i){
-         final d=docs[i],x=d.data(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
+         final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
          return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(onTap:()=>_details(c,d,tvMode:widget.tvMode),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Expanded(child:Stack(fit:StackFit.expand,children:[
-           _posterImage(x),
+           p.startsWith('https://')?Image.network(p,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback(),
            Positioned(top:6,left:6,child:IconButton.filledTonal(onPressed:()=>_toggleFavorite(d.id,x),icon:Icon(isFav?Icons.favorite:Icons.favorite_border,color:isFav?Colors.pinkAccent:Colors.white),tooltip:isFav?'إزالة من المفضلة':'أضف للمفضلة')),
            if(adult)const Positioned(top:8,right:8,child:Text('+18',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,backgroundColor:Colors.red))),
           ])),
@@ -188,7 +153,7 @@ class CinemaTitleV68 extends StatelessWidget{
  Future<void> addComment(BuildContext c)async{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid==null)return;final t=TextEditingController();final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('تعليق'),content:TextField(controller:t,maxLength:500,maxLines:3),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('نشر'))]));if(ok==true&&t.text.trim().isNotEmpty)await comments.add({'userId':uid,'text':t.text.trim(),'createdAt':FieldValue.serverTimestamp()});t.dispose();}
  Future<void> addEpisode(BuildContext c)async{final t=TextEditingController(),u=TextEditingController(),sub=TextEditingController(),s=TextEditingController(text:'1'),n=TextEditingController(text:'1');final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('إضافة حلقة'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:t,decoration:const InputDecoration(labelText:'اسم الحلقة')),TextField(controller:s,decoration:const InputDecoration(labelText:'الموسم')),TextField(controller:n,decoration:const InputDecoration(labelText:'رقم الحلقة')),TextField(controller:u,decoration:const InputDecoration(labelText:'رابط HTTPS')),TextField(controller:sub,decoration:const InputDecoration(labelText:'رابط ترجمة SRT/VTT (اختياري)'))]),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('إضافة'))]));if(ok==true&&t.text.trim().isNotEmpty&&u.text.startsWith('https://')&&(sub.text.trim().isEmpty||sub.text.trim().startsWith('https://')))await eps.add({'title':t.text.trim(),'season':int.tryParse(s.text)??1,'episode':int.tryParse(n.text)??1,'sourceUrl':u.text.trim(),'subtitleUrl':sub.text.trim(),'createdAt':FieldValue.serverTimestamp()});t.dispose();u.dispose();sub.dispose();s.dispose();n.dispose();}
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text((data['title']??'تفاصيل العمل').toString()),actions:[IconButton(onPressed:()=>rate(c),icon:const Icon(Icons.star,color:_gold)),if(FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')IconButton(onPressed:()=>addEpisode(c),icon:const Icon(Icons.playlist_add))]),body:ListView(padding:const EdgeInsets.all(14),children:[
- ClipRRect(borderRadius:BorderRadius.circular(16),child:AspectRatio(aspectRatio:16/8,child:((data['backdropUrl']??'').toString().startsWith('https://'))?Image.network((data['backdropUrl']).toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>_posterImage(data)):_posterImage(data))),
+ ClipRRect(borderRadius:BorderRadius.circular(16),child:AspectRatio(aspectRatio:16/8,child:((data['backdropUrl']??data['posterUrl'])??'').toString().startsWith('https://')?Image.network((data['backdropUrl']??data['posterUrl']).toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback())),
  Text((data['title']??'').toString(),style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),Text((data['originalTitle']??'').toString()+' • '+(data['year']??'').toString()+' • '+(data['type']??'').toString()),Text((data['description']??'').toString()),
  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:rates.snapshots(),builder:(c,s){final r=s.data?.docs??[];final avg=r.isEmpty?0.0:r.fold<double>(0,(v,d)=>v+((d.data()['score'] as num?)?.toDouble()??0))/r.length;return ListTile(leading:const Icon(Icons.star,color:_gold),title:Text(r.isEmpty?'لا توجد تقييمات':avg.toStringAsFixed(1)+' / 10'),subtitle:Text(r.length.toString()+' تقييم'),trailing:TextButton(onPressed:()=>rate(c),child:const Text('قيّم')));}),
  if((data['sourceUrl']??'').toString().startsWith('https://'))...[
@@ -203,14 +168,11 @@ class CinemaTitleV68 extends StatelessWidget{
 
 class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.subtitleUrl,this.episodes=const [],this.index=0,this.tvMode=false});final String url,title;final bool tvMode;final String? titleId;final String? subtitleUrl;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
 class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;String? activeSubtitleUrl;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;bool autoPlayNext=true,_autoAdvanceTriggered=false;List<_SubtitleCue> _subtitleCues=[];String _activeSubtitle='';
- bool _tvControlsVisible=true; Timer? _tvControlsTimer;
- void _scheduleTvControlsHide(){_tvControlsTimer?.cancel();if(!widget.tvMode)return;_tvControlsTimer=Timer(const Duration(seconds:4),(){if(mounted)setState(()=>_tvControlsVisible=false);});}
- void _toggleTvControls(){if(!mounted)return;setState(()=>_tvControlsVisible=!_tvControlsVisible);if(_tvControlsVisible)_scheduleTvControlsHide();else _tvControlsTimer?.cancel();}
- @override void initState(){super.initState();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);current=widget.index;url=widget.url;title=widget.title;activeSubtitleUrl=widget.subtitleUrl;init();}
- Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url),httpHeaders:const {'User-Agent':'Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'});v=x;await x.initialize().timeout(const Duration(seconds:35));
+ @override void initState(){super.initState();current=widget.index;url=widget.url;title=widget.title;activeSubtitleUrl=widget.subtitleUrl;init();}
+ Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url));v=x;await x.initialize().timeout(const Duration(seconds:35));
  if(activeSubtitleUrl!=null&&activeSubtitleUrl!.startsWith('https://')){await _loadSubtitles(activeSubtitleUrl!);}
  if(widget.titleId!=null){try{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid!=null){final saved=await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').doc(widget.titleId).get();final ms=(saved.data()?['positionMs'] as num?)?.toInt()??0;if(ms>5000&&ms<x.value.duration.inMilliseconds-10000){await x.seekTo(Duration(milliseconds:ms));}}}catch(e){debugPrint('Cinema resume position unavailable: $e');}}
- x.addListener(_onPlaybackProgress);await x.play();if(mounted){setState(()=>error=null);if(widget.tvMode){_tvControlsVisible=true;_scheduleTvControlsHide();}}}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ x.addListener(_onPlaybackProgress);await x.play();if(mounted)setState(()=>error=null);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  void _onPlaybackProgress(){final player=v;if(player==null||!player.value.isInitialized)return;final pos=player.value.position;String caption='';for(final cue in _subtitleCues){if(pos>=cue.start&&pos<=cue.end){caption=cue.text;break;}}if(caption!=_activeSubtitle&&mounted)setState(()=>_activeSubtitle=caption);if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}final duration=player.value.duration;if(autoPlayNext&&widget.episodes.isNotEmpty&&current+1<widget.episodes.length&&duration>Duration.zero&&duration-pos<=const Duration(seconds:2)&&!_autoAdvanceTriggered){_autoAdvanceTriggered=true;Future<void>.delayed(const Duration(milliseconds:500),(){if(mounted)select(current+1);});}}
  Future<void> _loadSubtitles(String subtitleUrl)async{try{final response=await http.get(Uri.parse(subtitleUrl)).timeout(const Duration(seconds:15));if(response.statusCode<200||response.statusCode>=300)return;final raw=utf8.decode(response.bodyBytes,allowMalformed:true).replaceAll('\r','');final blocks=raw.split(RegExp(r'\n\s*\n'));final cues=< _SubtitleCue>[];final timing=RegExp(r'(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})');for(final block in blocks){final lines=block.split('\n');final index=lines.indexWhere((line)=>timing.hasMatch(line));if(index<0||index+1>=lines.length)continue;final match=timing.firstMatch(lines[index])!;int ms(int h,int m,int s,int milli)=>(h*3600+m*60+s)*1000+milli;final start=Duration(milliseconds:ms(int.tryParse(match.group(1)??'0')??0,int.parse(match.group(2)!),int.parse(match.group(3)!),int.parse(match.group(4)!)));final end=Duration(milliseconds:ms(int.tryParse(match.group(5)??'0')??0,int.parse(match.group(6)!),int.parse(match.group(7)!),int.parse(match.group(8)!)));final text=lines.skip(index+1).where((x)=>x.trim().isNotEmpty&&!x.startsWith('NOTE')).join('\n').replaceAll(RegExp(r'<[^>]+>'),'').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>').trim();if(text.isNotEmpty&&end>start)cues.add(_SubtitleCue(start,end,text));}cues.sort((a,b)=>a.start.compareTo(b.start));if(mounted)setState(()=>_subtitleCues=cues);}catch(e){debugPrint('Subtitle load failed: $e');}}
  Future<void> _saveProgress({bool force=false})async{
@@ -227,105 +189,8 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
  }catch(e){debugPrint('Cinema progress save failed: $e');}finally{_savingProgress=false;}
  }
  Future<void> select(int i)async{if(i<0||i>=widget.episodes.length)return;final d=widget.episodes[i].data(),u=(d['sourceUrl']??'').toString();if(!u.startsWith('https://'))return;await _saveProgress(force:true);await v?.dispose();v=null;setState(() { current=i; url=u; title=(d['title']??widget.title).toString(); activeSubtitleUrl=(d['subtitleUrl']??'').toString(); _subtitleCues=[]; _activeSubtitle='';_autoAdvanceTriggered=false; busy=true; });await init();}
- @override void dispose(){_saveProgress(force:true);_tvControlsTimer?.cancel();v?.removeListener(_onPlaybackProgress);v?.dispose();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);super.dispose();}
- @override Widget build(BuildContext c){if(widget.tvMode)return _buildTv(c);return _buildNormal(c);}
-  Widget _buildTv(BuildContext c) {
-    final player = v;
-    final ready = player != null && player.value.isInitialized;
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _toggleTvControls,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (ready)
-                Center(child: AspectRatio(
-                  aspectRatio: player.value.aspectRatio,
-                  child: VideoPlayer(player),
-                ))
-              else
-                Center(child: busy
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : Text(error ?? 'تعذر تشغيل الفيديو',
-                        style: const TextStyle(color: Colors.white))),
-              if (busy)
-                const Center(child: CircularProgressIndicator(color: Colors.white)),
-              if (_activeSubtitle.isNotEmpty)
-                Positioned(left: 24, right: 24, bottom: _tvControlsVisible ? 112 : 34,
-                  child: IgnorePointer(child: Container(
-                    padding: const EdgeInsets.all(10), color: Colors.black87,
-                    child: Text(_activeSubtitle, textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontSize: 22,
-                        fontWeight: FontWeight.w700)),
-                  ))),
-              if (ready && _tvControlsVisible)
-                Positioned.fill(child: IgnorePointer(
-                  ignoring: false,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.black.withValues(alpha:.58), Colors.transparent,
-                          Colors.transparent, Colors.black.withValues(alpha:.72)],
-                        stops: const [0,.25,.58,1]),
-                    ),
-                    child: Column(
-                      children: [
-                        Padding(padding: const EdgeInsets.fromLTRB(22,16,22,4),
-                          child: Row(children: [
-                            const Icon(Icons.movie,color: Color(0xFFB68CFF),size:25),
-                            const SizedBox(width:10),
-                            Expanded(child: Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
-                              style: const TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.w800))),
-                            IconButton(tooltip:'إخفاء أدوات التحكم',onPressed:_toggleTvControls,
-                              icon:const Icon(Icons.visibility_off,color:Colors.white)),
-                          ])),
-                        const Spacer(),
-                        Padding(padding: const EdgeInsets.fromLTRB(28,0,28,18),
-                          child: Column(mainAxisSize:MainAxisSize.min,children:[
-                            VideoProgressIndicator(player,allowScrubbing:true,
-                              colors:const VideoProgressColors(playedColor:Color(0xFFB68CFF),
-                                bufferedColor:Colors.white38,backgroundColor:Colors.white24)),
-                            const SizedBox(height:8),
-                            Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-                              IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>player.seekTo(Duration(
-                                milliseconds:(player.value.position.inMilliseconds-30000).clamp(0,player.value.duration.inMilliseconds))),
-                                icon:const Icon(Icons.replay_30,color:Colors.white,size:34)),
-                              IconButton(tooltip:'تشغيل وإيقاف',onPressed:(){
-                                if(player.value.isPlaying){player.pause();_saveProgress(force:true);}else{player.play();}
-                                setState((){});_scheduleTvControlsHide();
-                              },icon:Icon(player.value.isPlaying?Icons.pause_circle:Icons.play_circle,
-                                color:Colors.white,size:48)),
-                              IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>player.seekTo(Duration(
-                                milliseconds:(player.value.position.inMilliseconds+30000).clamp(0,player.value.duration.inMilliseconds))),
-                                icon:const Icon(Icons.forward_30,color:Colors.white,size:34)),
-                              PopupMenuButton<double>(tooltip:'سرعة التشغيل',
-                                onSelected:(value){speed=value;player.setPlaybackSpeed(value);setState((){});_scheduleTvControlsHide();},
-                                itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2]
-                                  .map((value)=>PopupMenuItem(value:value,child:Text('${value}x'))).toList(),
-                                icon:const Icon(Icons.speed,color:Colors.white)),
-                            ]),
-                            const Text('اضغط OK مرة لإظهار الأدوات، ومرة ثانية لإخفائها',
-                              style:TextStyle(color:Colors.white70,fontSize:12)),
-                          ])),
-                      ],
-                    ),
-                  ),
-                )),
-              if (error != null && !busy)
-                Positioned(top:20,left:20,right:20,child:Text(error!,
-                  style:const TextStyle(color:Colors.redAccent),textAlign:TextAlign.center)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
- Widget _buildNormal(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
+ @override void dispose(){_saveProgress(force:true);v?.removeListener(_onPlaybackProgress);v?.dispose();super.dispose();}
+ @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
  AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Stack(alignment:Alignment.center,children:[Positioned.fill(child:Center(child:busy?const CircularProgressIndicator():v?.value.isInitialized==true?AspectRatio(aspectRatio:v!.value.aspectRatio,child:VideoPlayer(v!)):Text(error??'الرابط غير جاهز',style:const TextStyle(color:Colors.white)))),if(_activeSubtitle.isNotEmpty)Positioned(left:12,right:12,bottom:22,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),decoration:BoxDecoration(color:Colors.black.withValues(alpha:.78),borderRadius:BorderRadius.circular(8)),child:Text(_activeSubtitle,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w600))))]))),
  if(v?.value.isInitialized==true)...[if(widget.tvMode)Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:8),child:Column(children:[Slider(value:v!.value.duration.inMilliseconds<=0?0:(v!.value.position.inMilliseconds/v!.value.duration.inMilliseconds).clamp(0.0,1.0),onChanged:(value){v!.seekTo(Duration(milliseconds:(v!.value.duration.inMilliseconds*value).round()));setState((){});},),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(_clock(v!.value.position),style:const TextStyle(color:Colors.white70)),Text(_clock(v!.value.duration),style:const TextStyle(color:Colors.white70))])]))else VideoProgressIndicator(v!,allowScrubbing:true),Row(mainAxisAlignment:MainAxisAlignment.center,children:[IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_30)),IconButton(tooltip:'رجوع 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_10)),IconButton(tooltip:'تشغيل / إيقاف',onPressed:(){if(v!.value.isPlaying){v!.pause();_saveProgress(force:true);}else{v!.play();}setState((){});},icon:Icon(v!.value.isPlaying?Icons.pause:Icons.play_arrow)),IconButton(tooltip:'تقديم 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_10)),IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_30)),PopupMenuButton<double>(tooltip:'سرعة التشغيل',onSelected:(x){speed=x;v!.setPlaybackSpeed(x);setState((){});},itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2].map((x)=>PopupMenuItem<double>(value:x,child:Text(x.toString()+'x'))).toList())])],
  if(widget.episodes.isNotEmpty)...[SwitchListTile(title:const Text('تشغيل الحلقة التالية تلقائياً'),subtitle:const Text('ينتقل للحلقة التالية عند انتهاء الحالية'),value:autoPlayNext,onChanged:(value)=>setState(()=>autoPlayNext=value)),Row(children:[Expanded(child:OutlinedButton(onPressed:current>0?()=>select(current-1):null,child:const Text('الحلقة السابقة'))),Expanded(child:FilledButton(onPressed:current+1<widget.episodes.length?()=>select(current+1):null,child:const Text('الحلقة التالية')))])],
