@@ -1,17 +1,22 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'cinema_hub.dart';
 import 'v22_cinema_discovery.dart';
 import 'v59_vod_cinema_library.dart';
 import 'watch_party.dart';
+import 'universal_media_player.dart';
 
 const _col='cinemaCatalog', _accent=Color(0xFFB68CFF), _gold=Color(0xFFFFD88A);
-Stream<QuerySnapshot<Map<String,dynamic>>> _items()=>FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').limit(100).snapshots();
-Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> d) async {
+// Keep the catalogue query on Firestore's automatic single-field index.
+// Results are sorted locally in _Library, avoiding a composite-index permission dependency.
+Stream<QuerySnapshot<Map<String,dynamic>>> _items()=>FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').snapshots();
+Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> d,{bool tvMode=false}) async {
  final data=d.data();
  if((data['ageRating']??'عام')=='18+'){
   final allowed=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(
@@ -22,26 +27,60 @@ Future<void> _details(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> 
   if(allowed!=true)return;
  }
  if(!c.mounted)return;
- Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaTitleV68(id:d.id,data:data)));
+ Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaTitleV68(id:d.id,data:data,tvMode:tvMode)));
 }
-Widget _fallback()=>const ColoredBox(color:Color(0xFF211C38),child:Center(child:Icon(Icons.movie,size:48,color:_accent)));
+String _posterOf(Map<String,dynamic> data) {
+ for (final key in ['posterUrl','poster','imageUrl','image','coverUrl','cover','thumbnailUrl','thumbnail','photoUrl']) {
+  final value=data[key];
+  if(value is String && value.trim().startsWith('https://')) return value.trim();
+  if(value is Map) {
+   for(final nested in ['large','url','original','src']) {
+    final candidate=nested=='large'?(value['large_image_url']??value[nested]):value[nested];
+    if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
+   }
+  }
+ }
+ final images=data['images'];
+ if(images is Map) {
+  final jpg=images['jpg'];
+  if(jpg is Map) {
+   final candidate=jpg['large_image_url']??jpg['image_url'];
+   if(candidate is String && candidate.trim().startsWith('https://')) return candidate.trim();
+  }
+ }
+ return '';
+}
+Widget _posterImage(Map<String,dynamic> data,{BoxFit fit=BoxFit.cover}) {
+ final url=_posterOf(data);
+ if(url.isEmpty) return _fallback();
+ return Image.network(url,fit:fit,
+  loadingBuilder:(context,child,progress)=>progress==null?child:
+   Container(color:const Color(0xFF211C38),alignment:Alignment.center,
+    child:const SizedBox(width:24,height:24,child:CircularProgressIndicator(strokeWidth:2))),
+  errorBuilder:(_,__,___)=>_fallback());
+}
+Widget _fallback() => const ColoredBox(
+  color: Color(0xFF211C38),
+  child: Center(child: Icon(Icons.movie, size: 48, color: _accent)),
+);
 
-class CinemaV68Page extends StatefulWidget{const CinemaV68Page({super.key});@override State<CinemaV68Page> createState()=>_CinemaV68PageState();}
+class CinemaV68Page extends StatefulWidget{const CinemaV68Page({super.key,this.tvMode=false});final bool tvMode;@override State<CinemaV68Page> createState()=>_CinemaV68PageState();}
 class _CinemaV68PageState extends State<CinemaV68Page>{
  int tab=0;final labels=['المكتبة','محتوى مجاني','الحلقات','التقييمات','المشغل','المشاهدة','المجتمع','التقويم','الإدارة'];
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
  appBar:AppBar(title:const Text('سينما عالم الفريدو وفاطمه'),actions:[
-  IconButton(icon:const Icon(Icons.groups),tooltip:'غرف المشاهدة',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WatchPartyLobbyPage()))),
-  PopupMenuButton<String>(onSelected:(v){Widget? p;if(v=='old')p=const CinemaHubPage();if(v=='vod')p=const VodCinemaLibraryPage();if(v=='new')p=const V22CinemaDiscoveryPage();if(p!=null)Navigator.push(c,MaterialPageRoute(builder:(_)=>p!));},itemBuilder:(_)=>const [PopupMenuItem(value:'old',child:Text('المكتبة المفتوحة القديمة')),PopupMenuItem(value:'vod',child:Text('مصادري الخاصة')),PopupMenuItem(value:'new',child:Text('اكتشاف الأعمال الحديثة'))])
+  if(!widget.tvMode)IconButton(icon:const Icon(Icons.link),tooltip:'تشغيل رابط من أي سيرفر',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const UniversalMediaPlayerPage()))),
+  if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),tooltip:'غرف المشاهدة',onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WatchPartyLobbyPage()))),
+  if(!widget.tvMode)PopupMenuButton<String>(onSelected:(v){Widget? p;if(v=='old')p=const CinemaHubPage();if(v=='vod')p=const VodCinemaLibraryPage();if(v=='new')p=const V22CinemaDiscoveryPage();if(p!=null)Navigator.push(c,MaterialPageRoute(builder:(_)=>p!));},itemBuilder:(_)=>const [PopupMenuItem(value:'old',child:Text('المكتبة المفتوحة القديمة')),PopupMenuItem(value:'vod',child:Text('مصادري الخاصة')),PopupMenuItem(value:'new',child:Text('اكتشاف الأعمال الحديثة'))])
  ]),
  body:Column(children:[
   Container(margin:const EdgeInsets.all(12),padding:const EdgeInsets.all(16),decoration:BoxDecoration(borderRadius:BorderRadius.circular(20),gradient:const LinearGradient(colors:[Color(0xFF35205E),Color(0xFF14172E),Color(0xFF174455)])),child:const Row(children:[Icon(Icons.movie_filter,color:_gold,size:34),SizedBox(width:12),Expanded(child:Text('أفلام عربية وأجنبية • مسلسلات • أنمي • تقييمات • حلقات • مشاهدة جماعية',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)))])),
-  SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(labels.length,(i)=>Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(labels[i]),selected:tab==i,onSelected:(_)=>setState(()=>tab=i)))))),
-  Expanded(child:IndexedStack(index:tab,children:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
+  SizedBox(height:widget.tvMode?58:46,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(widget.tvMode?3:labels.length,(i){final label=widget.tvMode?const ['المكتبة','متابعة المشاهدة','المفضلة'][i]:labels[i];return Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(label),selected:tab==i,onSelected:(_)=>setState(()=>tab=i)));}))),
+  Expanded(child:IndexedStack(index:tab,children:widget.tvMode?const [_Library(tvMode:true),_PlayerIndex(tvMode:true),_Library(tvMode:true,favoritesOnly:true)]:const [_Library(),_OpenCatalog(),_EpisodeIndex(),_RatingIndex(),_PlayerIndex(),_WatchIndex(),_CommunityIndex(),_CalendarIndex(),_AdminIndex()])),
  ])));
 }
 class _Library extends StatefulWidget{
- const _Library();
+ const _Library({this.tvMode=false,this.favoritesOnly=false});final bool tvMode,favoritesOnly;
  @override State<_Library> createState()=>_LibraryState();
 }
 class _LibraryState extends State<_Library>{
@@ -50,6 +89,7 @@ class _LibraryState extends State<_Library>{
  bool adultUnlocked=false,onlyFavorites=false;
  static const types=['الكل','فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'];
  String query='';
+ @override void initState(){super.initState();onlyFavorites=widget.favoritesOnly;}
  @override void dispose(){search.dispose();super.dispose();}
  Future<void> _unlockAdults() async{
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -110,13 +150,13 @@ class _LibraryState extends State<_Library>{
         Text(onlyFavorites?'ما عندك أعمال محفوظة بالمفضلة.':query.isNotEmpty?'ما لقينا نتائج مطابقة.':'المكتبة فارغة حالياً.',style:const TextStyle(color:Colors.white70)),
         if(query.isNotEmpty||onlyFavorites)TextButton(onPressed:(){setState((){query='';onlyFavorites=false;search.clear();});},child:const Text('مسح الفلاتر')),
        ])):GridView.builder(
-        padding:const EdgeInsets.fromLTRB(10,6,10,14),itemCount:docs.length,
-        gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.66,crossAxisSpacing:9,mainAxisSpacing:9),
+        padding:EdgeInsets.fromLTRB(widget.tvMode?18:10,6,widget.tvMode?18:10,14),itemCount:docs.length,
+         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: widget.tvMode ? 5 : 2, childAspectRatio: widget.tvMode ? 0.82 : 0.66, crossAxisSpacing: widget.tvMode ? 14.0 : 9.0, mainAxisSpacing: widget.tvMode ? 14.0 : 9.0),
         itemBuilder:(c,i){
-         final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
-         return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(onTap:()=>_details(c,d),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+         final d=docs[i],x=d.data(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
+         return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(onTap:()=>_details(c,d,tvMode:widget.tvMode),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Expanded(child:Stack(fit:StackFit.expand,children:[
-           p.startsWith('https://')?Image.network(p,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback(),
+           _posterImage(x),
            Positioned(top:6,left:6,child:IconButton.filledTonal(onPressed:()=>_toggleFavorite(d.id,x),icon:Icon(isFav?Icons.favorite:Icons.favorite_border,color:isFav?Colors.pinkAccent:Colors.white),tooltip:isFav?'إزالة من المفضلة':'أضف للمفضلة')),
            if(adult)const Positioned(top:8,right:8,child:Text('+18',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,backgroundColor:Colors.red))),
           ])),
@@ -135,7 +175,7 @@ class _LibraryState extends State<_Library>{
  }
 }
 class CinemaTitleV68 extends StatelessWidget{
- const CinemaTitleV68({super.key,required this.id,required this.data});final String id;final Map<String,dynamic> data;
+ const CinemaTitleV68({super.key,required this.id,required this.data,this.tvMode=false});final String id;final Map<String,dynamic> data;final bool tvMode;
  CollectionReference<Map<String,dynamic>> get eps=>FirebaseFirestore.instance.collection(_col).doc(id).collection('episodes');
  CollectionReference<Map<String,dynamic>> get rates=>FirebaseFirestore.instance.collection(_col).doc(id).collection('ratings');
  CollectionReference<Map<String,dynamic>> get comments=>FirebaseFirestore.instance.collection(_col).doc(id).collection('comments');
@@ -148,12 +188,12 @@ class CinemaTitleV68 extends StatelessWidget{
  Future<void> addComment(BuildContext c)async{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid==null)return;final t=TextEditingController();final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('تعليق'),content:TextField(controller:t,maxLength:500,maxLines:3),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('نشر'))]));if(ok==true&&t.text.trim().isNotEmpty)await comments.add({'userId':uid,'text':t.text.trim(),'createdAt':FieldValue.serverTimestamp()});t.dispose();}
  Future<void> addEpisode(BuildContext c)async{final t=TextEditingController(),u=TextEditingController(),sub=TextEditingController(),s=TextEditingController(text:'1'),n=TextEditingController(text:'1');final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('إضافة حلقة'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:t,decoration:const InputDecoration(labelText:'اسم الحلقة')),TextField(controller:s,decoration:const InputDecoration(labelText:'الموسم')),TextField(controller:n,decoration:const InputDecoration(labelText:'رقم الحلقة')),TextField(controller:u,decoration:const InputDecoration(labelText:'رابط HTTPS')),TextField(controller:sub,decoration:const InputDecoration(labelText:'رابط ترجمة SRT/VTT (اختياري)'))]),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('إضافة'))]));if(ok==true&&t.text.trim().isNotEmpty&&u.text.startsWith('https://')&&(sub.text.trim().isEmpty||sub.text.trim().startsWith('https://')))await eps.add({'title':t.text.trim(),'season':int.tryParse(s.text)??1,'episode':int.tryParse(n.text)??1,'sourceUrl':u.text.trim(),'subtitleUrl':sub.text.trim(),'createdAt':FieldValue.serverTimestamp()});t.dispose();u.dispose();sub.dispose();s.dispose();n.dispose();}
  @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text((data['title']??'تفاصيل العمل').toString()),actions:[IconButton(onPressed:()=>rate(c),icon:const Icon(Icons.star,color:_gold)),if(FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')IconButton(onPressed:()=>addEpisode(c),icon:const Icon(Icons.playlist_add))]),body:ListView(padding:const EdgeInsets.all(14),children:[
- ClipRRect(borderRadius:BorderRadius.circular(16),child:AspectRatio(aspectRatio:16/8,child:((data['backdropUrl']??data['posterUrl'])??'').toString().startsWith('https://')?Image.network((data['backdropUrl']??data['posterUrl']).toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback())),
+ ClipRRect(borderRadius:BorderRadius.circular(16),child:AspectRatio(aspectRatio:16/8,child:((data['backdropUrl']??'').toString().startsWith('https://'))?Image.network((data['backdropUrl']).toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>_posterImage(data)):_posterImage(data))),
  Text((data['title']??'').toString(),style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),Text((data['originalTitle']??'').toString()+' • '+(data['year']??'').toString()+' • '+(data['type']??'').toString()),Text((data['description']??'').toString()),
  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:rates.snapshots(),builder:(c,s){final r=s.data?.docs??[];final avg=r.isEmpty?0.0:r.fold<double>(0,(v,d)=>v+((d.data()['score'] as num?)?.toDouble()??0))/r.length;return ListTile(leading:const Icon(Icons.star,color:_gold),title:Text(r.isEmpty?'لا توجد تقييمات':avg.toStringAsFixed(1)+' / 10'),subtitle:Text(r.length.toString()+' تقييم'),trailing:TextButton(onPressed:()=>rate(c),child:const Text('قيّم')));}),
  if((data['sourceUrl']??'').toString().startsWith('https://'))...[
- FilledButton.icon(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:data['sourceUrl'].toString(),title:(data['title']??'').toString(),titleId:id,subtitleUrl:(data['subtitleUrl']??'').toString()))),icon:const Icon(Icons.play_arrow),label:const Text('مشاهدة')),
- OutlinedButton.icon(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:data['sourceUrl'].toString(),initialName:(data['title']??'').toString(),cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('شاهد مع الأصدقاء'))],
+ FilledButton.icon(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:data['sourceUrl'].toString(),title:(data['title']??'').toString(),titleId:id,subtitleUrl:(data['subtitleUrl']??'').toString(),tvMode:tvMode))),icon:const Icon(Icons.play_arrow),label:const Text('مشاهدة')),
+ if(!tvMode)OutlinedButton.icon(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:data['sourceUrl'].toString(),initialName:(data['title']??'').toString(),cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('شاهد مع الأصدقاء'))],
  Row(children:[const Expanded(child:Text('المواسم والحلقات',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),if(FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')TextButton(onPressed:()=>addEpisode(c),child:const Text('إضافة حلقة'))]),
  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:eps.snapshots(),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());final rows=[...s.data!.docs]..sort((a,b){final x=a.data(),y=b.data();final z=((x['season'] as num?)?.toInt()??1).compareTo((y['season'] as num?)?.toInt()??1);return z!=0?z:((x['episode'] as num?)?.toInt()??1).compareTo((y['episode'] as num?)?.toInt()??1);});return Column(children:rows.asMap().entries.map((e){final x=e.value.data();return ListTile(title:Text((x['title']??'حلقة').toString()),subtitle:Text('الموسم '+(x['season']??1).toString()+' • الحلقة '+(x['episode']??e.key+1).toString()),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:(x['sourceUrl']??'').toString(),title:(data['title']??'').toString()+' — '+(x['title']??'').toString(),titleId:id,subtitleUrl:(x['subtitleUrl']??'').toString(),episodes:rows,index:e.key))));}).toList());}),
  Row(children:[const Expanded(child:Text('نقاشات الأعضاء')),TextButton(onPressed:()=>addComment(c),child:const Text('أضف تعليق'))]),
@@ -161,14 +201,17 @@ class CinemaTitleV68 extends StatelessWidget{
  ])));
 }
 
-class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.subtitleUrl,this.episodes=const [],this.index=0});final String url,title;final String? titleId;final String? subtitleUrl;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
-class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;String? activeSubtitleUrl;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;List<_SubtitleCue> _subtitleCues=[];String _activeSubtitle='';
- @override void initState(){super.initState();current=widget.index;url=widget.url;title=widget.title;activeSubtitleUrl=widget.subtitleUrl;init();}
- Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url));v=x;await x.initialize().timeout(const Duration(seconds:35));
+class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.subtitleUrl,this.episodes=const [],this.index=0,this.tvMode=false});final String url,title;final bool tvMode;final String? titleId;final String? subtitleUrl;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
+class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;String? activeSubtitleUrl;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;bool autoPlayNext=true,_autoAdvanceTriggered=false;List<_SubtitleCue> _subtitleCues=[];String _activeSubtitle='';
+ bool _tvControlsVisible=true; Timer? _tvControlsTimer;
+ void _scheduleTvControlsHide(){_tvControlsTimer?.cancel();if(!widget.tvMode)return;_tvControlsTimer=Timer(const Duration(seconds:4),(){if(mounted)setState(()=>_tvControlsVisible=false);});}
+ void _toggleTvControls(){if(!mounted)return;setState(()=>_tvControlsVisible=!_tvControlsVisible);if(_tvControlsVisible)_scheduleTvControlsHide();else _tvControlsTimer?.cancel();}
+ @override void initState(){super.initState();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);current=widget.index;url=widget.url;title=widget.title;activeSubtitleUrl=widget.subtitleUrl;init();}
+ Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url),httpHeaders:const {'User-Agent':'Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'});v=x;await x.initialize().timeout(const Duration(seconds:35));
  if(activeSubtitleUrl!=null&&activeSubtitleUrl!.startsWith('https://')){await _loadSubtitles(activeSubtitleUrl!);}
  if(widget.titleId!=null){try{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid!=null){final saved=await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').doc(widget.titleId).get();final ms=(saved.data()?['positionMs'] as num?)?.toInt()??0;if(ms>5000&&ms<x.value.duration.inMilliseconds-10000){await x.seekTo(Duration(milliseconds:ms));}}}catch(e){debugPrint('Cinema resume position unavailable: $e');}}
- x.addListener(_onPlaybackProgress);await x.play();if(mounted)setState(()=>error=null);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
- void _onPlaybackProgress(){final pos=v?.value.position??Duration.zero;String caption='';for(final cue in _subtitleCues){if(pos>=cue.start&&pos<=cue.end){caption=cue.text;break;}}if(caption!=_activeSubtitle&&mounted)setState(()=>_activeSubtitle=caption);if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}}
+ x.addListener(_onPlaybackProgress);await x.play();if(mounted){setState(()=>error=null);if(widget.tvMode){_tvControlsVisible=true;_scheduleTvControlsHide();}}}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ void _onPlaybackProgress(){final player=v;if(player==null||!player.value.isInitialized)return;final pos=player.value.position;String caption='';for(final cue in _subtitleCues){if(pos>=cue.start&&pos<=cue.end){caption=cue.text;break;}}if(caption!=_activeSubtitle&&mounted)setState(()=>_activeSubtitle=caption);if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}final duration=player.value.duration;if(autoPlayNext&&widget.episodes.isNotEmpty&&current+1<widget.episodes.length&&duration>Duration.zero&&duration-pos<=const Duration(seconds:2)&&!_autoAdvanceTriggered){_autoAdvanceTriggered=true;Future<void>.delayed(const Duration(milliseconds:500),(){if(mounted)select(current+1);});}}
  Future<void> _loadSubtitles(String subtitleUrl)async{try{final response=await http.get(Uri.parse(subtitleUrl)).timeout(const Duration(seconds:15));if(response.statusCode<200||response.statusCode>=300)return;final raw=utf8.decode(response.bodyBytes,allowMalformed:true).replaceAll('\r','');final blocks=raw.split(RegExp(r'\n\s*\n'));final cues=< _SubtitleCue>[];final timing=RegExp(r'(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})');for(final block in blocks){final lines=block.split('\n');final index=lines.indexWhere((line)=>timing.hasMatch(line));if(index<0||index+1>=lines.length)continue;final match=timing.firstMatch(lines[index])!;int ms(int h,int m,int s,int milli)=>(h*3600+m*60+s)*1000+milli;final start=Duration(milliseconds:ms(int.tryParse(match.group(1)??'0')??0,int.parse(match.group(2)!),int.parse(match.group(3)!),int.parse(match.group(4)!)));final end=Duration(milliseconds:ms(int.tryParse(match.group(5)??'0')??0,int.parse(match.group(6)!),int.parse(match.group(7)!),int.parse(match.group(8)!)));final text=lines.skip(index+1).where((x)=>x.trim().isNotEmpty&&!x.startsWith('NOTE')).join('\n').replaceAll(RegExp(r'<[^>]+>'),'').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>').trim();if(text.isNotEmpty&&end>start)cues.add(_SubtitleCue(start,end,text));}cues.sort((a,b)=>a.start.compareTo(b.start));if(mounted)setState(()=>_subtitleCues=cues);}catch(e){debugPrint('Subtitle load failed: $e');}}
  Future<void> _saveProgress({bool force=false})async{
  final uid=FirebaseAuth.instance.currentUser?.uid,id=widget.titleId,player=v;
@@ -183,15 +226,114 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
  },SetOptions(merge:true));
  }catch(e){debugPrint('Cinema progress save failed: $e');}finally{_savingProgress=false;}
  }
- Future<void> select(int i)async{if(i<0||i>=widget.episodes.length)return;final d=widget.episodes[i].data(),u=(d['sourceUrl']??'').toString();if(!u.startsWith('https://'))return;await _saveProgress(force:true);await v?.dispose();v=null;setState(() { current=i; url=u; title=(d['title']??widget.title).toString(); activeSubtitleUrl=(d['subtitleUrl']??'').toString(); _subtitleCues=[]; _activeSubtitle=''; busy=true; });await init();}
- @override void dispose(){_saveProgress(force:true);v?.removeListener(_onPlaybackProgress);v?.dispose();super.dispose();}
- @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
+ Future<void> select(int i)async{if(i<0||i>=widget.episodes.length)return;final d=widget.episodes[i].data(),u=(d['sourceUrl']??'').toString();if(!u.startsWith('https://'))return;await _saveProgress(force:true);await v?.dispose();v=null;setState(() { current=i; url=u; title=(d['title']??widget.title).toString(); activeSubtitleUrl=(d['subtitleUrl']??'').toString(); _subtitleCues=[]; _activeSubtitle='';_autoAdvanceTriggered=false; busy=true; });await init();}
+ @override void dispose(){_saveProgress(force:true);_tvControlsTimer?.cancel();v?.removeListener(_onPlaybackProgress);v?.dispose();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);super.dispose();}
+ @override Widget build(BuildContext c){if(widget.tvMode)return _buildTv(c);return _buildNormal(c);}
+  Widget _buildTv(BuildContext c) {
+    final player = v;
+    final ready = player != null && player.value.isInitialized;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _toggleTvControls,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (ready)
+                Center(child: AspectRatio(
+                  aspectRatio: player.value.aspectRatio,
+                  child: VideoPlayer(player),
+                ))
+              else
+                Center(child: busy
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : Text(error ?? 'تعذر تشغيل الفيديو',
+                        style: const TextStyle(color: Colors.white))),
+              if (busy)
+                const Center(child: CircularProgressIndicator(color: Colors.white)),
+              if (_activeSubtitle.isNotEmpty)
+                Positioned(left: 24, right: 24, bottom: _tvControlsVisible ? 112 : 34,
+                  child: IgnorePointer(child: Container(
+                    padding: const EdgeInsets.all(10), color: Colors.black87,
+                    child: Text(_activeSubtitle, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 22,
+                        fontWeight: FontWeight.w700)),
+                  ))),
+              if (ready && _tvControlsVisible)
+                Positioned.fill(child: IgnorePointer(
+                  ignoring: false,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black.withValues(alpha:.58), Colors.transparent,
+                          Colors.transparent, Colors.black.withValues(alpha:.72)],
+                        stops: const [0,.25,.58,1]),
+                    ),
+                    child: Column(
+                      children: [
+                        Padding(padding: const EdgeInsets.fromLTRB(22,16,22,4),
+                          child: Row(children: [
+                            const Icon(Icons.movie,color: Color(0xFFB68CFF),size:25),
+                            const SizedBox(width:10),
+                            Expanded(child: Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
+                              style: const TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.w800))),
+                            IconButton(tooltip:'إخفاء أدوات التحكم',onPressed:_toggleTvControls,
+                              icon:const Icon(Icons.visibility_off,color:Colors.white)),
+                          ])),
+                        const Spacer(),
+                        Padding(padding: const EdgeInsets.fromLTRB(28,0,28,18),
+                          child: Column(mainAxisSize:MainAxisSize.min,children:[
+                            VideoProgressIndicator(player,allowScrubbing:true,
+                              colors:const VideoProgressColors(playedColor:Color(0xFFB68CFF),
+                                bufferedColor:Colors.white38,backgroundColor:Colors.white24)),
+                            const SizedBox(height:8),
+                            Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+                              IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>player.seekTo(Duration(
+                                milliseconds:(player.value.position.inMilliseconds-30000).clamp(0,player.value.duration.inMilliseconds))),
+                                icon:const Icon(Icons.replay_30,color:Colors.white,size:34)),
+                              IconButton(tooltip:'تشغيل وإيقاف',onPressed:(){
+                                if(player.value.isPlaying){player.pause();_saveProgress(force:true);}else{player.play();}
+                                setState((){});_scheduleTvControlsHide();
+                              },icon:Icon(player.value.isPlaying?Icons.pause_circle:Icons.play_circle,
+                                color:Colors.white,size:48)),
+                              IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>player.seekTo(Duration(
+                                milliseconds:(player.value.position.inMilliseconds+30000).clamp(0,player.value.duration.inMilliseconds))),
+                                icon:const Icon(Icons.forward_30,color:Colors.white,size:34)),
+                              PopupMenuButton<double>(tooltip:'سرعة التشغيل',
+                                onSelected:(value){speed=value;player.setPlaybackSpeed(value);setState((){});_scheduleTvControlsHide();},
+                                itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2]
+                                  .map((value)=>PopupMenuItem(value:value,child:Text('${value}x'))).toList(),
+                                icon:const Icon(Icons.speed,color:Colors.white)),
+                            ]),
+                            const Text('اضغط OK مرة لإظهار الأدوات، ومرة ثانية لإخفائها',
+                              style:TextStyle(color:Colors.white70,fontSize:12)),
+                          ])),
+                      ],
+                    ),
+                  ),
+                )),
+              if (error != null && !busy)
+                Positioned(top:20,left:20,right:20,child:Text(error!,
+                  style:const TextStyle(color:Colors.redAccent),textAlign:TextAlign.center)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+ Widget _buildNormal(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
  AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Stack(alignment:Alignment.center,children:[Positioned.fill(child:Center(child:busy?const CircularProgressIndicator():v?.value.isInitialized==true?AspectRatio(aspectRatio:v!.value.aspectRatio,child:VideoPlayer(v!)):Text(error??'الرابط غير جاهز',style:const TextStyle(color:Colors.white)))),if(_activeSubtitle.isNotEmpty)Positioned(left:12,right:12,bottom:22,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),decoration:BoxDecoration(color:Colors.black.withValues(alpha:.78),borderRadius:BorderRadius.circular(8)),child:Text(_activeSubtitle,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w600))))]))),
- if(v?.value.isInitialized==true)...[VideoProgressIndicator(v!,allowScrubbing:true),Row(mainAxisAlignment:MainAxisAlignment.center,children:[IconButton(onPressed:()=>v!.seekTo(v!.value.position-const Duration(seconds:10)),icon:const Icon(Icons.replay_10)),IconButton(onPressed:(){if(v!.value.isPlaying){v!.pause();_saveProgress(force:true);}else{v!.play();}setState((){});},icon:Icon(v!.value.isPlaying?Icons.pause:Icons.play_arrow)),IconButton(onPressed:()=>v!.seekTo(v!.value.position+const Duration(seconds:10)),icon:const Icon(Icons.forward_10)),PopupMenuButton<double>(onSelected:(x){speed=x;v!.setPlaybackSpeed(x);setState((){});},itemBuilder:(_)=><double>[.75,1,1.25,1.5,2].map((x)=>PopupMenuItem<double>(value:x,child:Text(x.toString()+'x'))).toList())])],
- if(widget.episodes.isNotEmpty)Row(children:[Expanded(child:OutlinedButton(onPressed:current>0?()=>select(current-1):null,child:const Text('الحلقة السابقة'))),Expanded(child:FilledButton(onPressed:current+1<widget.episodes.length?()=>select(current+1):null,child:const Text('الحلقة التالية')))]),
- Text(_subtitleCues.isNotEmpty?'الترجمة العربية مفعّلة داخل المشغّل.':'لا توجد ترجمة مدمجة لهذا المصدر. غرف المشاهدة الحالية محفوظة.',style:const TextStyle(color:Colors.grey,fontSize:12)),
+ if(v?.value.isInitialized==true)...[if(widget.tvMode)Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:8),child:Column(children:[Slider(value:v!.value.duration.inMilliseconds<=0?0:(v!.value.position.inMilliseconds/v!.value.duration.inMilliseconds).clamp(0.0,1.0),onChanged:(value){v!.seekTo(Duration(milliseconds:(v!.value.duration.inMilliseconds*value).round()));setState((){});},),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(_clock(v!.value.position),style:const TextStyle(color:Colors.white70)),Text(_clock(v!.value.duration),style:const TextStyle(color:Colors.white70))])]))else VideoProgressIndicator(v!,allowScrubbing:true),Row(mainAxisAlignment:MainAxisAlignment.center,children:[IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_30)),IconButton(tooltip:'رجوع 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_10)),IconButton(tooltip:'تشغيل / إيقاف',onPressed:(){if(v!.value.isPlaying){v!.pause();_saveProgress(force:true);}else{v!.play();}setState((){});},icon:Icon(v!.value.isPlaying?Icons.pause:Icons.play_arrow)),IconButton(tooltip:'تقديم 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_10)),IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_30)),PopupMenuButton<double>(tooltip:'سرعة التشغيل',onSelected:(x){speed=x;v!.setPlaybackSpeed(x);setState((){});},itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2].map((x)=>PopupMenuItem<double>(value:x,child:Text(x.toString()+'x'))).toList())])],
+ if(widget.episodes.isNotEmpty)...[SwitchListTile(title:const Text('تشغيل الحلقة التالية تلقائياً'),subtitle:const Text('ينتقل للحلقة التالية عند انتهاء الحالية'),value:autoPlayNext,onChanged:(value)=>setState(()=>autoPlayNext=value)),Row(children:[Expanded(child:OutlinedButton(onPressed:current>0?()=>select(current-1):null,child:const Text('الحلقة السابقة'))),Expanded(child:FilledButton(onPressed:current+1<widget.episodes.length?()=>select(current+1):null,child:const Text('الحلقة التالية')))])],
+ Text(_subtitleCues.isNotEmpty?'الترجمة العربية مفعّلة داخل المشغّل.':'لا توجد ترجمة مدمجة لهذا المصدر.',style:const TextStyle(color:Colors.grey,fontSize:12)),
  ])));
 }
+
+String _clock(Duration d){String two(int n)=>n.toString().padLeft(2,'0');final h=d.inHours,m=d.inMinutes.remainder(60),s=d.inSeconds.remainder(60);return h>0?'$h:${two(m)}:${two(s)}':'${two(m)}:${two(s)}';}
 
 class _SubtitleCue{const _SubtitleCue(this.start,this.end,this.text);final Duration start,end;final String text;}
 
@@ -199,14 +341,14 @@ class _EpisodeIndex extends StatelessWidget{const _EpisodeIndex();@override Widg
 class _RatingIndex extends StatelessWidget{const _RatingIndex();@override Widget build(BuildContext c)=>_workList(c,'التقييمات');}
 class _CommunityIndex extends StatelessWidget{const _CommunityIndex();@override Widget build(BuildContext c)=>_workList(c,'المجتمع');}
 Widget _workList(BuildContext c,String label)=>StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:_items(),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(children:s.data!.docs.map((d)=>ListTile(leading:Icon(label=='التقييمات'?Icons.star:label=='المجتمع'?Icons.forum:Icons.video_library,color:_accent),title:Text((d.data()['title']??'').toString()),subtitle:Text(label+' • افتح صفحة العمل للتفاصيل'),onTap:()=>_details(c,d))).toList());});
-class _PlayerIndex extends StatelessWidget{const _PlayerIndex();@override Widget build(BuildContext c){
+class _PlayerIndex extends StatelessWidget{const _PlayerIndex({this.tvMode=false});final bool tvMode;@override Widget build(BuildContext c){
  final uid=FirebaseAuth.instance.currentUser?.uid;if(uid==null)return const Center(child:Text('سجّل الدخول لمتابعة مشاهداتك.'));
  return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').orderBy('updatedAt',descending:true).limit(30).snapshots(),builder:(c,s){
  if(s.hasError)return const Center(child:Text('تعذر تحميل سجل المشاهدة.'));if(!s.hasData)return const Center(child:CircularProgressIndicator());
  final docs=s.data!.docs.where((d)=>d.data()['completed']!=true&&((d.data()['url']??'').toString().startsWith('https://'))).toList();
  if(docs.isEmpty)return const Center(child:Text('ما عندك مشاهدات غير مكتملة حالياً.'));
  return ListView(children:docs.map((d){final x=d.data(),p=(x['positionMs'] as num?)?.toInt()??0,dur=(x['durationMs'] as num?)?.toInt()??0;final progress=dur>0?(p/dur).clamp(0.0,1.0):0.0;
- return Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_accent,size:34),title:Text((x['title']??'عمل سينمائي').toString()),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text((x['episodeTitle']??'متابعة المشاهدة').toString()),const SizedBox(height:5),LinearProgressIndicator(value:progress)]),trailing:const Icon(Icons.chevron_left),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:(x['episodeTitle']??x['title']??'').toString(),titleId:d.id)))));
+ return Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_accent,size:34),title:Text((x['title']??'عمل سينمائي').toString()),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text((x['episodeTitle']??'متابعة المشاهدة').toString()),const SizedBox(height:5),LinearProgressIndicator(value:progress)]),trailing:const Icon(Icons.chevron_left),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:x['url'].toString(),title:(x['episodeTitle']??x['title']??'').toString(),titleId:d.id,tvMode:tvMode)))));
  }).toList());
  });
 }}
@@ -215,11 +357,12 @@ class _CalendarIndex extends StatelessWidget{const _CalendarIndex();@override Wi
 
 class _AdminIndex extends StatefulWidget{const _AdminIndex();@override State<_AdminIndex> createState()=>_AdminIndexState();}
 class _AdminIndexState extends State<_AdminIndex>{
- final title=TextEditingController(),original=TextEditingController(),year=TextEditingController(),poster=TextEditingController(),backdrop=TextEditingController(),desc=TextEditingController(),source=TextEditingController(),subtitle=TextEditingController(),date=TextEditingController();String type='فيلم',ageRating='عام';bool busy=false;
+ final title=TextEditingController(),original=TextEditingController(),year=TextEditingController(),poster=TextEditingController(),backdrop=TextEditingController(),desc=TextEditingController(),source=TextEditingController(),sourceName=TextEditingController(),sourceType=TextEditingController(text:'رابط مباشر / HLS'),subtitle=TextEditingController(),date=TextEditingController(),productionDate=TextEditingController(),country=TextEditingController(),genres=TextEditingController(),language=TextEditingController(),duration=TextEditingController(),trailer=TextEditingController();String type='فيلم',ageRating='عام';bool busy=false;
  bool get founder=>FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com';
- @override void dispose(){for(final x in [title,original,year,poster,backdrop,desc,source,subtitle,date]){x.dispose();}super.dispose();}
- Future<void> add()async{if(title.text.trim().length<2)return;if([poster.text,backdrop.text,source.text,subtitle.text].any((x)=>x.trim().isNotEmpty&&!x.trim().startsWith('https://')))return;setState(()=>busy=true);try{final uid=FirebaseAuth.instance.currentUser!.uid;await FirebaseFirestore.instance.collection(_col).add({'title':title.text.trim(),'originalTitle':original.text.trim(),'year':year.text.trim(),'type':type,'posterUrl':poster.text.trim(),'backdropUrl':backdrop.text.trim(),'description':desc.text.trim(),'sourceUrl':source.text.trim(),'subtitleUrl':subtitle.text.trim(),'ageRating':ageRating,'releaseDate':date.text.trim(),'status':'published','createdBy':uid,'createdAt':FieldValue.serverTimestamp(),'updatedAt':FieldValue.serverTimestamp()});for(final x in [title,original,year,poster,backdrop,desc,source,subtitle,date]){x.clear();}if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تمت إضافة العمل')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذرت الإضافة: '+e.toString())));}finally{if(mounted)setState(()=>busy=false);}}
- @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف مصادر تملك حق استخدامها. لا نستضيف ملفات فيديو لتجنب الكلفة.'),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,decoration:const InputDecoration(labelText:'السنة')),TextField(controller:poster,decoration:const InputDecoration(labelText:'الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط تشغيل مرخص HTTPS')),TextField(controller:subtitle,decoration:const InputDecoration(labelText:'رابط ترجمة SRT أو VTT (اختياري)')),DropdownButtonFormField<String>(value:ageRating,items:const [DropdownMenuItem(value:'عام',child:Text('تصنيف عام')),DropdownMenuItem(value:'18+',child:Text('تصنيف +18'))],onChanged:(x)=>setState(()=>ageRating=x??'عام')),TextField(controller:date,decoration:const InputDecoration(labelText:'موعد الإصدار YYYY-MM-DD')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ الحفظ':'إضافة العمل'))]);}
+ @override void dispose(){for(final x in [title,original,year,poster,backdrop,desc,source,sourceName,sourceType,subtitle,date,productionDate,country,genres,language,duration,trailer]){x.dispose();}super.dispose();}
+ Future<void> add()async{if(title.text.trim().length<2){_showError('اكتب اسم العمل بشكل صحيح');return;}final urls=[poster.text,backdrop.text,source.text,subtitle.text,trailer.text];if(urls.any((x)=>x.trim().isNotEmpty&&!x.trim().startsWith('https://'))){_showError('كل الروابط يجب أن تبدأ بـ HTTPS');return;}final y=int.tryParse(year.text.trim());if(year.text.trim().isNotEmpty&&(y==null||y<1880||y>DateTime.now().year+10)){_showError('تحقق من سنة الإنتاج');return;}final mins=int.tryParse(duration.text.trim());if(duration.text.trim().isNotEmpty&&(mins==null||mins<1||mins>1000)){_showError('مدة العمل بالدقائق غير صحيحة');return;}setState(()=>busy=true);try{final user=FirebaseAuth.instance.currentUser;if(user==null)throw Exception('انتهت جلسة الدخول');final uid=user.uid;await FirebaseFirestore.instance.collection(_col).add({'title':title.text.trim(),'originalTitle':original.text.trim(),'year':year.text.trim(),'type':type,'posterUrl':poster.text.trim(),'backdropUrl':backdrop.text.trim(),'description':desc.text.trim(),'sourceUrl':source.text.trim(),'sourceName':sourceName.text.trim(),'sourceType':sourceType.text.trim(),'subtitleUrl':subtitle.text.trim(),'trailerUrl':trailer.text.trim(),'ageRating':ageRating,'releaseDate':date.text.trim(),'productionDate':productionDate.text.trim(),'productionCountry':country.text.trim(),'genres':genres.text.trim(),'language':language.text.trim(),'durationMinutes':mins??0,'status':'published','createdBy':uid,'createdAt':FieldValue.serverTimestamp(),'updatedAt':FieldValue.serverTimestamp()});for(final x in [title,original,year,poster,backdrop,desc,source,sourceName,sourceType,subtitle,date,productionDate,country,genres,language,duration,trailer]){x.clear();}if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم نشر العمل في المكتبة')));}on FirebaseException catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('فشل النشر (${e.code}): ${e.message??'تحقق من صلاحيات المكتبة وبيانات العمل'}')));}catch(e){_showError('تعذر النشر: $e');}finally{if(mounted)setState(()=>busy=false);}}
+void _showError(String message){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));}
+ @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أدخل بيانات العمل ومصدر تشغيل تملك حق استخدامه.'),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل *')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'سنة الإنتاج')),TextField(controller:productionDate,decoration:const InputDecoration(labelText:'تاريخ الإنتاج / التصوير')),TextField(controller:date,decoration:const InputDecoration(labelText:'تاريخ الإصدار YYYY-MM-DD')),TextField(controller:country,decoration:const InputDecoration(labelText:'بلد الإنتاج')),TextField(controller:genres,decoration:const InputDecoration(labelText:'التصنيف / الأنواع (افصل بفاصلة)')),TextField(controller:language,decoration:const InputDecoration(labelText:'لغة العمل')),TextField(controller:duration,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المدة بالدقائق')),TextField(controller:poster,decoration:const InputDecoration(labelText:'رابط الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'رابط الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة والوصف')),TextField(controller:sourceName,decoration:const InputDecoration(labelText:'اسم المصدر / السيرفر')),TextField(controller:sourceType,decoration:const InputDecoration(labelText:'نوع المصدر (MP4 / HLS / DASH / Embed)')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط التشغيل HTTPS (اختياري)')),TextField(controller:subtitle,decoration:const InputDecoration(labelText:'رابط الترجمة SRT أو VTT')),TextField(controller:trailer,decoration:const InputDecoration(labelText:'رابط الإعلان الرسمي HTTPS')),DropdownButtonFormField<String>(value:ageRating,items:const [DropdownMenuItem(value:'عام',child:Text('تصنيف عام')),DropdownMenuItem(value:'18+',child:Text('تصنيف +18'))],onChanged:(x)=>setState(()=>ageRating=x??'عام')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ النشر':'نشر العمل'))]);}
 }
 
 

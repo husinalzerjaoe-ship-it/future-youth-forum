@@ -4,7 +4,7 @@ on:
   # Feature branches are accumulated without repeated APK builds.
   # Run the complete validation/build manually when the user requests the final package.
   push:
-    branches: [main, release/combined-mainline, feature/v38-ultimate-all-in-one, feature/v40-full-community-release, feature/v43-ultimate-full-upgrade, feature/v44-future-lab-full-upgrade, feature/v47-shared-iptv-library, feature/v48-community-evolution, feature/v49-complete-community-upgrade, feature/v50-dns-helper, feature/v51-iptv-channel-controls, feature/v52-community-reels-stories, feature/v53-community-universe, feature/v54-world-community, feature/v55-music-notifications-repair, feature/v56-dreams-stories-entertainment, feature/v57-iptv-entertainment-community-upgrade, feature/v58-experience-hub-full-upgrade, feature/v59-independent-vod-cinema-library, feature/v60-complete-forum-upgrade, feature/v61-comprehensive-upgrade, feature/v62-ultimate-comprehensive-upgrade, feature/v63-native-call-experience, feature/fatima-alfredo-rebrand-v66, feature/v66-free-media-recovery, feature/v67-sticker-library, feature/v68-cinema-universe, feature/v69-balanced-complete-upgrade, feature/v74-total-ui-experience-upgrade, feature/v75-real-comprehensive-upgrade]
+    branches: [main, release/combined-mainline, feature/v38-ultimate-all-in-one, feature/v40-full-community-release, feature/v43-ultimate-full-upgrade, feature/v44-future-lab-full-upgrade, feature/v47-shared-iptv-library, feature/v48-community-evolution, feature/v49-complete-community-upgrade, feature/v50-dns-helper, feature/v51-iptv-channel-controls, feature/v52-community-reels-stories, feature/v53-community-universe, feature/v54-world-community, feature/v55-music-notifications-repair, feature/v56-dreams-stories-entertainment, feature/v57-iptv-entertainment-community-upgrade, feature/v58-experience-hub-full-upgrade, feature/v59-independent-vod-cinema-library, feature/v60-complete-forum-upgrade, feature/v61-comprehensive-upgrade, feature/v62-ultimate-comprehensive-upgrade, feature/v63-native-call-experience, feature/fatima-alfredo-rebrand-v66, feature/v66-free-media-recovery, feature/v67-sticker-library, feature/v68-cinema-universe, feature/v69-balanced-complete-upgrade, feature/v74-total-ui-experience-upgrade, feature/v75-real-comprehensive-upgrade, feature/v75-universal-media-player]
   pull_request:
     branches: [main]
 
@@ -24,7 +24,7 @@ jobs:
       - name: Check LiveKit token worker syntax
         run: node --check workers/livekit-token/src/index.js
       - name: Check Android build scripts syntax
-        run: python -m py_compile scripts/configure_android_audio.py scripts/configure_godot_android.py scripts/configure_android_branding.py
+        run: python -m py_compile scripts/configure_android_audio.py scripts/configure_godot_android.py scripts/configure_android_branding.py scripts/configure_android_tv.py scripts/configure_tv_package.py
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -74,9 +74,11 @@ jobs:
       - name: Configure embedded Godot Android runtime
         run: python scripts/configure_godot_android.py
       - name: Set Android app display name
-        run: sed -i 's/android:label="forum"/android:label="عالم الفريدو وفاطمة"/' android/app/src/main/AndroidManifest.xml
-      - name: Configure Future Youth Forum launcher icon
+        run: sed -i 's/android:label="forum"/android:label="LoveVerse"/' android/app/src/main/AndroidManifest.xml
+      - name: Configure LoveVerse launcher icon
         run: python scripts/configure_android_branding.py
+      - name: Configure Android TV / Plasma Smart TV support
+        run: python scripts/configure_android_tv.py
       - name: Verify Android Flutter embedding v2 manifest
         run: |
           python - <<'PY'
@@ -157,4 +159,27 @@ jobs:
         with:
           name: future-youth-forum-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Configure separate LoveVerse TV package
+        run: python scripts/configure_tv_package.py
+      - name: Build standalone LoveVerse TV APK
+        env:
+          ACTIVEPIECES_WEBHOOK_URL: ${{ secrets.ACTIVEPIECES_WEBHOOK_URL }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          Path("/tmp/assistant-dart-defines.json").write_text(
+              json.dumps({"ACTIVEPIECES_WEBHOOK_URL": os.environ.get("ACTIVEPIECES_WEBHOOK_URL", "").strip()})
+          )
+          PY
+          flutter build apk --release --dart-define=LOVEVERSE_TV=true --dart-define-from-file=/tmp/assistant-dart-defines.json
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/loveverse-tv-release.apk
+          test -s build/app/outputs/flutter-apk/loveverse-tv-release.apk
+      - name: Upload standalone TV APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: loveverse-tv-release-apk
+          path: build/app/outputs/flutter-apk/loveverse-tv-release.apk
           if-no-files-found: error

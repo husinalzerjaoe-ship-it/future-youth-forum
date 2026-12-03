@@ -22,6 +22,71 @@ String get _uid => FirebaseAuth.instance.currentUser!.uid;
 
 String _chatId(String a, String b) => a.compareTo(b) < 0 ? '${a}_${b}' : '${b}_${a}';
 
+List<String> _conversationMembers(Map<String, dynamic> data) {
+  final raw = data['members'];
+  if (raw is List) {
+    final values = raw.whereType<String>().where((value) => value.isNotEmpty).toSet().toList()..sort();
+    if (values.length == 2) return values;
+  }
+  final first = data['memberA'];
+  final second = data['memberB'];
+  if (first is String && second is String && first.isNotEmpty && second.isNotEmpty && first != second) {
+    return <String>[first, second]..sort();
+  }
+  return <String>[];
+}
+Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _watchDirectConversations() {
+  final controller = StreamController<List<QueryDocumentSnapshot<Map<String, dynamic>>>>();
+  final queries = <Query<Map<String, dynamic>>>[
+    _db.collection('conversations').where('memberA', isEqualTo: _uid),
+    _db.collection('conversations').where('memberB', isEqualTo: _uid),
+    _db.collection('conversations').where('members', arrayContains: _uid),
+  ];
+  const queryNames = ['memberA', 'memberB', 'members'];
+  final latest = List<Map<String, QueryDocumentSnapshot<Map<String, dynamic>>>>.generate(3, (_) => {});
+  final succeeded = List<bool>.filled(3, false);
+  final failed = List<String?>.filled(3, null);
+  final subscriptions = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
+  bool emittedFatalError = false;
+
+  void publish() {
+    final merged = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final group in latest) { merged.addAll(group); }
+    controller.add(merged.values.toList());
+  }
+
+  controller.onListen = () {
+    for (var index = 0; index < queries.length; index++) {
+      final slot = index;
+      subscriptions.add(queries[index].snapshots().listen((snapshot) {
+        succeeded[slot] = true;
+        latest[slot] = {for (final doc in snapshot.docs) doc.id: doc};
+        publish();
+      }, onError: (Object error, StackTrace stack) {
+        failed[slot] = error.toString();
+        // A legacy-schema query can be denied while another membership query
+        // succeeds. Do not fail the entire inbox because one listener failed.
+        if (!succeeded.any((value) => value) &&
+            failed.every((value) => value != null) &&
+            !emittedFatalError) {
+          emittedFatalError = true;
+          controller.addError(StateError(
+            'All private inbox queries failed: ' +
+            List.generate(3, (i) => queryNames[i] + ': ' + failed[i]!).join(' | ')
+          ), stack);
+        }
+      }));
+    }
+  };
+  controller.onCancel = () async {
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
+  };
+  return controller.stream;
+}
+
+
 class DirectMessagesPage extends StatefulWidget {
   const DirectMessagesPage({super.key});
   @override
@@ -131,8 +196,8 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
             ),
           ),
         ),
-        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _db.collection('conversations').where(Filter.or(Filter('memberA', isEqualTo: _uid), Filter('memberB', isEqualTo: _uid), Filter('members', arrayContains: _uid))).snapshots(),
+        Expanded(child: StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+          stream: _watchDirectConversations(),
           builder: (context, s) {
             if (s.hasError) {
               final error = s.error;
@@ -154,7 +219,7 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
               ));
             }
             if (!s.hasData) return const Center(child: CircularProgressIndicator());
-            final conversations = [...s.data!.docs]..sort((a, b) {
+            final conversations = [...s.data!]..sort((a, b) {
               final ap = (a.data()['pinnedBy'] is List) && List<String>.from(a.data()['pinnedBy']).contains(_uid);
               final bp = (b.data()['pinnedBy'] is List) && List<String>.from(b.data()['pinnedBy']).contains(_uid);
               if (ap != bp) return ap ? -1 : 1;
@@ -166,7 +231,7 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
             });
             final visible = conversations.where((doc) {
               final data = doc.data();
-              final members = List<String>.from(data['members'] ?? []);
+              final members = _conversationMembers(data);
               final other = members.firstWhere((x) => x != _uid, orElse: () => '');
               final names = Map<String, dynamic>.from(data['memberNames'] ?? {});
               final name = (names[other] ?? 'عضو').toString().toLowerCase();
@@ -198,7 +263,7 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
               itemBuilder: (context, index) {
                 final doc = visible[index];
                 final d = doc.data();
-                final members = List<String>.from(d['members'] ?? []);
+                final members = _conversationMembers(d);
                 final other = members.firstWhere((x) => x != _uid, orElse: () => '');
                 final names = Map<String, dynamic>.from(d['memberNames'] ?? {});
                 final name = names[other] as String? ?? 'عضو';
@@ -231,7 +296,18 @@ class _DirectMessagesPageState extends State<DirectMessagesPage> {
                     ]),
                   ]),
                   onLongPress: () => _showConversationOptions(doc),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DirectChatPage(conversationId: doc.id, otherUid: other, otherName: name))),
+                  onTap: () async {
+                    if (members.length != 2 || !members.contains(_uid)) return;
+                    try {
+                      if (doc.data()['members'] is! List) {
+                        await doc.reference.set({'members': members}, SetOptions(merge: true));
+                      }
+                      if (!context.mounted) return;
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => DirectChatPage(conversationId: doc.id, otherUid: other, otherName: name)));
+                    } on FirebaseException catch (e) {
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر استعادة المحادثة القديمة: ${e.code}')));
+                    }
+                  },
                 );
               },
             );
@@ -1534,10 +1610,15 @@ class _FullScreenDirectVideoPageState extends State<_FullScreenDirectVideoPage> 
 
   @override void initState() {
     super.initState();
-    _controller.initialize().then((_) {
-      if (mounted) setState(() => _ready = true);
-    }).catchError((_) {
-      if (mounted) setState(() => _error = 'تعذر تشغيل الفيديو. تحقق من الاتصال.');
+    _controller.initialize().then((_) async {
+      if (!mounted) return;
+      setState(() => _ready = true);
+      // Start playback as soon as the recipient opens the video message.
+      await _controller.play();
+    }).catchError((Object error) {
+      if (mounted) {
+        setState(() => _error = 'تعذر تشغيل هذا الفيديو. قد تكون صيغته أو ترميزه غير مدعوم، أو أن رابط التخزين غير متاح.');
+      }
     });
   }
 

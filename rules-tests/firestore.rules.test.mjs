@@ -36,7 +36,7 @@ async function seed(path, data) {
   });
 }
 
-test('the inbox OR query lists only conversations indexed to the signed-in member', async () => {
+test('the private inbox array-contains query lists only the signed-in member conversations', async () => {
   await seed('conversations/dm-alice-bob', { members: ['alice', 'bob'], memberA: 'alice', memberB: 'bob', lastMessage: 'hello' });
   await seed('conversations/dm-alice-carol', { members: ['alice', 'carol'], memberA: 'alice', memberB: 'carol', lastMessage: 'hi' });
   await seed('conversations/dm-bob-carol', { members: ['bob', 'carol'], memberA: 'bob', memberB: 'carol', lastMessage: 'private' });
@@ -55,6 +55,73 @@ test('the inbox OR query lists only conversations indexed to the signed-in membe
   assert.equal(bobInbox.size, 2);
   const malloryInbox = await getDocs(inboxQuery('mallory'));
   assert.equal(malloryInbox.size, 0);
+});
+
+
+test('legacy private conversations migrate safely and restore full two-member messaging', async () => {
+  await seed('conversations/legacy-alice-bob', {
+    memberA: 'alice',
+    memberB: 'bob',
+    memberNames: { alice: 'Alice', bob: 'Bob' },
+    lastMessage: 'رسالة قديمة',
+  });
+
+  const inbox = query(
+    collection(user('alice'), 'conversations'),
+    or(where('memberA', '==', 'alice'), where('memberB', '==', 'alice')),
+  );
+  const results = await getDocs(inbox);
+  assert.equal(results.size, 1);
+  const legacyRef = doc(user('alice'), 'conversations/legacy-alice-bob');
+  // Legacy two-field conversations must support chat and inbox preview
+  // updates even before the app performs the canonical members migration.
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/messages/pre-migration'), {
+    senderId: 'alice', senderName: 'Alice', senderRole: 'member',
+    type: 'text', text: 'قبل الترحيل', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(legacyRef, {
+    lastMessage: 'قبل الترحيل', updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/typing/alice'), {
+    uid: 'alice', typing: true, updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'conversations/legacy-alice-bob/readReceipts/bob'), {
+    uid: 'bob', lastReadMessageId: 'pre-migration', lastReadAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(legacyRef, {
+    members: ['alice', 'bob'],
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/messages/new-1'), {
+    senderId: 'alice', senderName: 'Alice', senderRole: 'member',
+    type: 'text', text: 'رجعت المحادثة', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'conversations/legacy-alice-bob/readReceipts/bob'), {
+    uid: 'bob', lastReadMessageId: 'new-1', lastReadAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/legacy-alice-bob/typing/alice'), {
+    uid: 'alice', typing: true, updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(user('mallory'), 'conversations/legacy-alice-bob/messages/new-1')));
+  await assertFails(updateDoc(doc(user('mallory'), 'conversations/legacy-alice-bob'), {
+    lastMessage: 'محاولة اختراق',
+  }));
+});
+
+test('new private conversations support atomic-style message and inbox metadata updates', async () => {
+  const conversation = doc(user('alice'), 'conversations/alice_bob');
+  await assertSucceeds(setDoc(conversation, {
+    members: ['alice', 'bob'], memberA: 'alice', memberB: 'bob',
+    memberNames: { alice: 'Alice', bob: 'Bob' }, updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'conversations/alice_bob/messages/m1'), {
+    senderId: 'alice', senderName: 'Alice', senderRole: 'member',
+    type: 'text', text: 'هلا', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(conversation, {
+    lastMessage: 'هلا', updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(user('bob'), 'conversations/alice_bob/messages/m1')));
+  await assertFails(getDoc(doc(user('mallory'), 'conversations/alice_bob')));
 });
 
 test('conversation members can pin and mute only their own inbox preferences', async () => {
@@ -1260,17 +1327,22 @@ test('saved stickers are private to their owner', async () => {
   await assertFails(getDoc(doc(user('bob'), 'users/alice/savedStickers/one')));
 });
 
-test('V68 cinema catalogue is founder managed and readable by members', async () => {
-  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/title-a'), {
+test('V68 cinema catalogue allows member publishing but keeps edits founder-only', async () => {
+  const title = {
     title:'عمل تجريبي', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'',
-    backdropUrl:'', description:'وصف', sourceUrl:'', releaseDate:'', status:'published',
-    createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
-  }));
-  await assertSucceeds(getDoc(doc(user('alice'), 'cinemaCatalog/title-a')));
-  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/title-b'), {
-    title:'غير مصرح', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'',
-    backdropUrl:'', description:'', sourceUrl:'', releaseDate:'', status:'published',
+    backdropUrl:'', description:'وصف', sourceUrl:'', sourceName:'مصدر', sourceType:'HLS',
+    subtitleUrl:'', trailerUrl:'', ageRating:'عام', releaseDate:'', productionDate:'',
+    productionCountry:'', genres:'', language:'', durationMinutes:0, status:'published',
     createdBy:'alice', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(user('alice'), 'cinemaCatalog/title-a'), title));
+  await assertSucceeds(getDoc(doc(user('bob'), 'cinemaCatalog/title-a')));
+  await assertFails(updateDoc(doc(user('bob'), 'cinemaCatalog/title-a'), {title:'تعديل غير مصرح'}));
+  await assertSucceeds(updateDoc(doc(founder(), 'cinemaCatalog/title-a'), {
+    status:'hidden', updatedAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('bob'), 'cinemaCatalog/title-b'), {
+    ...title, createdBy:'alice',
   }));
 });
 
@@ -1284,6 +1356,32 @@ test('V68 cinema ratings are owner-only and limited to scores 1 through 10', asy
   }));
   await assertFails(setDoc(doc(user('bob'), 'cinemaCatalog/rating-title/ratings/alice'), {
     userId:'alice', score:8, review:'', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+});
+
+
+test('authenticated members can publish cinema metadata while edits remain founder-only', async () => {
+  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/complete-title'), {
+    title:'عمل تجريبي', originalTitle:'Original title', year:'2026', type:'فيلم',
+    posterUrl:'https://media.example.test/poster.jpg', backdropUrl:'', description:'وصف',
+    sourceUrl:'https://media.example.test/master.m3u8', sourceName:'سيرفر مرخص', sourceType:'HLS',
+    subtitleUrl:'', trailerUrl:'https://media.example.test/trailer.mp4', ageRating:'عام',
+    releaseDate:'2026-11-20', productionDate:'2026-04', productionCountry:'العراق',
+    genres:'دراما، مغامرة', language:'العربية', durationMinutes:110,
+    status:'published', createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'cinemaCatalog/member-published'), {
+    title:'منشور عضو', originalTitle:'', year:'2026', type:'مسلسل', posterUrl:'http://media.example.test/poster.jpg', backdropUrl:'',
+    description:'', sourceUrl:'http://media.example.test/show.m3u8', sourceName:'مصدر', sourceType:'HLS', subtitleUrl:'', trailerUrl:'',
+    ageRating:'عام', releaseDate:'', productionDate:'', productionCountry:'', genres:'', language:'', durationMinutes:0,
+    status:'published', createdBy:'alice', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(founder(), 'cinemaCatalog/bad-source'), {
+    title:'عمل', originalTitle:'', year:'2026', type:'فيلم', posterUrl:'', backdropUrl:'',
+    description:'', sourceUrl:'javascript:alert(1)', sourceName:'bad', sourceType:'HLS',
+    subtitleUrl:'', trailerUrl:'', ageRating:'عام', releaseDate:'', productionDate:'',
+    productionCountry:'', genres:'', language:'', durationMinutes:0, status:'published',
+    createdBy:'founder-uid', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
   }));
 });
 
@@ -1322,4 +1420,41 @@ test('cinema playback progress is private to its owner and accepts bounded HTTPS
     ...progress, titleId: 'film-4', positionMs: 999999999,
   }));
   await assertSucceeds(deleteDoc(doc(user('alice'), 'users/alice/cinemaProgress/film-1')));
+});
+
+test('founder can publish complete cinema metadata and members can read published titles', async () => {
+  const title = {
+    title: 'Test Film',
+    originalTitle: 'Original Test Film',
+    year: '2026',
+    type: 'فيلم',
+    posterUrl: 'https://media.example.test/poster.jpg',
+    backdropUrl: 'https://media.example.test/backdrop.jpg',
+    description: 'A test description',
+    sourceUrl: 'https://media.example.test/movie.m3u8',
+    sourceName: 'Approved test source',
+    sourceType: 'HLS',
+    subtitleUrl: 'https://media.example.test/subtitles.vtt',
+    trailerUrl: 'https://media.example.test/trailer.mp4',
+    ageRating: 'عام',
+    releaseDate: '2026-12-02',
+    productionDate: '2026-01',
+    productionCountry: 'Iraq',
+    genres: 'Drama, Mystery',
+    language: 'Arabic',
+    durationMinutes: 100,
+    status: 'published',
+    createdBy: 'founder-uid',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/test-film'), title));
+  await assertSucceeds(getDoc(doc(user('alice'), 'cinemaCatalog/test-film')));
+  await assertSucceeds(setDoc(doc(user('alice'), 'cinemaCatalog/member-film'), {
+    ...title, createdBy: 'alice',
+  }));
+  await assertFails(updateDoc(doc(user('alice'), 'cinemaCatalog/test-film'), { title: 'غير مصرح' }));
+  await assertFails(setDoc(doc(founder(), 'cinemaCatalog/bad-source'), {
+    ...title, sourceUrl: 'javascript:alert(1)',
+  }));
 });
