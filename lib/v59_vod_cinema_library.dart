@@ -166,11 +166,57 @@ class _VodPlayerState extends State<_VodPlayer>{
     }finally{if(mounted)setState(()=>_busy=false);}
   }
   @override void dispose(){_c?.dispose();_web=null;super.dispose();}
-  @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.title)),body:ListView(padding:const EdgeInsets.all(14),children:[
-    AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:_webMode&&_web!=null?WebViewWidget(controller:_web!):Center(child:_busy?const CircularProgressIndicator():_c?.value.isInitialized==true?AspectRatio(aspectRatio:_c!.value.aspectRatio,child:VideoPlayer(_c!)):Text(_error??'تعذر تشغيل المصدر',style:const TextStyle(color:Colors.white))))),
-    if(_c?.value.isInitialized==true)VideoProgressIndicator(_c!,allowScrubbing:true),
-    if(_c?.value.isInitialized==true)IconButton(onPressed:()=>setState(()=>_c!.value.isPlaying?_c!.pause():_c!.play()),icon:Icon(_c!.value.isPlaying?Icons.pause:Icons.play_arrow)),
-    FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:widget.url,initialName:widget.title,cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('شاهد مع أصدقائك بمزامنة')),
-    const Text('قد تختلف قابلية التشغيل والمزامنة حسب صيغة المصدر والحماية المستخدمة.',style:TextStyle(fontSize:12,color:Colors.grey))
-  ])));
+  @override Widget build(BuildContext context) {
+    if (_webMode && _web != null) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            title: Text(widget.title),
+            backgroundColor: Colors.black,
+            actions: [
+              IconButton(
+                tooltip: 'إعادة تحميل المصدر',
+                onPressed: () {
+                  final uri = UniversalMediaLink.parse(widget.url);
+                  if (uri != null) {
+                    setState(() { _busy = true; _error = null; });
+                    _web?.loadRequest(uri, headers: const {
+                      'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
+                      'Accept': '*/*',
+                    });
+                  }
+                },
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              WebViewWidget(controller: _web!),
+              if (_busy) const Align(
+                alignment: Alignment.topCenter,
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+              if (_error != null) Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.title)),body:ListView(padding:const EdgeInsets.all(14),children:[
+      AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Center(child:_busy?const CircularProgressIndicator():_c?.value.isInitialized==true?AspectRatio(aspectRatio:_c!.value.aspectRatio,child:VideoPlayer(_c!)):Text(_error??'تعذر تشغيل المصدر',style:const TextStyle(color:Colors.white))))),
+      if(_c?.value.isInitialized==true)VideoProgressIndicator(_c!,allowScrubbing:true),
+      if(_c?.value.isInitialized==true)IconButton(onPressed:()=>setState(()=>_c!.value.isPlaying?_c!.pause():_c!.play()),icon:Icon(_c!.value.isPlaying?Icons.pause:Icons.play_arrow)),
+      FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:widget.url,initialName:widget.title,cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('شاهد مع أصدقائك بمزامنة')),
+      const Text('قد تختلف قابلية التشغيل والمزامنة حسب صيغة المصدر والحماية المستخدمة.',style:TextStyle(fontSize:12,color:Colors.grey))
+    ])));
+  }
 }
