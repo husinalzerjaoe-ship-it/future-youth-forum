@@ -87,7 +87,7 @@ class _VodCinemaLibraryPageState extends State<VodCinemaLibraryPage> {
       for(final raw in const LineSplitter().convert(body)){final line=raw.trim();if(line.startsWith('#EXTINF')){final i=line.lastIndexOf(',');title=i<0?'فيديو':line.substring(i+1).trim();poster=RegExp('tvg-logo=["'+"'"+']([^"'+"'"+']+)').firstMatch(line)?.group(1)??'';group=RegExp('group-title=["'+"'"+']([^"'+"'"+']+)').firstMatch(line)?.group(1)??'';}else if(line.startsWith('http')){final t=(group+' '+title).toLowerCase();out.add(_Entry(line,title,RegExp(r'anime|انمي').hasMatch(t)?'anime':RegExp(r'series|مسلسل|حلقة').hasMatch(t)?'series':'movie',line,poster:poster,category:group));}}
       return out;
     }
-    if(RegExp(r'\.(mp4|m3u8|m4v|webm)(\?|$)',caseSensitive:false).hasMatch(u.path))return [_Entry(url,u.pathSegments.isEmpty?'فيديو':u.pathSegments.last,'movie',url)];
+    if(RegExp(r'\.(mp4|m3u8|m4v|webm|mov|mkv|mpd|ts|mpeg|mpg|flv)(\?|$)',caseSensitive:false).hasMatch(u.path))return [_Entry(url,u.pathSegments.isEmpty?'فيديو':u.pathSegments.last,'movie',url)];
     throw Exception('الرابط ليس JSON أو M3U أو فيديو مباشراً مدعوماً');
   }
   Future<void> _load(_Source s)async{
