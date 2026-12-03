@@ -216,9 +216,13 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
     final type=(head.headers['content-type']??'').toLowerCase();
     if(type.startsWith('video/')||type.startsWith('audio/')||type.contains('mpegurl')||type.contains('dash+xml')||type.contains('vnd.apple.mpegurl'))return true;
     if(type.contains('text/html')||type.contains('application/xhtml'))return false;
-    // If HEAD is blocked or inconclusive, use WebView fallback. Avoid GET probes
-    // because some servers ignore Range and may download the entire movie.
-  }catch(_){}
+    // Unknown MIME types and extensionless links get a native playback attempt;
+    // on failure init() falls back to the provider's HTML player in WebView.
+    return head.statusCode>=200&&head.statusCode<500;
+  }catch(_){
+    // A blocked HEAD request is common on CDNs. Try ExoPlayer first, then WebView.
+    return true;
+  }
   return false;
 }
 void _openWeb(Uri uri){
