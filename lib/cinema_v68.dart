@@ -235,7 +235,7 @@ void _openWeb(Uri uri){
     ));
   web=controller;webMode=true;controller.loadRequest(uri,headers:const {'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'});
 }
-Future<void> init()async{try{
+Future<void> init()async{webMode=false;web=null;try{
   final uri=UniversalMediaLink.parse(url);
   if(uri==null)throw FormatException('رابط الفيديو غير صالح: استخدم رابط HTTP أو HTTPS كامل.');
   if(!await _isDirectMedia(uri)){if(mounted){_openWeb(uri);setState(()=>error=null);}return;}
