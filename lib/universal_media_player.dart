@@ -118,8 +118,17 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
           type.contains('vnd.apple.mpegurl')) {
         return MediaLinkKind.direct;
       }
+      if (type.contains('text/html') || type.contains('application/xhtml')) {
+        return MediaLinkKind.webPage;
+      }
+      // Unknown MIME / extensionless CDNs get a native attempt first. If it
+      // is actually a provider page, _play() falls back to WebView on failure.
+      if (response.statusCode >= 200 && response.statusCode < 500) {
+        return MediaLinkKind.direct;
+      }
     } catch (_) {
-      // A blocked HEAD request is common on embed hosts; let WebView handle it.
+      // Some CDNs block HEAD. Try native playback, then use WebView on failure.
+      return MediaLinkKind.direct;
     }
     return MediaLinkKind.webPage;
   }
