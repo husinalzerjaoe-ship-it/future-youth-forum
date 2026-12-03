@@ -3,7 +3,7 @@ name: LoveVerse TV only — validate and build Android TV APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/v75-universal-media-player]
+    branches: [feature/v75-universal-media-player, fix/universal-cinema-playback-mobile-tv]
     paths:
       - 'lib/**'
       - 'test/**'
