@@ -155,9 +155,13 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       setState(() => _busy = false);
     } catch (e) {
       if (!mounted) return;
+      // Some providers label a playable HTML5 stream as a direct URL. Retry it
+      // in WebView instead of leaving the user with a dead player screen.
+      debugPrint('Universal native playback failed; retrying in WebView: $e');
+      _openWeb(uri);
       setState(() {
         _busy = false;
-        _error = 'تعذر تشغيل البث المباشر: $e';
+        _error = null;
       });
     }
   }
