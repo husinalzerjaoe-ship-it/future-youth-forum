@@ -191,10 +191,46 @@ class CinemaTitleV68 extends StatelessWidget{
 class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.subtitleUrl,this.episodes=const [],this.index=0,this.tvMode=false});final String url,title;final bool tvMode;final String? titleId;final String? subtitleUrl;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
 class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;String? activeSubtitleUrl;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;bool autoPlayNext=true,_autoAdvanceTriggered=false;List<_SubtitleCue> _subtitleCues=[];String _activeSubtitle='';
  @override void initState(){super.initState();current=widget.index;url=widget.url;title=widget.title;activeSubtitleUrl=widget.subtitleUrl;init();}
- Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url),httpHeaders:const {'User-Agent':'Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'});v=x;await x.initialize().timeout(const Duration(seconds:35));
- if(activeSubtitleUrl!=null&&activeSubtitleUrl!.startsWith('https://')){await _loadSubtitles(activeSubtitleUrl!);}
- if(widget.titleId!=null){try{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid!=null){final saved=await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').doc(widget.titleId).get();final ms=(saved.data()?['positionMs'] as num?)?.toInt()??0;if(ms>5000&&ms<x.value.duration.inMilliseconds-10000){await x.seekTo(Duration(milliseconds:ms));}}}catch(e){debugPrint('Cinema resume position unavailable: $e');}}
- x.addListener(_onPlaybackProgress);await x.play();if(mounted)setState(()=>error=null);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void> init()async{
+  Object? lastError;
+  const headerSets=<Map<String,String>>[
+   {'User-Agent':'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'},
+   <String,String>{},
+  ];
+  try{
+   VideoPlayerController? readyController;
+   for(final headers in headerSets){
+    final candidate=VideoPlayerController.networkUrl(Uri.parse(url),httpHeaders:headers);
+    v=candidate;
+    try{
+     await candidate.initialize().timeout(const Duration(seconds:35));
+     readyController=candidate;
+     break;
+    }catch(e){
+     lastError=e;
+     await candidate.dispose();
+     if(identical(v,candidate))v=null;
+    }
+   }
+   if(readyController==null)throw Exception('تعذر تشغيل المصدر بعد تجربة الاتصال بالترويسات وبدونها: $lastError');
+   final x=readyController;
+   if(activeSubtitleUrl!=null&&activeSubtitleUrl!.startsWith('https://'))await _loadSubtitles(activeSubtitleUrl!);
+   if(widget.titleId!=null){
+    try{
+     final uid=FirebaseAuth.instance.currentUser?.uid;
+     if(uid!=null){
+      final saved=await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').doc(widget.titleId).get();
+      final ms=(saved.data()?['positionMs'] as num?)?.toInt()??0;
+      if(ms>5000&&ms<x.value.duration.inMilliseconds-10000)await x.seekTo(Duration(milliseconds:ms));
+     }
+    }catch(e){debugPrint('Cinema resume position unavailable: $e');}
+   }
+   x.addListener(_onPlaybackProgress);
+   await x.play();
+   if(mounted)setState(()=>error=null);
+  }catch(e){if(mounted)setState(()=>error=e.toString());}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
  void _onPlaybackProgress(){final player=v;if(player==null||!player.value.isInitialized)return;final pos=player.value.position;String caption='';for(final cue in _subtitleCues){if(pos>=cue.start&&pos<=cue.end){caption=cue.text;break;}}if(caption!=_activeSubtitle&&mounted)setState(()=>_activeSubtitle=caption);if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}final duration=player.value.duration;if(autoPlayNext&&widget.episodes.isNotEmpty&&current+1<widget.episodes.length&&duration>Duration.zero&&duration-pos<=const Duration(seconds:2)&&!_autoAdvanceTriggered){_autoAdvanceTriggered=true;Future<void>.delayed(const Duration(milliseconds:500),(){if(mounted)select(current+1);});}}
  Future<void> _loadSubtitles(String subtitleUrl)async{try{final response=await http.get(Uri.parse(subtitleUrl)).timeout(const Duration(seconds:15));if(response.statusCode<200||response.statusCode>=300)return;final raw=utf8.decode(response.bodyBytes,allowMalformed:true).replaceAll('\r','');final blocks=raw.split(RegExp(r'\n\s*\n'));final cues=< _SubtitleCue>[];final timing=RegExp(r'(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})');for(final block in blocks){final lines=block.split('\n');final index=lines.indexWhere((line)=>timing.hasMatch(line));if(index<0||index+1>=lines.length)continue;final match=timing.firstMatch(lines[index])!;int ms(int h,int m,int s,int milli)=>(h*3600+m*60+s)*1000+milli;final start=Duration(milliseconds:ms(int.tryParse(match.group(1)??'0')??0,int.parse(match.group(2)!),int.parse(match.group(3)!),int.parse(match.group(4)!)));final end=Duration(milliseconds:ms(int.tryParse(match.group(5)??'0')??0,int.parse(match.group(6)!),int.parse(match.group(7)!),int.parse(match.group(8)!)));final text=lines.skip(index+1).where((x)=>x.trim().isNotEmpty&&!x.startsWith('NOTE')).join('\n').replaceAll(RegExp(r'<[^>]+>'),'').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>').trim();if(text.isNotEmpty&&end>start)cues.add(_SubtitleCue(start,end,text));}cues.sort((a,b)=>a.start.compareTo(b.start));if(mounted)setState(()=>_subtitleCues=cues);}catch(e){debugPrint('Subtitle load failed: $e');}}
  Future<void> _saveProgress({bool force=false})async{
