@@ -190,7 +190,178 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
  }
  Future<void> select(int i)async{if(i<0||i>=widget.episodes.length)return;final d=widget.episodes[i].data(),u=(d['sourceUrl']??'').toString();if(!u.startsWith('https://'))return;await _saveProgress(force:true);await v?.dispose();v=null;setState(() { current=i; url=u; title=(d['title']??widget.title).toString(); activeSubtitleUrl=(d['subtitleUrl']??'').toString(); _subtitleCues=[]; _activeSubtitle='';_autoAdvanceTriggered=false; busy=true; });await init();}
  @override void dispose(){_saveProgress(force:true);v?.removeListener(_onPlaybackProgress);v?.dispose();super.dispose();}
- @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
+ Widget _buildTvPlayer(BuildContext c) {
+  final player = v;
+  final ready = player?.value.isInitialized == true;
+  return Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (ready)
+            Center(
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: SizedBox(
+                  width: player!.value.size.width,
+                  height: player.value.size.height,
+                  child: VideoPlayer(player),
+                ),
+              ),
+            )
+          else
+            Center(
+              child: busy
+                  ? const CircularProgressIndicator()
+                  : Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(error ?? 'تعذر تشغيل هذا المصدر',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white, fontSize: 22)),
+                    ),
+            ),
+          if (_activeSubtitle.isNotEmpty)
+            Positioned(
+              left: 40, right: 40, bottom: 150,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: .82),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(_activeSubtitle,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 24,
+                      fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ),
+          Positioned(
+            top: 0, left: 0, right: 0,
+            child: SafeArea(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                    colors: [Colors.black.withValues(alpha: .85), Colors.transparent],
+                  ),
+                ),
+                child: Row(children: [
+                  IconButton(
+                    autofocus: true,
+                    tooltip: 'رجوع',
+                    onPressed: () => Navigator.maybePop(c),
+                    icon: const Icon(Icons.arrow_back, color: Colors.white, size: 30),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(title, maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 22,
+                      fontWeight: FontWeight.bold))),
+                ]),
+              ),
+            ),
+          ),
+          if (ready)
+            Positioned(
+              left: 0, right: 0, bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(28, 12, 28, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter, end: Alignment.topCenter,
+                      colors: [Colors.black.withValues(alpha: .94), Colors.transparent],
+                    ),
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Slider(
+                      value: player!.value.duration.inMilliseconds <= 0 ? 0 :
+                        (player.value.position.inMilliseconds /
+                          player.value.duration.inMilliseconds).clamp(0.0, 1.0),
+                      onChanged: (value) {
+                        player.seekTo(Duration(
+                          milliseconds: (player.value.duration.inMilliseconds * value).round()));
+                        setState(() {});
+                      },
+                    ),
+                    Row(children: [
+                      Text(_clock(player.value.position),
+                        style: const TextStyle(color: Colors.white70, fontSize: 16)),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: 'الحلقة السابقة',
+                        onPressed: current > 0 ? () => select(current - 1) : null,
+                        icon: const Icon(Icons.skip_previous, color: Colors.white, size: 30),
+                      ),
+                      IconButton(
+                        tooltip: 'رجوع 30 ثانية',
+                        onPressed: () => player.seekTo(Duration(
+                          milliseconds: (player.value.position.inMilliseconds - 30000)
+                            .clamp(0, player.value.duration.inMilliseconds))),
+                        icon: const Icon(Icons.replay_30, color: Colors.white, size: 32),
+                      ),
+                      IconButton(
+                        autofocus: true,
+                        tooltip: 'تشغيل / إيقاف',
+                        onPressed: () {
+                          if (player.value.isPlaying) {
+                            player.pause(); _saveProgress(force: true);
+                          } else { player.play(); }
+                          setState(() {});
+                        },
+                        icon: Icon(player.value.isPlaying ? Icons.pause_circle_filled :
+                          Icons.play_circle_fill, color: Colors.white, size: 48),
+                      ),
+                      IconButton(
+                        tooltip: 'تقديم 30 ثانية',
+                        onPressed: () => player.seekTo(Duration(
+                          milliseconds: (player.value.position.inMilliseconds + 30000)
+                            .clamp(0, player.value.duration.inMilliseconds))),
+                        icon: const Icon(Icons.forward_30, color: Colors.white, size: 32),
+                      ),
+                      IconButton(
+                        tooltip: 'الحلقة التالية',
+                        onPressed: current + 1 < widget.episodes.length
+                          ? () => select(current + 1) : null,
+                        icon: const Icon(Icons.skip_next, color: Colors.white, size: 30),
+                      ),
+                      const Spacer(),
+                      Text(_clock(player.value.duration),
+                        style: const TextStyle(color: Colors.white70, fontSize: 16)),
+                      PopupMenuButton<double>(
+                        tooltip: 'سرعة التشغيل',
+                        onSelected: (value) {
+                          speed = value; player.setPlaybackSpeed(value); setState(() {});
+                        },
+                        itemBuilder: (_) => <double>[.5, .75, 1, 1.25, 1.5, 1.75, 2]
+                          .map((value) => PopupMenuItem(value: value,
+                            child: Text('${value}x'))).toList(),
+                        child: const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Icon(Icons.speed, color: Colors.white, size: 28),
+                        ),
+                      ),
+                    ]),
+                  ]),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+@override Widget build(BuildContext c) =>
+  widget.tvMode ? _buildTvPlayer(c) : _buildPhonePlayer(c);
+
+Widget _buildPhonePlayer(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[if(!widget.tvMode)IconButton(icon:const Icon(Icons.groups),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:title,cinemaMode:true,forceDirect:true))))]),body:ListView(padding:const EdgeInsets.all(12),children:[
  AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Stack(alignment:Alignment.center,children:[Positioned.fill(child:Center(child:busy?const CircularProgressIndicator():v?.value.isInitialized==true?AspectRatio(aspectRatio:v!.value.aspectRatio,child:VideoPlayer(v!)):Text(error??'الرابط غير جاهز',style:const TextStyle(color:Colors.white)))),if(_activeSubtitle.isNotEmpty)Positioned(left:12,right:12,bottom:22,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),decoration:BoxDecoration(color:Colors.black.withValues(alpha:.78),borderRadius:BorderRadius.circular(8)),child:Text(_activeSubtitle,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w600))))]))),
  if(v?.value.isInitialized==true)...[if(widget.tvMode)Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:8),child:Column(children:[Slider(value:v!.value.duration.inMilliseconds<=0?0:(v!.value.position.inMilliseconds/v!.value.duration.inMilliseconds).clamp(0.0,1.0),onChanged:(value){v!.seekTo(Duration(milliseconds:(v!.value.duration.inMilliseconds*value).round()));setState((){});},),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(_clock(v!.value.position),style:const TextStyle(color:Colors.white70)),Text(_clock(v!.value.duration),style:const TextStyle(color:Colors.white70))])]))else VideoProgressIndicator(v!,allowScrubbing:true),Row(mainAxisAlignment:MainAxisAlignment.center,children:[IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_30)),IconButton(tooltip:'رجوع 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds-10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.replay_10)),IconButton(tooltip:'تشغيل / إيقاف',onPressed:(){if(v!.value.isPlaying){v!.pause();_saveProgress(force:true);}else{v!.play();}setState((){});},icon:Icon(v!.value.isPlaying?Icons.pause:Icons.play_arrow)),IconButton(tooltip:'تقديم 10 ثوانٍ',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+10000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_10)),IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>v!.seekTo(Duration(milliseconds:(v!.value.position.inMilliseconds+30000).clamp(0,v!.value.duration.inMilliseconds))),icon:const Icon(Icons.forward_30)),PopupMenuButton<double>(tooltip:'سرعة التشغيل',onSelected:(x){speed=x;v!.setPlaybackSpeed(x);setState((){});},itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2].map((x)=>PopupMenuItem<double>(value:x,child:Text(x.toString()+'x'))).toList())])],
  if(widget.episodes.isNotEmpty)...[SwitchListTile(title:const Text('تشغيل الحلقة التالية تلقائياً'),subtitle:const Text('ينتقل للحلقة التالية عند انتهاء الحالية'),value:autoPlayNext,onChanged:(value)=>setState(()=>autoPlayNext=value)),Row(children:[Expanded(child:OutlinedButton(onPressed:current>0?()=>select(current-1):null,child:const Text('الحلقة السابقة'))),Expanded(child:FilledButton(onPressed:current+1<widget.episodes.length?()=>select(current+1):null,child:const Text('الحلقة التالية')))])],
