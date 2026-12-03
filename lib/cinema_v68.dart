@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -202,11 +203,14 @@ class CinemaTitleV68 extends StatelessWidget{
 
 class CinemaPlayerV68 extends StatefulWidget{const CinemaPlayerV68({super.key,required this.url,required this.title,this.titleId,this.subtitleUrl,this.episodes=const [],this.index=0,this.tvMode=false});final String url,title;final bool tvMode;final String? titleId;final String? subtitleUrl;final List<QueryDocumentSnapshot<Map<String,dynamic>>> episodes;final int index;@override State<CinemaPlayerV68> createState()=>_CinemaPlayerV68State();}
 class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController? v;String? error;bool busy=true;double speed=1;late int current;late String url,title;String? activeSubtitleUrl;DateTime _lastProgressSave=DateTime.fromMillisecondsSinceEpoch(0);bool _savingProgress=false;bool autoPlayNext=true,_autoAdvanceTriggered=false;List<_SubtitleCue> _subtitleCues=[];String _activeSubtitle='';
+ bool _tvControlsVisible=true; Timer? _tvControlsTimer;
+ void _scheduleTvControlsHide(){_tvControlsTimer?.cancel();if(!widget.tvMode)return;_tvControlsTimer=Timer(const Duration(seconds:4),(){if(mounted)setState(()=>_tvControlsVisible=false);});}
+ void _toggleTvControls(){if(!mounted)return;setState(()=>_tvControlsVisible=!_tvControlsVisible);if(_tvControlsVisible)_scheduleTvControlsHide();else _tvControlsTimer?.cancel();}
  @override void initState(){super.initState();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);current=widget.index;url=widget.url;title=widget.title;activeSubtitleUrl=widget.subtitleUrl;init();}
  Future<void> init()async{try{final x=VideoPlayerController.networkUrl(Uri.parse(url),httpHeaders:const {'User-Agent':'Mozilla/5.0 (Linux; Android TV) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept':'*/*'});v=x;await x.initialize().timeout(const Duration(seconds:35));
  if(activeSubtitleUrl!=null&&activeSubtitleUrl!.startsWith('https://')){await _loadSubtitles(activeSubtitleUrl!);}
  if(widget.titleId!=null){try{final uid=FirebaseAuth.instance.currentUser?.uid;if(uid!=null){final saved=await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaProgress').doc(widget.titleId).get();final ms=(saved.data()?['positionMs'] as num?)?.toInt()??0;if(ms>5000&&ms<x.value.duration.inMilliseconds-10000){await x.seekTo(Duration(milliseconds:ms));}}}catch(e){debugPrint('Cinema resume position unavailable: $e');}}
- x.addListener(_onPlaybackProgress);await x.play();if(mounted)setState(()=>error=null);}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ x.addListener(_onPlaybackProgress);await x.play();if(mounted){setState(()=>error=null);if(widget.tvMode){_tvControlsVisible=true;_scheduleTvControlsHide();}}}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  void _onPlaybackProgress(){final player=v;if(player==null||!player.value.isInitialized)return;final pos=player.value.position;String caption='';for(final cue in _subtitleCues){if(pos>=cue.start&&pos<=cue.end){caption=cue.text;break;}}if(caption!=_activeSubtitle&&mounted)setState(()=>_activeSubtitle=caption);if(DateTime.now().difference(_lastProgressSave)>=const Duration(seconds:15)){_saveProgress();}final duration=player.value.duration;if(autoPlayNext&&widget.episodes.isNotEmpty&&current+1<widget.episodes.length&&duration>Duration.zero&&duration-pos<=const Duration(seconds:2)&&!_autoAdvanceTriggered){_autoAdvanceTriggered=true;Future<void>.delayed(const Duration(milliseconds:500),(){if(mounted)select(current+1);});}}
  Future<void> _loadSubtitles(String subtitleUrl)async{try{final response=await http.get(Uri.parse(subtitleUrl)).timeout(const Duration(seconds:15));if(response.statusCode<200||response.statusCode>=300)return;final raw=utf8.decode(response.bodyBytes,allowMalformed:true).replaceAll('\r','');final blocks=raw.split(RegExp(r'\n\s*\n'));final cues=< _SubtitleCue>[];final timing=RegExp(r'(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})');for(final block in blocks){final lines=block.split('\n');final index=lines.indexWhere((line)=>timing.hasMatch(line));if(index<0||index+1>=lines.length)continue;final match=timing.firstMatch(lines[index])!;int ms(int h,int m,int s,int milli)=>(h*3600+m*60+s)*1000+milli;final start=Duration(milliseconds:ms(int.tryParse(match.group(1)??'0')??0,int.parse(match.group(2)!),int.parse(match.group(3)!),int.parse(match.group(4)!)));final end=Duration(milliseconds:ms(int.tryParse(match.group(5)??'0')??0,int.parse(match.group(6)!),int.parse(match.group(7)!),int.parse(match.group(8)!)));final text=lines.skip(index+1).where((x)=>x.trim().isNotEmpty&&!x.startsWith('NOTE')).join('\n').replaceAll(RegExp(r'<[^>]+>'),'').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>').trim();if(text.isNotEmpty&&end>start)cues.add(_SubtitleCue(start,end,text));}cues.sort((a,b)=>a.start.compareTo(b.start));if(mounted)setState(()=>_subtitleCues=cues);}catch(e){debugPrint('Subtitle load failed: $e');}}
  Future<void> _saveProgress({bool force=false})async{
@@ -223,7 +227,7 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
  }catch(e){debugPrint('Cinema progress save failed: $e');}finally{_savingProgress=false;}
  }
  Future<void> select(int i)async{if(i<0||i>=widget.episodes.length)return;final d=widget.episodes[i].data(),u=(d['sourceUrl']??'').toString();if(!u.startsWith('https://'))return;await _saveProgress(force:true);await v?.dispose();v=null;setState(() { current=i; url=u; title=(d['title']??widget.title).toString(); activeSubtitleUrl=(d['subtitleUrl']??'').toString(); _subtitleCues=[]; _activeSubtitle='';_autoAdvanceTriggered=false; busy=true; });await init();}
- @override void dispose(){_saveProgress(force:true);v?.removeListener(_onPlaybackProgress);v?.dispose();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);super.dispose();}
+ @override void dispose(){_saveProgress(force:true);_tvControlsTimer?.cancel();v?.removeListener(_onPlaybackProgress);v?.dispose();if(widget.tvMode)SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);super.dispose();}
  @override Widget build(BuildContext c){if(widget.tvMode)return _buildTv(c);return _buildNormal(c);}
   Widget _buildTv(BuildContext c) {
     final player = v;
@@ -232,127 +236,91 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (ready)
-              Center(
-                child: AspectRatio(
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _toggleTvControls,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (ready)
+                Center(child: AspectRatio(
                   aspectRatio: player.value.aspectRatio,
                   child: VideoPlayer(player),
-                ),
-              )
-            else
-              Center(
-                child: busy
+                ))
+              else
+                Center(child: busy
                     ? const CircularProgressIndicator(color: Colors.white)
                     : Text(error ?? 'تعذر تشغيل الفيديو',
-                        style: const TextStyle(color: Colors.white)),
-              ),
-            if (busy)
-              const Center(child: CircularProgressIndicator(color: Colors.white)),
-            if (_activeSubtitle.isNotEmpty)
-              Positioned(
-                left: 24,
-                right: 24,
-                bottom: 92,
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  color: Colors.black87,
-                  child: Text(_activeSubtitle,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700)),
-                ),
-              ),
-            if (ready)
-              Positioned(
-                left: 24,
-                right: 24,
-                bottom: 18,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    VideoProgressIndicator(
-                      player,
-                      allowScrubbing: true,
-                      colors: const VideoProgressColors(
-                        playedColor: Color(0xFFB68CFF),
-                        bufferedColor: Colors.white38,
-                        backgroundColor: Colors.white24,
-                      ),
+                        style: const TextStyle(color: Colors.white))),
+              if (busy)
+                const Center(child: CircularProgressIndicator(color: Colors.white)),
+              if (_activeSubtitle.isNotEmpty)
+                Positioned(left: 24, right: 24, bottom: _tvControlsVisible ? 112 : 34,
+                  child: IgnorePointer(child: Container(
+                    padding: const EdgeInsets.all(10), color: Colors.black87,
+                    child: Text(_activeSubtitle, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 22,
+                        fontWeight: FontWeight.w700)),
+                  ))),
+              if (ready && _tvControlsVisible)
+                Positioned.fill(child: IgnorePointer(
+                  ignoring: false,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black.withValues(alpha:.58), Colors.transparent,
+                          Colors.transparent, Colors.black.withValues(alpha:.72)],
+                        stops: const [0,.25,.58,1]),
                     ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    child: Column(
                       children: [
-                        IconButton(
-                          tooltip: 'رجوع 30 ثانية',
-                          onPressed: () => player.seekTo(Duration(
-                            milliseconds: (player.value.position.inMilliseconds - 30000)
-                                .clamp(0, player.value.duration.inMilliseconds),
-                          )),
-                          icon: const Icon(Icons.replay_30,
-                              color: Colors.white, size: 32),
-                        ),
-                        IconButton(
-                          tooltip: 'تشغيل وإيقاف',
-                          onPressed: () {
-                            if (player.value.isPlaying) {
-                              player.pause();
-                              _saveProgress(force: true);
-                            } else {
-                              player.play();
-                            }
-                            setState(() {});
-                          },
-                          icon: Icon(
-                            player.value.isPlaying
-                                ? Icons.pause_circle
-                                : Icons.play_circle,
-                            color: Colors.white,
-                            size: 42,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'تقديم 30 ثانية',
-                          onPressed: () => player.seekTo(Duration(
-                            milliseconds: (player.value.position.inMilliseconds + 30000)
-                                .clamp(0, player.value.duration.inMilliseconds),
-                          )),
-                          icon: const Icon(Icons.forward_30,
-                              color: Colors.white, size: 32),
-                        ),
-                        PopupMenuButton<double>(
-                          tooltip: 'سرعة التشغيل',
-                          onSelected: (value) {
-                            speed = value;
-                            player.setPlaybackSpeed(value);
-                            setState(() {});
-                          },
-                          itemBuilder: (_) => <double>[
-                            .5, .75, 1, 1.25, 1.5, 1.75, 2
-                          ].map((value) => PopupMenuItem<double>(
-                            value: value,
-                            child: Text('${value}x'),
-                          )).toList(),
-                        ),
+                        Padding(padding: const EdgeInsets.fromLTRB(22,16,22,4),
+                          child: Row(children: [
+                            const Icon(Icons.movie,color: Color(0xFFB68CFF),size:25),
+                            const SizedBox(width:10),
+                            Expanded(child: Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
+                              style: const TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.w800))),
+                            IconButton(tooltip:'إخفاء أدوات التحكم',onPressed:_toggleTvControls,
+                              icon:const Icon(Icons.visibility_off,color:Colors.white)),
+                          ])),
+                        const Spacer(),
+                        Padding(padding: const EdgeInsets.fromLTRB(28,0,28,18),
+                          child: Column(mainAxisSize:MainAxisSize.min,children:[
+                            VideoProgressIndicator(player,allowScrubbing:true,
+                              colors:const VideoProgressColors(playedColor:Color(0xFFB68CFF),
+                                bufferedColor:Colors.white38,backgroundColor:Colors.white24)),
+                            const SizedBox(height:8),
+                            Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+                              IconButton(tooltip:'رجوع 30 ثانية',onPressed:()=>player.seekTo(Duration(
+                                milliseconds:(player.value.position.inMilliseconds-30000).clamp(0,player.value.duration.inMilliseconds))),
+                                icon:const Icon(Icons.replay_30,color:Colors.white,size:34)),
+                              IconButton(tooltip:'تشغيل وإيقاف',onPressed:(){
+                                if(player.value.isPlaying){player.pause();_saveProgress(force:true);}else{player.play();}
+                                setState((){});_scheduleTvControlsHide();
+                              },icon:Icon(player.value.isPlaying?Icons.pause_circle:Icons.play_circle,
+                                color:Colors.white,size:48)),
+                              IconButton(tooltip:'تقديم 30 ثانية',onPressed:()=>player.seekTo(Duration(
+                                milliseconds:(player.value.position.inMilliseconds+30000).clamp(0,player.value.duration.inMilliseconds))),
+                                icon:const Icon(Icons.forward_30,color:Colors.white,size:34)),
+                              PopupMenuButton<double>(tooltip:'سرعة التشغيل',
+                                onSelected:(value){speed=value;player.setPlaybackSpeed(value);setState((){});_scheduleTvControlsHide();},
+                                itemBuilder:(_)=><double>[.5,.75,1,1.25,1.5,1.75,2]
+                                  .map((value)=>PopupMenuItem(value:value,child:Text('${value}x'))).toList(),
+                                icon:const Icon(Icons.speed,color:Colors.white)),
+                            ]),
+                            const Text('اضغط OK مرة لإظهار الأدوات، ومرة ثانية لإخفائها',
+                              style:TextStyle(color:Colors.white70,fontSize:12)),
+                          ])),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            if (error != null && !busy)
-              Positioned(
-                top: 20,
-                left: 20,
-                right: 20,
-                child: Text(error!,
-                    style: const TextStyle(color: Colors.redAccent),
-                    textAlign: TextAlign.center),
-              ),
-          ],
+                  ),
+                )),
+              if (error != null && !busy)
+                Positioned(top:20,left:20,right:20,child:Text(error!,
+                  style:const TextStyle(color:Colors.redAccent),textAlign:TextAlign.center)),
+            ],
+          ),
         ),
       ),
     );
