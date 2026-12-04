@@ -159,7 +159,7 @@ class CinemaTitleV68 extends StatelessWidget{
  Future<void> _editEpisode(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> episode)async{
   final d=episode.data(),t=TextEditingController(text:(d['title']??'').toString()),u=TextEditingController(text:(d['sourceUrl']??'').toString()),sub=TextEditingController(text:(d['subtitleUrl']??'').toString()),season=TextEditingController(text:(d['season']??1).toString()),number=TextEditingController(text:(d['episode']??1).toString());
   final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('تعديل الحلقة ومصدرها'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:t,decoration:const InputDecoration(labelText:'اسم الحلقة')),TextField(controller:season,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'الموسم')),TextField(controller:number,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'رقم الحلقة')),TextField(controller:u,decoration:const InputDecoration(labelText:'رابط التشغيل')),TextField(controller:sub,decoration:const InputDecoration(labelText:'رابط الترجمة'))])),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))]));
-  if(ok==true){final url=u.text.trim(),subtitle=sub.text.trim();if(t.text.trim().isEmpty||(url.isNotEmpty&&!_isHttpUrl(url))||(subtitle.isNotEmpty&&!_isHttpUrl(subtitle))){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('تحقق من الاسم والروابط')));}else{await episode.reference.update({'title':t.text.trim(),'season':int.tryParse(season.text)??1,'episode':int.tryParse(number.text)??1,'sourceUrl':url,'subtitleUrl':subtitle,'updatedAt':FieldValue.serverTimestamp()});}}
+  if(ok==true){final url=u.text.trim(),subtitle=sub.text.trim();if(t.text.trim().isEmpty||(url.isNotEmpty&&!_isHttpUrl(url))||(subtitle.isNotEmpty&&!_isHttpUrl(subtitle))){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('تحقق من الاسم والروابط')));}else{await episode.reference.update({'title':t.text.trim(),'season':int.tryParse(season.text)??1,'episode':int.tryParse(number.text)??1,'sourceUrl':url,'subtitleUrl':subtitle});}}
   t.dispose();u.dispose();sub.dispose();season.dispose();number.dispose();
  }
  Future<void> _deleteEpisode(BuildContext c,QueryDocumentSnapshot<Map<String,dynamic>> episode)async{
@@ -489,7 +489,7 @@ class _AdminIndexState extends State<_AdminIndex>{
   if(ok!=true)return;
   try{
    final parent=doc.reference;
-   for(final subName in ['episodes','ratings','comments']){
+   for(final subName in ['episodes','comments']){
     final col=parent.collection(subName);
     while(true){final page=await col.limit(400).get();if(page.docs.isEmpty)break;final batch=FirebaseFirestore.instance.batch();for(final item in page.docs){batch.delete(item.reference);}await batch.commit();if(page.docs.length<400)break;}
    }
