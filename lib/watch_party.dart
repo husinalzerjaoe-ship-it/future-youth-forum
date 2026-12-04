@@ -886,7 +886,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
         if (_room['sourceType'] != 'web')
           LayoutBuilder(builder: (context, constraints) {
             final playerHeight = (MediaQuery.of(context).size.width * .68)
-                .clamp(300.0, MediaQuery.of(context).size.height * .52);
+                .clamp(300.0, MediaQuery.of(context).size.height * .52).toDouble();
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _togglePlayerControls,
