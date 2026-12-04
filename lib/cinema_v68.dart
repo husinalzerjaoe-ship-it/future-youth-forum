@@ -145,7 +145,7 @@ class _LibraryState extends State<_Library>{
            Text((x['title']??'عمل بدون عنوان').toString(),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),
            const SizedBox(height:3),Text('${(x['type']??'فيلم')} • ${(x['year']??'غير محدد')}',style:const TextStyle(color:Colors.white60,fontSize:11)),
           ])),
-         ])));
+         ]))));
         },
        )),
       ]);
