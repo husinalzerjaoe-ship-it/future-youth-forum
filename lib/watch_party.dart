@@ -12,6 +12,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
+import 'package:http/http.dart' as http;
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'media_upload_service.dart';
@@ -119,6 +120,8 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
         'roomType': widget.cinemaMode ? 'cinema' : 'watch',
         if (widget.cinemaMode) 'contentTitle': _name.text.trim(),
         'url': raw,
+        'masterUrl': raw,
+        'selectedQuality': 'تلقائي',
         'sourceType': sourceType,
         if (videoId != null) 'videoId': videoId,
         'hostUid': _uid,
@@ -323,6 +326,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
   String? _roomVoicePath;
   bool _sendingChat = false;
   double _playbackSpeed = 1.0;
+  List<Map<String, String>> _qualityOptions = <Map<String, String>>[];
+  String _selectedQuality = 'تلقائي';
   String get _uid => FirebaseAuth.instance.currentUser!.uid;
   bool get _isHost => _room['hostUid'] == _uid;
   bool get _isYoutube => _room['sourceType'] == 'youtube';
@@ -401,6 +406,12 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     _youtube = null; _video = null;
     final url = data['url'] as String? ?? '';
     _loadedUrl = url;
+    _selectedQuality = (data['selectedQuality'] ?? 'تلقائي').toString();
+    _qualityOptions = <Map<String, String>>[];
+    final master = (data['masterUrl'] ?? url).toString();
+    if (data['sourceType'] == 'direct' && master.toLowerCase().contains('.m3u8')) {
+      _qualityOptions = await _discoverHlsQualities(master);
+    }
     if (data['sourceType'] == 'web') { if (mounted) setState(() => _error = null); return; }
     try {
       if (data['sourceType'] == 'youtube') {
@@ -597,7 +608,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     final type = id != null ? 'youtube' : _isDirectVideoUrl(uri) ? 'direct' : 'web';
     try {
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
-        'url': raw, 'sourceType': type, 'videoId': id,
+        'url': raw, 'masterUrl': raw, 'selectedQuality': 'تلقائي', 'sourceType': type, 'videoId': id,
         'status': 'paused', 'positionSeconds': 0,
         'updatedAt': FieldValue.serverTimestamp(), 'controlUid': _uid,
       });
@@ -608,6 +619,70 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     final uri = Uri.tryParse(_room['url'] as String? ?? '');
     if (uri != null && uri.hasScheme) await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
+  Future<List<Map<String, String>>> _discoverHlsQualities(String rawUrl) async {
+    try {
+      final uri = Uri.parse(rawUrl);
+      final response = await http.get(uri).timeout(const Duration(seconds: 12));
+      if (response.statusCode < 200 || response.statusCode >= 300) return <Map<String, String>>[];
+      final lines = const LineSplitter().convert(response.body);
+      final result = <Map<String, String>>[];
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trim();
+        if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
+        var next = i + 1;
+        while (next < lines.length && (lines[next].trim().isEmpty || lines[next].trim().startsWith('#'))) { next++; }
+        if (next >= lines.length) continue;
+        final resolution = RegExp(r'RESOLUTION=\d+x(\d+)', caseSensitive: false).firstMatch(line)?.group(1);
+        final bandwidth = RegExp(r'BANDWIDTH=(\d+)', caseSensitive: false).firstMatch(line)?.group(1);
+        final height = resolution == null ? null : int.tryParse(resolution);
+        final label = height != null ? '${height}p' : bandwidth != null ? '${(int.parse(bandwidth) / 1000000).toStringAsFixed(1)} Mbps' : 'جودة متاحة';
+        result.add(<String, String>{'label': label, 'url': uri.resolve(lines[next].trim()).toString()});
+      }
+      result.sort((a, b) => (int.tryParse(b['label']!.replaceAll('p', '')) ?? 0).compareTo(int.tryParse(a['label']!.replaceAll('p', '')) ?? 0));
+      return result;
+    } catch (_) {
+      return <Map<String, String>>[];
+    }
+  }
+
+  Future<void> _selectQuality(Map<String, String> quality) async {
+    if (!_isHost) {
+      if (mounted) setState(() => _error = 'اختيار الجودة متاح لمضيف الغرفة حتى تبقى الجودة موحدة للجميع.');
+      return;
+    }
+    final master = (_room['masterUrl'] ?? _room['url'] ?? '').toString();
+    if (quality['url'] == null || master.isEmpty) return;
+    try {
+      await _watchDb.collection('watchRooms').doc(widget.roomId).update({
+        'masterUrl': master,
+        'url': quality['url'],
+        'selectedQuality': quality['label'] ?? 'تلقائي',
+        'status': 'paused',
+        'positionSeconds': await _currentPosition(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'controlUid': _uid,
+      });
+      if (mounted) setState(() => _selectedQuality = quality['label'] ?? 'تلقائي');
+    } catch (_) {
+      if (mounted) setState(() => _error = 'تعذر تغيير الجودة لجميع أعضاء الغرفة.');
+    }
+  }
+
+  Future<void> _seekToPosition(Duration position) async {
+    final duration = _video?.value.duration ?? Duration.zero;
+    final target = position < Duration.zero ? Duration.zero : (position > duration ? duration : position);
+    if (_video?.value.isInitialized == true) await _video!.seekTo(target);
+    await _publish(_room['status'] == 'playing' ? 'playing' : 'paused');
+  }
+
+  String _formatTime(Duration value) {
+    final seconds = value.inSeconds;
+    final h = seconds ~/ 3600;
+    final m = (seconds % 3600) ~/ 60;
+    final sec = seconds % 60;
+    return h > 0 ? '${h}:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}' : '${m}:${sec.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _setPlaybackSpeed(double speed) async {
     try {
       if (_isYoutube && _youtube != null) { await _youtube!.setPlaybackRate(speed); }
@@ -618,7 +693,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
   Future<void> _openFullscreen() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _WatchPartyFullscreenPage(
       youtube: _youtube, video: _video, isYoutube: _isYoutube,
-      onSeek: _seekBy, onToggle: _togglePlayback, onSpeed: _setPlaybackSpeed, speed: _playbackSpeed,
+      onSeek: _seekBy, onSeekTo: _seekToPosition, onToggle: _togglePlayback, onSpeed: _setPlaybackSpeed, speed: _playbackSpeed,
+      qualities: _qualityOptions, selectedQuality: _selectedQuality, onQuality: _selectQuality,
     )));
   }
 
@@ -803,6 +879,43 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
               )),
             )),
         ]),
+        if (_video?.value.isInitialized == true)
+          Card(
+            color: Colors.white.withValues(alpha: .06),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+              child: ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: _video!,
+                builder: (context, value, _) {
+                  final duration = value.duration;
+                  final position = value.position > duration ? duration : value.position;
+                  return Column(children: [
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 3.5,
+                        activeTrackColor: _watchBrand,
+                        inactiveTrackColor: Colors.white24,
+                        thumbColor: Colors.white,
+                        overlayColor: _watchBrand.withValues(alpha: .18),
+                      ),
+                      child: Slider(
+                        min: 0,
+                        max: duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1,
+                        value: position.inMilliseconds.clamp(0, duration.inMilliseconds > 0 ? duration.inMilliseconds : 1).toDouble(),
+                        onChanged: (v) => _video!.seekTo(Duration(milliseconds: v.round())),
+                        onChangeEnd: (v) => _publish(_room['status'] == 'playing' ? 'playing' : 'paused'),
+                      ),
+                    ),
+                    Row(children: [
+                      Text(_formatTime(position), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                      const Spacer(),
+                      Text('-${_formatTime(duration - position)}', style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                    ]),
+                  ]);
+                },
+              ),
+            ),
+          ),
         const SizedBox(height: 12),
         if (_room['sourceType'] == 'web') Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: _isHost ? _changeRoomUrl : null, icon: const Icon(Icons.link), label: const Text('تغيير رابط الموقع'))),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -857,6 +970,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
            ]),
           const Padding(padding: EdgeInsets.only(top: 4), child: Text('التحكم بالتشغيل والتقديم متاح لكل أعضاء الغرفة.', style: TextStyle(fontSize: 11))),
           const SizedBox(height: 8),
+          if (_qualityOptions.isNotEmpty) Wrap(alignment: WrapAlignment.center, spacing: 8, children: [const Text('الجودة'), DropdownButton<String>(value: _qualityOptions.any((q) => q['label'] == _selectedQuality) ? _selectedQuality : 'تلقائي', items: [const DropdownMenuItem(value: 'تلقائي', child: Text('تلقائي')), ..._qualityOptions.map((q) => DropdownMenuItem(value: q['label'], child: Text(q['label']!)))], onChanged: (v) { final q = _qualityOptions.where((x) => x['label'] == v).firstOrNull; if (q != null) _selectQuality(q); })]),
           Wrap(alignment: WrapAlignment.center, spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [const Text('سرعة التشغيل'), DropdownButton<double>(value: _playbackSpeed, items: const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((v) => DropdownMenuItem(value: v, child: Text('${v}x'))).toList(), onChanged: (v) { if (v != null) _setPlaybackSpeed(v); }), if (_isHost) TextButton.icon(onPressed: _changeRoomUrl, icon: const Icon(Icons.swap_horiz), label: const Text('الحلقة التالية'))]),
         ]))),
         const SizedBox(height: 8),
@@ -942,29 +1056,95 @@ class _WatchPartyFullscreenPage extends StatefulWidget {
   final VideoPlayerController? video;
   final bool isYoutube;
   final Future<void> Function(int) onSeek;
+  final Future<void> Function(Duration) onSeekTo;
   final Future<void> Function() onToggle;
   final Future<void> Function(double) onSpeed;
   final double speed;
-  const _WatchPartyFullscreenPage({required this.youtube, required this.video, required this.isYoutube, required this.onSeek, required this.onToggle, required this.onSpeed, required this.speed});
+  final List<Map<String, String>> qualities;
+  final String selectedQuality;
+  final Future<void> Function(Map<String, String>) onQuality;
+  const _WatchPartyFullscreenPage({required this.youtube, required this.video, required this.isYoutube, required this.onSeek, required this.onSeekTo, required this.onToggle, required this.onSpeed, required this.speed, required this.qualities, required this.selectedQuality, required this.onQuality});
   @override State<_WatchPartyFullscreenPage> createState() => _WatchPartyFullscreenPageState();
 }
 class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
+  Timer? _hideTimer;
+  bool _controlsVisible = true;
   @override
-  void initState() { super.initState(); SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky); SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]); }
+  void initState() {
+    super.initState();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    _scheduleHide();
+  }
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && (widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing)) setState(() => _controlsVisible = false);
+    });
+  }
+  void _reveal() { if (!_controlsVisible && mounted) setState(() => _controlsVisible = true); _scheduleHide(); }
+  String _time(Duration d) { final s=d.inSeconds; final h=s~/3600; final m=(s%3600)~/60; final sec=s%60; return h>0 ? '${h}:${m.toString().padLeft(2,'0')}:${sec.toString().padLeft(2,'0')}' : '${m}:${sec.toString().padLeft(2,'0')}'; }
   @override
-  void dispose() { SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge); SystemChrome.setPreferredOrientations(DeviceOrientation.values); super.dispose(); }
+  void dispose() {
+    _hideTimer?.cancel();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    super.dispose();
+  }
   @override
-  Widget build(BuildContext context) => Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
-    Positioned.fill(child: Center(child: widget.isYoutube && widget.youtube != null ? YoutubePlayer(controller: widget.youtube!, aspectRatio: 16/9) : widget.video?.value.isInitialized == true ? AspectRatio(aspectRatio: widget.video!.value.aspectRatio, child: VideoPlayer(widget.video!)) : const CircularProgressIndicator())),
-    Positioned(top: 8, right: 8, child: IconButton.filledTonal(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.fullscreen_exit), tooltip: 'إغلاق ملء الشاشة')),
-    Positioned(bottom: 12, left: 12, right: 12, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      IconButton.filledTonal(onPressed: () => widget.onSeek(-30), icon: const Icon(Icons.replay_30)),
-      IconButton.filled(onPressed: widget.onToggle, icon: const Icon(Icons.play_arrow)),
-      IconButton.filledTonal(onPressed: () => widget.onSeek(30), icon: const Icon(Icons.forward_30)),
-      const SizedBox(width: 14),
-      DropdownButton<double>(value: widget.speed, dropdownColor: Colors.black87, style: const TextStyle(color: Colors.white), items: const [0.5,0.75,1.0,1.25,1.5,2.0].map((v) => DropdownMenuItem(value:v, child: Text('${v}x'))).toList(), onChanged: (v) { if(v!=null) widget.onSpeed(v); }),
-    ])),
-  ])));
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _reveal,
+      child: Stack(fit: StackFit.expand, children: [
+        Center(child: widget.isYoutube && widget.youtube != null
+          ? YoutubePlayer(controller: widget.youtube!, aspectRatio: 16/9)
+          : widget.video?.value.isInitialized == true
+            ? FittedBox(fit: BoxFit.contain, child: SizedBox(width: MediaQuery.of(context).size.height * widget.video!.value.aspectRatio, height: MediaQuery.of(context).size.height, child: VideoPlayer(widget.video!)))
+            : const CircularProgressIndicator()),
+        if (_controlsVisible) ...[
+          Positioned(top: 0, left: 0, right: 0, child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 22, 18, 14),
+            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter,end: Alignment.bottomCenter,colors:[Colors.black87,Colors.transparent])),
+            child: Row(children: [
+              IconButton.filledTonal(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.fullscreen_exit), tooltip: 'إغلاق ملء الشاشة'),
+              const Spacer(),
+              const Text('مشاهدة متزامنة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+            ]),
+          )),
+          Positioned(bottom: 0, left: 0, right: 0, child: Container(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
+            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter,end: Alignment.topCenter,colors:[Colors.black87,Colors.transparent])),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (!widget.isYoutube && widget.video?.value.isInitialized == true)
+                ValueListenableBuilder<VideoPlayerValue>(valueListenable: widget.video!, builder: (context,value,_) {
+                  final duration=value.duration; final pos=value.position>duration?duration:value.position;
+                  return Column(children: [
+                    SliderTheme(data: SliderTheme.of(context).copyWith(trackHeight:4,activeTrackColor:_watchBrand,inactiveTrackColor:Colors.white38,thumbColor:Colors.white,overlayColor:_watchBrand.withValues(alpha:.2)),
+                      child: Slider(min:0,max:duration.inMilliseconds>0?duration.inMilliseconds.toDouble():1,value:pos.inMilliseconds.clamp(0,duration.inMilliseconds>0?duration.inMilliseconds:1).toDouble(),onChanged:(v)=>widget.video!.seekTo(Duration(milliseconds:v.round())),onChangeEnd:(v)=>widget.onSeekTo(Duration(milliseconds:v.round())))),
+                    Row(children:[Text(_time(pos),style:const TextStyle(color:Colors.white,fontSize:12)),const Spacer(),Text('-${_time(duration-pos)}',style:const TextStyle(color:Colors.white,fontSize:12))]),
+                  ]);
+                }),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                IconButton.filledTonal(onPressed: () => widget.onSeek(-30), icon: const Icon(Icons.replay_30)),
+                const SizedBox(width:18),
+                IconButton.filled(onPressed: () { widget.onToggle(); _scheduleHide(); }, icon: Icon(widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing ? Icons.pause : Icons.play_arrow), iconSize:32),
+                const SizedBox(width:18),
+                IconButton.filledTonal(onPressed: () => widget.onSeek(30), icon: const Icon(Icons.forward_30)),
+                const SizedBox(width:20),
+                DropdownButton<double>(value:widget.speed,dropdownColor:Colors.black87,style:const TextStyle(color:Colors.white),items:const [0.5,0.75,1.0,1.25,1.5,2.0].map((v)=>DropdownMenuItem(value:v,child:Text('${v}x'))).toList(),onChanged:(v){if(v!=null)widget.onSpeed(v);}),
+                if(widget.qualities.isNotEmpty) ...[
+                  const SizedBox(width:12),
+                  PopupMenuButton<String>(tooltip:'جودة الفيديو',color:const Color(0xFF252525),onSelected:(label){final q=widget.qualities.where((x)=>x['label']==label).firstOrNull;if(q!=null)widget.onQuality(q);},itemBuilder:(_)=>widget.qualities.map((q)=>PopupMenuItem(value:q['label'],child:Text(q['label']!,style:const TextStyle(color:Colors.white)))).toList(),child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[const Icon(Icons.hd,color:Colors.white),const SizedBox(width:4),Text(widget.selectedQuality,style:const TextStyle(color:Colors.white))]))),
+                ],
+              ]),
+            ]),
+          )),
+        ],
+      ]),
+    ),
+  );
 }
 
  
