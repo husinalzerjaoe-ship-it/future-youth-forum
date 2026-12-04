@@ -52,12 +52,13 @@ class _Library extends StatefulWidget{
 }
 class _LibraryState extends State<_Library>{
  final search=TextEditingController();
+ final FocusNode _tvFirstPosterFocus=FocusNode(debugLabel:'LoveVerse first movie poster');
  String type='الكل';
  bool adultUnlocked=false,onlyFavorites=false;
  static const types=['الكل','فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'];
  String query='';
  @override void initState(){super.initState();onlyFavorites=widget.favoritesOnly;}
- @override void dispose(){search.dispose();super.dispose();}
+ @override void dispose(){search.dispose();_tvFirstPosterFocus.dispose();super.dispose();}
  Future<void> _unlockAdults() async{
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:const Text('فتح تصنيف +18'),
@@ -99,9 +100,18 @@ class _LibraryState extends State<_Library>{
        return true;
       }).toList()..sort((a,b)=>(b.data()['year']??'').toString().compareTo((a.data()['year']??'').toString()));
       return Column(children:[
-       Padding(padding:const EdgeInsets.fromLTRB(12,10,12,5),child:TextField(
-        controller:search,onChanged:(v)=>setState(()=>query=v),
-        decoration:InputDecoration(hintText:'ابحث باسم الفيلم أو المسلسل أو الأنمي',prefixIcon:const Icon(Icons.search),suffixIcon:query.isEmpty?null:IconButton(onPressed:(){setState((){search.clear();query='';});},icon:const Icon(Icons.close)),filled:true,fillColor:const Color(0xFF242039),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)),
+       Padding(padding:const EdgeInsets.fromLTRB(12,10,12,5),child:Focus(
+        onKeyEvent:(node,event){
+         if(widget.tvMode && event is KeyDownEvent && event.logicalKey==LogicalKeyboardKey.arrowDown){
+          _tvFirstPosterFocus.requestFocus();
+          return KeyEventResult.handled;
+         }
+         return KeyEventResult.ignored;
+        },
+        child:TextField(
+         controller:search,onChanged:(v)=>setState(()=>query=v),
+         decoration:InputDecoration(hintText:'ابحث باسم الفيلم أو المسلسل أو الأنمي',prefixIcon:const Icon(Icons.search),suffixIcon:query.isEmpty?null:IconButton(onPressed:(){setState((){search.clear();query='';});},icon:const Icon(Icons.close)),filled:true,fillColor:const Color(0xFF242039),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none)),
+        ),
        )),
        SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8),children:[
         ...types.map((x)=>Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:ChoiceChip(label:Text(x),selected:type==x,onSelected:(_)=>setState(()=>type=x)))),
@@ -121,7 +131,9 @@ class _LibraryState extends State<_Library>{
          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: widget.tvMode ? 5 : 2, childAspectRatio: widget.tvMode ? 0.82 : 0.66, crossAxisSpacing: widget.tvMode ? 14.0 : 9.0, mainAxisSpacing: widget.tvMode ? 14.0 : 9.0),
         itemBuilder:(c,i){
          final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString(),isFav=favoriteIds.contains(d.id),adult=(x['ageRating']??'عام')=='18+';
-         return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(onTap:()=>_details(c,d,tvMode:widget.tvMode),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+         return Focus(
+          focusNode:widget.tvMode&&i==0?_tvFirstPosterFocus:null,
+          child:Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(autofocus:widget.tvMode&&i==0,onTap:()=>_details(c,d,tvMode:widget.tvMode),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Expanded(child:Stack(fit:StackFit.expand,children:[
            p.startsWith('https://')?Image.network(p,fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback(),
            Positioned(top:6,left:6,child:IconButton.filledTonal(onPressed:()=>_toggleFavorite(d.id,x),icon:Icon(isFav?Icons.favorite:Icons.favorite_border,color:isFav?Colors.pinkAccent:Colors.white),tooltip:isFav?'إزالة من المفضلة':'أضف للمفضلة')),
