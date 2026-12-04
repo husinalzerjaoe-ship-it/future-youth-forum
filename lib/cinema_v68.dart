@@ -261,7 +261,7 @@ class _CinemaPlayerV68State extends State<CinemaPlayerV68>{VideoPlayerController
       body: Focus(
         focusNode: _tvPlayerFocus,
         autofocus: true,
-        onKeyEvent: (node,event) { if(event is KeyDownEvent){_revealTvControls();} return KeyEventResult.ignored; },
+        onKeyEvent: (node,event) { _revealTvControls(); return KeyEventResult.ignored; },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _revealTvControls,
