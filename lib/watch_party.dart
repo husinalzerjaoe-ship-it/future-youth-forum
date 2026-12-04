@@ -311,6 +311,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
   VideoPlayerController? _video;
   YoutubePlayerController? _youtube;
   Timer? _syncTimer;
+  Timer? _playerControlsTimer;
+  bool _showPlayerControls = true;
   String? _loadedUrl;
   String? _error;
   bool _applyingRemote = false;
@@ -819,6 +821,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
   @override
   void dispose() {
     _syncTimer?.cancel();
+    _playerControlsTimer?.cancel();
     _roomSub?.cancel();
     _chatText.dispose();
     _roomRecorder.dispose();
@@ -828,6 +831,23 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     _youtube?.close();
     _video?.dispose();
     super.dispose();
+  }
+
+  void _revealPlayerControls() {
+    _playerControlsTimer?.cancel();
+    if (mounted) setState(() => _showPlayerControls = true);
+    _playerControlsTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _showPlayerControls = false);
+    });
+  }
+
+  void _togglePlayerControls() {
+    if (_showPlayerControls) {
+      _playerControlsTimer?.cancel();
+      setState(() => _showPlayerControls = false);
+    } else {
+      _revealPlayerControls();
+    }
   }
 
   @override
@@ -863,59 +883,98 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
           )),
         ),
         if (_room['sourceType'] == 'web') Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [const Icon(Icons.public, size: 42), const Text('موقع مشاهدة خارجي'), const SizedBox(height: 8), const Text('افتحوا الموقع على أجهزتكم. بعض المواقع لا تسمح بالمزامنة داخل التطبيقات.'), FilledButton.icon(onPressed: _openRoomWebsite, icon: const Icon(Icons.open_in_browser), label: const Text('فتح الموقع'))]))),
-        if (_room['sourceType'] != 'web') Stack(children: [
-          if (_youtube != null) YoutubePlayer(controller: _youtube!, aspectRatio: 16 / 9)
-          else if (_video?.value.isInitialized == true)
-            AspectRatio(aspectRatio: _video!.value.aspectRatio, child: VideoPlayer(_video!))
-          else const AspectRatio(aspectRatio: 16 / 9, child: Center(child: CircularProgressIndicator())),
-          Positioned(top: 8, left: 8, child: IconButton.filled(onPressed: _openFullscreen, tooltip: 'ملء الشاشة', icon: const Icon(Icons.fullscreen))),
-          if (!_isHost && !_viewerPlaybackUnlocked && (_youtube != null || _video?.value.isInitialized == true))
-            Positioned.fill(child: Material(
-              color: Colors.black54,
-              child: Center(child: FilledButton.icon(
-                onPressed: _enableViewerPlayback,
-                icon: const Icon(Icons.touch_app_rounded),
-                label: const Text('اضغط لتفعيل المشاهدة المتزامنة'),
-              )),
-            )),
-        ]),
-        if (_video?.value.isInitialized == true)
-          Card(
-            color: Colors.white.withValues(alpha: .06),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-              child: ValueListenableBuilder<VideoPlayerValue>(
-                valueListenable: _video!,
-                builder: (context, value, _) {
-                  final duration = value.duration;
-                  final position = value.position > duration ? duration : value.position;
-                  return Column(children: [
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 3.5,
-                        activeTrackColor: _watchBrand,
-                        inactiveTrackColor: Colors.white24,
-                        thumbColor: Colors.white,
-                        overlayColor: _watchBrand.withValues(alpha: .18),
-                      ),
-                      child: Slider(
-                        min: 0,
-                        max: duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1,
-                        value: position.inMilliseconds.clamp(0, duration.inMilliseconds > 0 ? duration.inMilliseconds : 1).toDouble(),
-                        onChanged: (v) => _video!.seekTo(Duration(milliseconds: v.round())),
-                        onChangeEnd: (v) => _publish(_room['status'] == 'playing' ? 'playing' : 'paused'),
-                      ),
+        if (_room['sourceType'] != 'web')
+          LayoutBuilder(builder: (context, constraints) {
+            final playerHeight = (MediaQuery.of(context).size.width * .68)
+                .clamp(300.0, MediaQuery.of(context).size.height * .52);
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _togglePlayerControls,
+              child: SizedBox(
+                width: double.infinity,
+                height: playerHeight,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(fit: StackFit.expand, children: [
+                    Container(color: Colors.black,
+                      child: _youtube != null
+                        ? Center(child: YoutubePlayer(controller: _youtube!, aspectRatio: 16 / 9))
+                        : _video?.value.isInitialized == true
+                          ? FittedBox(fit: BoxFit.contain, child: SizedBox(
+                              width: playerHeight * _video!.value.aspectRatio,
+                              height: playerHeight,
+                              child: VideoPlayer(_video!),
+                            ))
+                          : const Center(child: CircularProgressIndicator()),
                     ),
-                    Row(children: [
-                      Text(_formatTime(position), style: const TextStyle(fontSize: 11, color: Colors.white70)),
-                      const Spacer(),
-                      Text('-${_formatTime(duration - position)}', style: const TextStyle(fontSize: 11, color: Colors.white70)),
-                    ]),
-                  ]);
-                },
+                    if (_showPlayerControls)
+                      Positioned.fill(child: DecoratedBox(
+                        decoration: const BoxDecoration(gradient: LinearGradient(
+                          begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                          colors: [Colors.black54, Colors.transparent, Colors.black87],
+                          stops: [0, .45, 1],
+                        )),
+                        child: Stack(children: [
+                          Positioned(top: 6, left: 6, child: IconButton.filledTonal(
+                            onPressed: _openFullscreen,
+                            tooltip: 'ملء الشاشة',
+                            icon: const Icon(Icons.fullscreen, size: 27),
+                          )),
+                          if (_video?.value.isInitialized == true)
+                            Positioned(left: 12, right: 12, bottom: 8,
+                              child: ValueListenableBuilder<VideoPlayerValue>(
+                                valueListenable: _video!,
+                                builder: (context, value, _) {
+                                  final duration = value.duration;
+                                  final position = value.position > duration ? duration : value.position;
+                                  final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+                                  return Column(mainAxisSize: MainAxisSize.min, children: [
+                                    Row(children: [
+                                      Text(_formatTime(position), style: const TextStyle(color: Colors.white, fontSize: 12, shadows: [Shadow(blurRadius: 4, color: Colors.black)])),
+                                      const Spacer(),
+                                      Text('-${_formatTime(duration - position)}', style: const TextStyle(color: Colors.white, fontSize: 12, shadows: [Shadow(blurRadius: 4, color: Colors.black)])),
+                                    ]),
+                                    SliderTheme(
+                                      data: SliderTheme.of(context).copyWith(
+                                        trackHeight: 4,
+                                        activeTrackColor: _watchBrand,
+                                        inactiveTrackColor: Colors.white54,
+                                        thumbColor: Colors.white,
+                                        overlayColor: _watchBrand.withValues(alpha: .22),
+                                      ),
+                                      child: Slider(
+                                        min: 0,
+                                        max: maxMs.toDouble(),
+                                        value: position.inMilliseconds.clamp(0, maxMs).toDouble(),
+                                        onChanged: (v) => _video!.seekTo(Duration(milliseconds: v.round())),
+                                        onChangeEnd: (v) => _publish(_room['status'] == 'playing' ? 'playing' : 'paused'),
+                                      ),
+                                    ),
+                                    IconButton.filledTonal(
+                                      onPressed: _togglePlayback,
+                                      iconSize: 30,
+                                      icon: Icon(value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                                    ),
+                                  ]);
+                                },
+                              ),
+                            ),
+                        ]),
+                      )),
+                    if (!_isHost && !_viewerPlaybackUnlocked && (_youtube != null || _video?.value.isInitialized == true))
+                      Positioned.fill(child: Material(
+                        color: Colors.black54,
+                        child: Center(child: FilledButton.icon(
+                          onPressed: _enableViewerPlayback,
+                          icon: const Icon(Icons.touch_app_rounded),
+                          label: const Text('اضغط لتفعيل المشاهدة المتزامنة'),
+                        )),
+                      )),
+                  ]),
+                ),
               ),
-            ),
-          ),
+            );
+          }),
         const SizedBox(height: 12),
         if (_room['sourceType'] == 'web') Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: _isHost ? _changeRoomUrl : null, icon: const Icon(Icons.link), label: const Text('تغيير رابط الموقع'))),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
