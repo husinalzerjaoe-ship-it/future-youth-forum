@@ -645,8 +645,6 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     }
   }
 
-  Map<String, String>? _qualityByLabel(String label) { for (final item in _qualityOptions) { if (item['label'] == label) return item; } return null; }
-
   Future<void> _selectQuality(Map<String, String> quality) async {
     if (!_isHost) {
       if (mounted) setState(() => _error = 'اختيار الجودة متاح لمضيف الغرفة حتى تبقى الجودة موحدة للجميع.');
