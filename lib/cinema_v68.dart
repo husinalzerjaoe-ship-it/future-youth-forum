@@ -141,6 +141,15 @@ class _LibraryState extends State<_Library>{
   );
  }
 }
+List<Map<String,String>> _cinemaSources(Map<String,dynamic> data){
+ final raw=data['sources'];final out=<Map<String,String>>[];
+ if(raw is List){for(final item in raw){if(item is Map){final name=(item['name']??'سيرفر').toString().trim(),url=(item['url']??'').toString().trim();if(name.isNotEmpty&&_isHttpUrl(url))out.add({'name':name,'url':url});}}}
+ final legacy=(data['sourceUrl']??'').toString().trim();
+ if(_isHttpUrl(legacy)&&!out.any((x)=>x['url']==legacy))out.insert(0,{'name':(data['sourceName']??'المصدر الأساسي').toString(),'url':legacy});
+ return out;
+}
+bool _looksLikeDirectMedia(String url)=>RegExp(r'\.(mp4|m3u8|m4v|webm|mov|mkv|mpd|ts)(\?|#|$)',caseSensitive:false).hasMatch(url);
+
 class CinemaTitleV68 extends StatelessWidget{
  const CinemaTitleV68({super.key,required this.id,required this.data,this.tvMode=false});final String id;final Map<String,dynamic> data;final bool tvMode;
  CollectionReference<Map<String,dynamic>> get eps=>FirebaseFirestore.instance.collection(_col).doc(id).collection('episodes');
@@ -148,10 +157,18 @@ class CinemaTitleV68 extends StatelessWidget{
  CollectionReference<Map<String,dynamic>> get comments=>FirebaseFirestore.instance.collection(_col).doc(id).collection('comments');
  bool get _isFounder=>FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com';
  Future<void> _editMainSource(BuildContext c)async{
-  final source=TextEditingController(text:(data['sourceUrl']??'').toString()),name=TextEditingController(text:(data['sourceName']??'').toString()),kind=TextEditingController(text:(data['sourceType']??'').toString()),sub=TextEditingController(text:(data['subtitleUrl']??'').toString());
-  final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('تعديل مصدر العمل'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:source,decoration:const InputDecoration(labelText:'رابط التشغيل الجديد')),TextField(controller:name,decoration:const InputDecoration(labelText:'اسم المصدر')),TextField(controller:kind,decoration:const InputDecoration(labelText:'نوع المصدر')),TextField(controller:sub,decoration:const InputDecoration(labelText:'رابط الترجمة (اختياري)'))])),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))]));
-  if(ok==true){final u=source.text.trim(),su=sub.text.trim();if((u.isNotEmpty&&!_isHttpUrl(u))||(su.isNotEmpty&&!_isHttpUrl(su))){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('استخدم رابط HTTP أو HTTPS صحيح')));}else{await FirebaseFirestore.instance.collection(_col).doc(id).update({'sourceUrl':u,'sourceName':name.text.trim(),'sourceType':kind.text.trim(),'subtitleUrl':su,'updatedAt':FieldValue.serverTimestamp()});ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('تم تحديث مصدر العمل')));}}
-  source.dispose();name.dispose();kind.dispose();sub.dispose();
+  final source=TextEditingController(text:(data['sourceUrl']??'').toString()),name=TextEditingController(text:(data['sourceName']??'').toString()),kind=TextEditingController(text:(data['sourceType']??'').toString()),sub=TextEditingController(text:(data['subtitleUrl']??'').toString()),servers=TextEditingController(text:_cinemaSources(data).where((x)=>x['url']!=(data['sourceUrl']??'').toString()).map((x)=>'${x['name']} | ${x['url']}').join('\n'));
+  final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('تعديل مصدر العمل'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:source,decoration:const InputDecoration(labelText:'رابط التشغيل الجديد')),TextField(controller:name,decoration:const InputDecoration(labelText:'اسم المصدر')),TextField(controller:kind,decoration:const InputDecoration(labelText:'نوع المصدر')),TextField(controller:sub,decoration:const InputDecoration(labelText:'رابط الترجمة (اختياري)')),TextField(controller:servers,minLines:3,maxLines:7,decoration:const InputDecoration(labelText:'سيرفرات إضافية — كل سطر: الاسم | الرابط',hintText:'Vidhide | https://...\nVidmoly | https://...\nVipserver | https://...'))])),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حفظ'))]));
+  if(ok==true){final u=source.text.trim(),su=sub.text.trim();final extra=<Map<String,String>>[];for(final line in servers.text.split('\n')){final parts=line.split('|');if(parts.length>=2){final n=parts.first.trim(),link=parts.skip(1).join('|').trim();if(n.isNotEmpty&&_isHttpUrl(link))extra.add({'name':n,'url':link});}}if((u.isNotEmpty&&!_isHttpUrl(u))||(su.isNotEmpty&&!_isHttpUrl(su))||servers.text.split('\n').any((line)=>line.trim().isNotEmpty&&!line.contains('|'))){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('استخدم رابط HTTP أو HTTPS صحيح')));}else{await FirebaseFirestore.instance.collection(_col).doc(id).update({'sourceUrl':u,'sourceName':name.text.trim(),'sourceType':kind.text.trim(),'subtitleUrl':su,'sources':[if(u.isNotEmpty){'name':name.text.trim().isEmpty?'المصدر الأساسي':name.text.trim(),'url':u},...extra],'updatedAt':FieldValue.serverTimestamp()});ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('تم تحديث مصدر العمل')));}}
+  source.dispose();name.dispose();kind.dispose();sub.dispose();servers.dispose();
+ }
+ Future<void> _openCinemaSource(BuildContext c,Map<String,String> source)async{
+  final link=source['url']??'';if(!_isHttpUrl(link))return;
+  if(_looksLikeDirectMedia(link)){
+   await Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:link,title:(data['title']??'').toString(),titleId:id,subtitleUrl:(data['subtitleUrl']??'').toString(),tvMode:tvMode)));
+  }else{
+   await Navigator.push(c,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:link)));
+  }
  }
  Future<void> _removeMainSource(BuildContext c)async{
   final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:const Text('حذف مصدر التشغيل؟'),content:const Text('سيُحذف رابط التشغيل فقط، ويبقى الفيلم وصوره وتقييماته في المكتبة.'),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('حذف المصدر'))]));
@@ -179,9 +196,12 @@ class CinemaTitleV68 extends StatelessWidget{
  ClipRRect(borderRadius:BorderRadius.circular(16),child:AspectRatio(aspectRatio:16/8,child:((data['backdropUrl']??data['posterUrl'])??'').toString().startsWith('https://')?Image.network((data['backdropUrl']??data['posterUrl']).toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>_fallback()):_fallback())),
  Text((data['title']??'').toString(),style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),Text((data['originalTitle']??'').toString()+' • '+(data['year']??'').toString()+' • '+(data['type']??'').toString()),Text((data['description']??'').toString()),
  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:rates.snapshots(),builder:(c,s){final r=s.data?.docs??[];final avg=r.isEmpty?0.0:r.fold<double>(0,(v,d)=>v+((d.data()['score'] as num?)?.toDouble()??0))/r.length;return ListTile(leading:const Icon(Icons.star,color:_gold),title:Text(r.isEmpty?'لا توجد تقييمات':avg.toStringAsFixed(1)+' / 10'),subtitle:Text(r.length.toString()+' تقييم'),trailing:TextButton(onPressed:()=>rate(c),child:const Text('قيّم')));}),
- if(_isHttpUrl((data['sourceUrl']??'').toString()))...[
- FilledButton.icon(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:data['sourceUrl'].toString(),title:(data['title']??'').toString(),titleId:id,subtitleUrl:(data['subtitleUrl']??'').toString(),tvMode:tvMode))),icon:const Icon(Icons.play_arrow),label:const Text('مشاهدة')),
- if(!tvMode)OutlinedButton.icon(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:data['sourceUrl'].toString(),initialName:(data['title']??'').toString(),cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('شاهد مع الأصدقاء'))],
+ if(_cinemaSources(data).isNotEmpty)...[
+ const Padding(padding:EdgeInsets.only(top:14,bottom:8),child:Text('اختر سيرفر المشاهدة',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
+ Wrap(spacing:8,runSpacing:8,children:_cinemaSources(data).map((source)=>FilledButton.tonalIcon(onPressed:()=>_openCinemaSource(c,source),icon:const Icon(Icons.play_circle_outline),label:Text(source['name']??'سيرفر'))).toList()),
+ if(!tvMode&&_cinemaSources(data).any((x)=>_looksLikeDirectMedia(x['url']??'')))OutlinedButton.icon(onPressed:(){final direct=_cinemaSources(data).firstWhere((x)=>_looksLikeDirectMedia(x['url']??''));Navigator.push(c,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:direct['url']!,initialName:(data['title']??'').toString(),cinemaMode:true,forceDirect:true)));},icon:const Icon(Icons.groups),label:const Text('شاهد مع الأصدقاء'))
+ ],
+ if(_isFounder)Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:()=>_editMainSource(c),icon:const Icon(Icons.add_link),label:const Text('إدارة وإضافة سيرفرات'))),
  Row(children:[const Expanded(child:Text('المواسم والحلقات',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),if(FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')TextButton(onPressed:()=>addEpisode(c),child:const Text('إضافة حلقة'))]),
  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:eps.snapshots(),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());final rows=[...s.data!.docs]..sort((a,b){final x=a.data(),y=b.data();final z=((x['season'] as num?)?.toInt()??1).compareTo((y['season'] as num?)?.toInt()??1);return z!=0?z:((x['episode'] as num?)?.toInt()??1).compareTo((y['episode'] as num?)?.toInt()??1);});return Column(children:rows.asMap().entries.map((e){final x=e.value.data();return ListTile(title:Text((x['title']??'حلقة').toString()),subtitle:Text('الموسم '+(x['season']??1).toString()+' • الحلقة '+(x['episode']??e.key+1).toString()),trailing:_isFounder?PopupMenuButton<String>(onSelected:(v){if(v=='edit')_editEpisode(c,e.value);if(v=='delete')_deleteEpisode(c,e.value);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('تعديل رابط الحلقة')),PopupMenuItem(value:'delete',child:Text('حذف الحلقة'))]):null,onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>CinemaPlayerV68(url:(x['sourceUrl']??'').toString(),title:(data['title']??'').toString()+' — '+(x['title']??'').toString(),titleId:id,subtitleUrl:(x['subtitleUrl']??'').toString(),episodes:rows,index:e.key))));}).toList());}),
  Row(children:[const Expanded(child:Text('نقاشات الأعضاء')),TextButton(onPressed:()=>addComment(c),child:const Text('أضف تعليق'))]),
