@@ -645,6 +645,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     }
   }
 
+  Map<String, String>? _qualityByLabel(String label) { for (final item in _qualityOptions) { if (item['label'] == label) return item; } return null; }
+
   Future<void> _selectQuality(Map<String, String> quality) async {
     if (!_isHost) {
       if (mounted) setState(() => _error = 'اختيار الجودة متاح لمضيف الغرفة حتى تبقى الجودة موحدة للجميع.');
@@ -1136,7 +1138,7 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
                 DropdownButton<double>(value:widget.speed,dropdownColor:Colors.black87,style:const TextStyle(color:Colors.white),items:const [0.5,0.75,1.0,1.25,1.5,2.0].map((v)=>DropdownMenuItem(value:v,child:Text('${v}x'))).toList(),onChanged:(v){if(v!=null)widget.onSpeed(v);}),
                 if(widget.qualities.isNotEmpty) ...[
                   const SizedBox(width:12),
-                  PopupMenuButton<String>(tooltip:'جودة الفيديو',color:const Color(0xFF252525),onSelected:(label){final q=widget.qualities.where((x)=>x['label']==label).firstOrNull;if(q!=null)widget.onQuality(q);},itemBuilder:(_)=>widget.qualities.map((q)=>PopupMenuItem(value:q['label'],child:Text(q['label']!,style:const TextStyle(color:Colors.white)))).toList(),child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[const Icon(Icons.hd,color:Colors.white),const SizedBox(width:4),Text(widget.selectedQuality,style:const TextStyle(color:Colors.white))]))),
+                  PopupMenuButton<String>(tooltip:'جودة الفيديو',color:const Color(0xFF252525),onSelected:(label){final q=widget.qualities.where((x)=>x['label']==label).isEmpty ? null : widget.qualities.firstWhere((x)=>x['label']==label);if(q!=null)widget.onQuality(q);},itemBuilder:(_)=>widget.qualities.map((q)=>PopupMenuItem(value:q['label'],child:Text(q['label']!,style:const TextStyle(color:Colors.white)))).toList(),child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[const Icon(Icons.hd,color:Colors.white),const SizedBox(width:4),Text(widget.selectedQuality,style:const TextStyle(color:Colors.white))]))),
                 ],
               ]),
             ]),
