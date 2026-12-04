@@ -338,6 +338,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
   void initState() {
     super.initState();
     _enterRoom();
+    _playerControlsTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _showPlayerControls = false);
+    });
   }
 
   Future<void> _enterRoom() async {
