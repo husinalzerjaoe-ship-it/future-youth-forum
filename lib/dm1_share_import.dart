@@ -15,10 +15,12 @@ class Dm1ShareImport {
       (value) => _handle(value?.toString(), navigatorKey),
       onError: (Object error) => debugPrint('DM1 share stream error: $error'),
     );
-    _method.invokeMethod<String>('getInitialSharedText').then(
-      (value) => _handle(value, navigatorKey),
-    ).catchError((Object error) {
-      debugPrint('DM1 initial share read failed: $error');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _method.invokeMethod<String>('getInitialSharedText').then(
+        (value) => _handle(value, navigatorKey),
+      ).catchError((Object error) {
+        debugPrint('DM1 initial share read failed: $error');
+      });
     });
   }
 
