@@ -79,6 +79,9 @@ import 'sticker_library.dart';
 import 'v74_experience_hub.dart';
 import 'founder_video_rooms.dart';
 import 'tv_home.dart';
+import 'dm1_share_import.dart';
+
+final GlobalKey<NavigatorState> loveVerseNavigatorKey = GlobalKey<NavigatorState>();
 
 const bool kLoveVerseTvBuild = bool.fromEnvironment('LOVEVERSE_TV');
 
@@ -290,6 +293,7 @@ class _FutureYouthAppState extends State<FutureYouthApp> {
     v17CompactCardsNotifier.addListener(_visualPreferencesChanged);
     _loadVisualPreferences();
     _v55Notifications.start();
+    if (!kLoveVerseTvBuild) Dm1ShareImport.start(loveVerseNavigatorKey);
   }
 
   void _visualPreferencesChanged() {
@@ -342,6 +346,7 @@ class _FutureYouthAppState extends State<FutureYouthApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: loveVerseNavigatorKey,
     debugShowCheckedModeBanner: false,
     title: 'LoveVerse',
     themeMode: ThemeMode.dark,
