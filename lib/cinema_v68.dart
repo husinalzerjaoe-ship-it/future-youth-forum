@@ -562,72 +562,71 @@ class _MyCimaProbePage extends StatefulWidget {
 }
 class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  final url=TextEditingController(text:'https://vid.mycima.cc/play.php?vid=dbb5cdfdf');
- bool busy=false;
+ bool busy=false,saving=false;
  String? error,title,description,poster;
  List<Map<String,String>> episodes=[];
  int? statusCode;
- String _clean(String value)=>value.replaceAll(RegExp(r'<[^>]*>'),' ').replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&nbsp;',' ').replaceAll(RegExp(r'\s+'),' ').trim();
+ String _clean(String v)=>v.replaceAll(RegExp(r'<[^>]*>'),' ').replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&nbsp;',' ').replaceAll(RegExp(r'\\s+'),' ').trim();
  String? _meta(String html,String key) {
   final k=RegExp.escape(key);
-  final patterns=[
-   RegExp('<meta[^>]*(?:property|name)=["\\x27]$k["\\x27][^>]*content=["\\x27]([^"\\x27]*)["\\x27]',caseSensitive:false),
-   RegExp('<meta[^>]*content=["\\x27]([^"\\x27]*)["\\x27][^>]*(?:property|name)=["\\x27]$k["\\x27]',caseSensitive:false),
-  ];
-  for(final p in patterns){final m=p.firstMatch(html);if(m!=null)return _clean(m.group(1)??'');}
+  for(final p in [RegExp('<meta[^>]*(?:property|name)=["\\x27]'+k+'["\\x27][^>]*content=["\\x27]([^"\\x27]*)["\\x27]',caseSensitive:false),RegExp('<meta[^>]*content=["\\x27]([^"\\x27]*)["\\x27][^>]*(?:property|name)=["\\x27]'+k+'["\\x27]',caseSensitive:false)]){final m=p.firstMatch(html);if(m!=null)return _clean(m.group(1)??'');}
   return null;
+ }
+ String? _vid(String value)=>Uri.tryParse(value)?.queryParameters['vid'];
+ Future<Map<String,dynamic>> _readPage(Uri page) async {
+  final response=await http.get(page,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36','Accept':'text/html,application/xhtml+xml'}).timeout(const Duration(seconds:20));
+  if(response.statusCode<200||response.statusCode>=300)throw Exception('تعذرت قراءة الصفحة ('+response.statusCode.toString()+'). لم يتم تجاوز حماية الموقع.');
+  final html=utf8.decode(response.bodyBytes,allowMalformed:true);
+  var foundTitle=_meta(html,'og:title')??_meta(html,'twitter:title');
+  if(foundTitle==null||foundTitle.isEmpty)foundTitle=_clean(RegExp(r'<h1[^>]*>([\\s\\S]*?)</h1>',caseSensitive:false).firstMatch(html)?.group(1)??'');
+  final foundDescription=_meta(html,'og:description')??_meta(html,'description')??'';
+  final foundPoster=_meta(html,'og:image')??'';
+  final foundEpisodes=<Map<String,String>>[];
+  final anchor=RegExp(r'<a\\b[^>]*href=["\\x27]([^"\\x27]*(?:watch|play)\\.php\\?vid=[^"\\x27]+)["\\x27][^>]*>([\\s\\S]*?)</a>',caseSensitive:false);
+  for(final m in anchor.allMatches(html)){
+   final href=page.resolve(m.group(1)!).toString(),label=_clean(m.group(2)??''),id=_vid(href);
+   if(id==null||id.isEmpty||foundEpisodes.any((e)=>e['id']==id))continue;
+   foundEpisodes.add({'id':id,'title':label.isEmpty?'حلقة':label,'url':href});
+  }
+  return {'title':foundTitle??'','description':foundDescription,'poster':foundPoster,'episodes':foundEpisodes};
  }
  Future<void> testPage() async {
   FocusScope.of(context).unfocus();
   final parsed=Uri.tryParse(url.text.trim());
   if(parsed==null||!{'http','https'}.contains(parsed.scheme)||!parsed.host.toLowerCase().endsWith('mycima.cc')){setState(()=>error='أدخل رابط صفحة من نطاق mycima.cc صحيح.');return;}
   setState((){busy=true;error=null;title=null;description=null;poster=null;episodes=[];statusCode=null;});
+  try {final r=await _readPage(parsed);if(!mounted)return;setState((){title=r['title'] as String;description=r['description'] as String;poster=r['poster'] as String;episodes=(r['episodes'] as List).cast<Map<String,String>>();statusCode=200;});}
+  catch(e){if(mounted)setState(()=>error=e.toString().replaceFirst('Exception: ',''));}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> importToLibrary() async {
+  if(title==null||title!.trim().isEmpty){setState(()=>error='افحص الرابط أولاً.');return;}
+  final uid=FirebaseAuth.instance.currentUser?.uid;
+  if(uid==null){setState(()=>error='سجّل الدخول بحساب المؤسس قبل الاستيراد.');return;}
+  final page=Uri.parse(url.text.trim()),id=_vid(url.text.trim());
+  if(id==null||id.isEmpty){setState(()=>error='الرابط لا يحتوي معرّف vid صالحاً.');return;}
+  setState(()=>saving=true);
   try {
-   final response=await http.get(parsed,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36','Accept':'text/html,application/xhtml+xml'}).timeout(const Duration(seconds:20));
-   statusCode=response.statusCode;
-   if(response.statusCode<200||response.statusCode>=300)throw Exception('الموقع ردّ برمز HTTP @@STATUS@@. لم نحاول تجاوز الحماية.'.replaceFirst('@@STATUS@@',response.statusCode.toString()));
-   final html=utf8.decode(response.bodyBytes,allowMalformed:true);
-   var foundTitle=_meta(html,'og:title')??_meta(html,'twitter:title');
-   if(foundTitle==null||foundTitle.isEmpty)foundTitle=_clean(RegExp(r'<h1[^>]*>([\s\S]*?)</h1>',caseSensitive:false).firstMatch(html)?.group(1)??'');
-   final foundDescription=_meta(html,'og:description')??_meta(html,'description')??'';
-   final foundPoster=_meta(html,'og:image')??'';
-   final foundEpisodes=<Map<String,String>>[];
-   final anchor=RegExp(r'<a\b[^>]*href=["\x27]([^"\x27]*watch\.php\?vid=[^"\x27]+)["\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
-   for(final match in anchor.allMatches(html)){
-    final href=parsed.resolve(match.group(1)!).toString();
-    final label=_clean(match.group(2)??'');
-    if(!foundEpisodes.any((e)=>e['url']==href))foundEpisodes.add({'title':label.isEmpty?'حلقة':label,'url':href});
-   }
-   if(!mounted)return;
-   setState((){title=foundTitle??'تعذر العثور على العنوان';description=foundDescription;poster=foundPoster;episodes=foundEpisodes;});
-  } catch(e) {if(mounted)setState(()=>error=e.toString().replaceFirst('Exception: ',''));}
-  finally {if(mounted)setState(()=>busy=false);}
+   final parent=FirebaseFirestore.instance.collection('cinemaCatalog').doc('mycima_'+id);
+   final batch=FirebaseFirestore.instance.batch();
+   final kind=RegExp(r'الحلقة|episode|الموسم',caseSensitive:false).hasMatch(title!)?'مسلسل':'فيلم';
+   batch.set(parent,{'title':title!.replaceAll(RegExp(r'\\s*[-|]\\s*(?:مشاهدة|تحميل).*$'),'').trim(),'originalTitle':title,'type':kind,'year':'','posterUrl':poster??'','backdropUrl':poster??'','description':description??'','sourceUrl':page.toString(),'sourceName':'صفحة MyCima','sourceType':'webpage','sources':[{'name':'صفحة العمل','url':page.toString()}],'ageRating':'عام','status':'published','createdBy':uid,'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,'updatedAt':FieldValue.serverTimestamp(),'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
+   for(var i=0;i<episodes.length;i++){final ep=episodes[i],eid=ep['id']!;batch.set(parent.collection('episodes').doc('mycima_'+eid),{'title':ep['title'],'season':1,'episode':i+1,'sourceUrl':ep['url'],'sources':[{'name':'صفحة الحلقة','url':ep['url']}],'sourceType':'webpage','externalPageUrl':ep['url'],'externalId':eid,'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));}
+   await batch.commit();
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم استيراد بيانات العمل و'+episodes.length.toString()+' صفحة حلقة.')));
+  }catch(e){if(mounted)setState(()=>error='تعذر الحفظ في Firestore: '+e.toString());}
+  finally{if(mounted)setState(()=>saving=false);}
  }
  @override void dispose(){url.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
-  appBar:AppBar(title:const Text('اختبار استيراد MyCima')),
-  body:ListView(padding:const EdgeInsets.all(16),children:[
-   const Text('اختبار قراءة بيانات الصفحة وروابط صفحات الحلقات المتاحة علناً فقط. لا يستخرج روابط الفيديو ولا يتجاوز حماية الموقع.',style:TextStyle(color:Colors.white70)),
-   const SizedBox(height:12),
-   TextField(controller:url,keyboardType:TextInputType.url,decoration:const InputDecoration(labelText:'رابط صفحة الفيلم أو الحلقة')),
-   const SizedBox(height:10),
-   FilledButton.icon(onPressed:busy?null:testPage,icon:const Icon(Icons.search),label:Text(busy?'جارٍ فحص الصفحة...':'فحص الرابط')),
-   if(busy)const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator()),
-   if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.orangeAccent))),
-   if(title!=null)...[
-    const Divider(height:28),
-    Text(title!,style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
-    if(poster!=null&&poster!.startsWith('http'))Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Image.network(poster!,height:180,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const SizedBox.shrink())),
-    if(description!=null&&description!.isNotEmpty)Text(description!),
-    const SizedBox(height:8),
-    Text('استجابة الموقع: HTTP @@CODE@@'.replaceFirst('@@CODE@@',(statusCode??'-').toString())),
-    Text('روابط صفحات الحلقات التي عثر عليها: @@COUNT@@'.replaceFirst('@@COUNT@@',episodes.length.toString())),
-    if(episodes.isEmpty)const Text('لم تظهر روابط حلقات في هذه الصفحة.'),
-    ...episodes.map((e)=>ListTile(dense:true,leading:const Icon(Icons.link),title:Text(e['title']!),subtitle:Text(e['url']!,maxLines:1,overflow:TextOverflow.ellipsis))),
-   ],
-  ]),
- ));
+ @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('استيراد MyCima — الهاتف')),body:ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('ألصق رابط صفحة الفيلم أو الحلقة. يستورد البيانات وروابط صفحات الحلقات الظاهرة علناً فقط. صفحات السيرفر ليست روابط فيديو مباشرة؛ لا يتم تجاوز الحماية أو استخراج تدفقات محمية.',style:TextStyle(color:Colors.white70)),
+  const SizedBox(height:12),TextField(controller:url,keyboardType:TextInputType.url,decoration:const InputDecoration(labelText:'رابط صفحة الفيلم أو الحلقة')),
+  const SizedBox(height:10),FilledButton.icon(onPressed:busy||saving?null:testPage,icon:const Icon(Icons.search),label:Text(busy?'جارٍ الفحص...':'فحص الرابط')),
+  if(busy||saving)const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator()),
+  if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.orangeAccent))),
+  if(title!=null)...[const Divider(height:28),Text(title!,style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),if(poster!=null&&poster!.startsWith('http'))Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Image.network(poster!,height:180,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const SizedBox.shrink())),if(description!=null&&description!.isNotEmpty)Text(description!),Text('استجابة الموقع: HTTP '+(statusCode??0).toString()),Text('صفحات الحلقات المكتشفة: '+episodes.length.toString()),if(episodes.isEmpty)const Text('لم تظهر روابط حلقات في هذه الصفحة.'),...episodes.map((e)=>ListTile(dense:true,leading:const Icon(Icons.link),title:Text(e['title']!),subtitle:Text(e['url']!,maxLines:1,overflow:TextOverflow.ellipsis))),const SizedBox(height:12),FilledButton.icon(onPressed:saving?null:importToLibrary,icon:const Icon(Icons.download_done),label:Text(saving?'جارٍ الحفظ...':'استيراد العمل والحلقات إلى المكتبة'))]
+ ])));
 }
-
 
 class _OpenCatalog extends StatefulWidget {
  const _OpenCatalog();
