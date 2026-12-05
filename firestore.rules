@@ -433,7 +433,7 @@ service cloud.firestore {
           && (!('externalId' in request.resource.data) || (request.resource.data.externalId is string && request.resource.data.externalId.size() <= 200))
           && (('sourceUrl' in request.resource.data && request.resource.data.sourceUrl.matches('https?://.*')) || ('externalPageUrl' in request.resource.data && request.resource.data.externalPageUrl.matches('https?://.*')))
           && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))))
-          && request.resource.data.createdAt == request.time
+          && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
           && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
         allow update: if request.auth != null && accountNotBanned()
           && (isFounder() || get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid)
