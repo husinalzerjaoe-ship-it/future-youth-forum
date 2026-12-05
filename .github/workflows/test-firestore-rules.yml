@@ -18,6 +18,7 @@ on:
       - feature/v59-independent-vod-cinema-library
       - feature/v60-complete-forum-upgrade
       - feature/v75-universal-media-player
+      - feature/watch-room-reconnect-reactions
     paths:
       - 'firestore.rules'
       - 'firestore.indexes.json'
