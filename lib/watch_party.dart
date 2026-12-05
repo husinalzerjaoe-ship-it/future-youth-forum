@@ -413,6 +413,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     final url = data['url'] as String? ?? '';
     _loadedUrl = url;
     _selectedQuality = (data['selectedQuality'] ?? 'تلقائي').toString();
+    _playbackSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
     _qualityOptions = <Map<String, String>>[];
     final master = (data['masterUrl'] ?? url).toString();
     if (data['sourceType'] == 'direct' && master.toLowerCase().contains('.m3u8')) {
@@ -484,16 +485,16 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
         if ((current - target).abs() > 1.5) await _video!.seekTo(Duration(milliseconds: (target * 1000).round()));
         if (data['status'] == 'playing' && !_video!.value.isPlaying) await _video!.play();
         if (data['status'] != 'playing' && _video!.value.isPlaying) await _video!.pause();
-        final remoteSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
-        if ((remoteSpeed - _playbackSpeed).abs() > 0.01) {
-          if (data['sourceType'] == 'youtube') {
-            await _youtube!.setPlaybackRate(remoteSpeed);
-          } else {
-            await _video!.setPlaybackSpeed(remoteSpeed);
-          }
-          _playbackSpeed = remoteSpeed;
-          if (mounted) setState(() {});
+      }
+      final remoteSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
+      if ((remoteSpeed - _playbackSpeed).abs() > 0.01) {
+        if (data['sourceType'] == 'youtube' && _youtube != null) {
+          await _youtube!.setPlaybackRate(remoteSpeed);
+        } else if (_video?.value.isInitialized == true) {
+          await _video!.setPlaybackSpeed(remoteSpeed);
         }
+        _playbackSpeed = remoteSpeed;
+        if (mounted) setState(() {});
       }
     } catch (_) {
       // A temporary buffering/network error should not break the room listener.
@@ -1051,7 +1052,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
           const Padding(padding: EdgeInsets.only(top: 4), child: Text('التحكم بالتشغيل والتقديم متاح لكل أعضاء الغرفة.', style: TextStyle(fontSize: 11))),
           const SizedBox(height: 8),
           if (_qualityOptions.isNotEmpty) Wrap(alignment: WrapAlignment.center, spacing: 8, children: [const Text('الجودة'), DropdownButton<String>(value: _qualityOptions.any((q) => q['label'] == _selectedQuality) ? _selectedQuality : 'تلقائي', items: [const DropdownMenuItem(value: 'تلقائي', child: Text('تلقائي')), ..._qualityOptions.map((q) => DropdownMenuItem(value: q['label'], child: Text(q['label']!)))], onChanged: (v) { final q = _qualityOptions.where((x) => x['label'] == v).firstOrNull; if (q != null) _selectQuality(q); })]),
-          Wrap(alignment: WrapAlignment.center, spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [const Text('سرعة التشغيل'), DropdownButton<double>(value: _playbackSpeed, items: const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((v) => DropdownMenuItem(value: v, child: Text('${v}x'))).toList(), onChanged: (v) { if (v != null) _setPlaybackSpeed(v); }), if (_isHost) TextButton.icon(onPressed: _changeRoomUrl, icon: const Icon(Icons.swap_horiz), label: const Text('الحلقة التالية'))]),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [const Text('سرعة التشغيل للجميع'), DropdownButton<double>(value: _playbackSpeed, items: const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((v) => DropdownMenuItem(value: v, child: Text('${v}x'))).toList(), onChanged: (v) { if (v != null) _setPlaybackSpeed(v); }), if (_isHost) TextButton.icon(onPressed: _changeRoomUrl, icon: const Icon(Icons.swap_horiz), label: const Text('الحلقة التالية'))]),
         ]))),
         const SizedBox(height: 8),
         Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
