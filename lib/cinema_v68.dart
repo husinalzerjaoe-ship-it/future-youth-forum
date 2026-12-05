@@ -738,7 +738,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  void parsePasted() {
   FocusScope.of(context).unfocus();
   final page=Uri.tryParse(url.text.trim());
-  if(page==null||!page.host.toLowerCase().endsWith('mycima.cc')){setState(()=>error='أدخل رابط صفحة MyCima أولاً.');return;}
+  if(page==null||!{'http','https'}.contains(page.scheme)||page.host.isEmpty||page.userInfo.isNotEmpty){setState(()=>error='أدخل رابط صفحة HTTP أو HTTPS صالحاً من أي موقع.');return;}
   if(pasted.text.trim().isEmpty){setState(()=>error='الصق نص الصفحة أو HTML أولاً.');return;}
   final result=_parse(page,pasted.text);
   if(!_useResult(result,'المحتوى الملصوق'))setState(()=>error='لم أجد عنواناً أو صورة أو روابط حلقات. الصق HTML الصفحة أو نص قارئ الصفحة.');
