@@ -550,7 +550,82 @@ class _AdminIndexState extends State<_AdminIndex>{
  }
 
 void _showError(String message){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));}
- @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف الأعمال أو عدّل بياناتها واحذف ما لا تريده مباشرة من التطبيق.'),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل *')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'سنة الإنتاج')),TextField(controller:productionDate,decoration:const InputDecoration(labelText:'تاريخ الإنتاج / التصوير')),TextField(controller:date,decoration:const InputDecoration(labelText:'تاريخ الإصدار YYYY-MM-DD')),TextField(controller:country,decoration:const InputDecoration(labelText:'بلد الإنتاج')),TextField(controller:genres,decoration:const InputDecoration(labelText:'التصنيف / الأنواع (افصل بفاصلة)')),TextField(controller:language,decoration:const InputDecoration(labelText:'لغة العمل')),TextField(controller:duration,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المدة بالدقائق')),TextField(controller:poster,decoration:const InputDecoration(labelText:'رابط الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'رابط الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة والوصف')),TextField(controller:sourceName,decoration:const InputDecoration(labelText:'اسم المصدر / السيرفر')),TextField(controller:sourceType,decoration:const InputDecoration(labelText:'نوع المصدر (MP4 / HLS / DASH / Embed)')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط التشغيل HTTPS (اختياري)')),TextField(controller:subtitle,decoration:const InputDecoration(labelText:'رابط الترجمة SRT أو VTT')),TextField(controller:trailer,decoration:const InputDecoration(labelText:'رابط الإعلان الرسمي HTTPS')),DropdownButtonFormField<String>(value:ageRating,items:const [DropdownMenuItem(value:'عام',child:Text('تصنيف عام')),DropdownMenuItem(value:'18+',child:Text('تصنيف +18'))],onChanged:(x)=>setState(()=>ageRating=x??'عام')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ النشر':'نشر العمل')),const Divider(height:32),const Text('الأعمال المنشورة • إدارة مباشرة',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:_items(),builder:(ctx,snap){if(snap.hasError)return const Text('تعذر تحميل قائمة الإدارة.');if(!snap.hasData)return const Center(child:CircularProgressIndicator());final docs=[...snap.data!.docs]..sort((a,b)=>(b.data()['updatedAt'] as Timestamp?)?.compareTo((a.data()['updatedAt'] as Timestamp?)??Timestamp(0,0))??0);return Column(children:docs.map((doc){final d=doc.data();return Card(child:ListTile(leading:const Icon(Icons.movie,color:_accent),title:Text((d['title']??'عمل بدون عنوان').toString()),subtitle:Text((d['type']??'').toString()+' • '+(d['year']??'').toString()),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')editWork(doc);if(v=='delete')deleteWork(doc);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('تعديل الاسم والوصف والصور والمصدر')),PopupMenuItem(value:'delete',child:Text('حذف العمل نهائياً'))])));}).toList());})]);}
+ @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف الأعمال أو عدّل بياناتها واحذف ما لا تريده مباشرة من التطبيق.'),
+  FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const _MyCimaProbePage())),icon:const Icon(Icons.travel_explore),label:const Text('اختبار استيراد صفحة MyCima')),
+  const SizedBox(height:8),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل *')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'سنة الإنتاج')),TextField(controller:productionDate,decoration:const InputDecoration(labelText:'تاريخ الإنتاج / التصوير')),TextField(controller:date,decoration:const InputDecoration(labelText:'تاريخ الإصدار YYYY-MM-DD')),TextField(controller:country,decoration:const InputDecoration(labelText:'بلد الإنتاج')),TextField(controller:genres,decoration:const InputDecoration(labelText:'التصنيف / الأنواع (افصل بفاصلة)')),TextField(controller:language,decoration:const InputDecoration(labelText:'لغة العمل')),TextField(controller:duration,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المدة بالدقائق')),TextField(controller:poster,decoration:const InputDecoration(labelText:'رابط الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'رابط الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة والوصف')),TextField(controller:sourceName,decoration:const InputDecoration(labelText:'اسم المصدر / السيرفر')),TextField(controller:sourceType,decoration:const InputDecoration(labelText:'نوع المصدر (MP4 / HLS / DASH / Embed)')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط التشغيل HTTPS (اختياري)')),TextField(controller:subtitle,decoration:const InputDecoration(labelText:'رابط الترجمة SRT أو VTT')),TextField(controller:trailer,decoration:const InputDecoration(labelText:'رابط الإعلان الرسمي HTTPS')),DropdownButtonFormField<String>(value:ageRating,items:const [DropdownMenuItem(value:'عام',child:Text('تصنيف عام')),DropdownMenuItem(value:'18+',child:Text('تصنيف +18'))],onChanged:(x)=>setState(()=>ageRating=x??'عام')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ النشر':'نشر العمل')),const Divider(height:32),const Text('الأعمال المنشورة • إدارة مباشرة',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:_items(),builder:(ctx,snap){if(snap.hasError)return const Text('تعذر تحميل قائمة الإدارة.');if(!snap.hasData)return const Center(child:CircularProgressIndicator());final docs=[...snap.data!.docs]..sort((a,b)=>(b.data()['updatedAt'] as Timestamp?)?.compareTo((a.data()['updatedAt'] as Timestamp?)??Timestamp(0,0))??0);return Column(children:docs.map((doc){final d=doc.data();return Card(child:ListTile(leading:const Icon(Icons.movie,color:_accent),title:Text((d['title']??'عمل بدون عنوان').toString()),subtitle:Text((d['type']??'').toString()+' • '+(d['year']??'').toString()),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')editWork(doc);if(v=='delete')deleteWork(doc);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('تعديل الاسم والوصف والصور والمصدر')),PopupMenuItem(value:'delete',child:Text('حذف العمل نهائياً'))])));}).toList());})]);}
+}
+
+
+class _MyCimaProbePage extends StatefulWidget {
+ const _MyCimaProbePage({super.key});
+ @override State<_MyCimaProbePage> createState()=>_MyCimaProbePageState();
+}
+class _MyCimaProbePageState extends State<_MyCimaProbePage> {
+ final url=TextEditingController(text:'https://vid.mycima.cc/play.php?vid=dbb5cdfdf');
+ bool busy=false;
+ String? error,title,description,poster;
+ List<Map<String,String>> episodes=[];
+ int? statusCode;
+ String _clean(String value)=>value.replaceAll(RegExp(r'<[^>]*>'),' ').replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&nbsp;',' ').replaceAll(RegExp(r'\s+'),' ').trim();
+ String? _meta(String html,String key) {
+  final k=RegExp.escape(key);
+  final patterns=[
+   RegExp('<meta[^>]*(?:property|name)=["\\x27]$k["\\x27][^>]*content=["\\x27]([^"\\x27]*)["\\x27]',caseSensitive:false),
+   RegExp('<meta[^>]*content=["\\x27]([^"\\x27]*)["\\x27][^>]*(?:property|name)=["\\x27]$k["\\x27]',caseSensitive:false),
+  ];
+  for(final p in patterns){final m=p.firstMatch(html);if(m!=null)return _clean(m.group(1)??'');}
+  return null;
+ }
+ Future<void> testPage() async {
+  FocusScope.of(context).unfocus();
+  final parsed=Uri.tryParse(url.text.trim());
+  if(parsed==null||!{'http','https'}.contains(parsed.scheme)||!parsed.host.toLowerCase().endsWith('mycima.cc')){setState(()=>error='أدخل رابط صفحة من نطاق mycima.cc صحيح.');return;}
+  setState((){busy=true;error=null;title=null;description=null;poster=null;episodes=[];statusCode=null;});
+  try {
+   final response=await http.get(parsed,headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36','Accept':'text/html,application/xhtml+xml'}).timeout(const Duration(seconds:20));
+   statusCode=response.statusCode;
+   if(response.statusCode<200||response.statusCode>=300)throw Exception('الموقع ردّ برمز HTTP @@STATUS@@. لم نحاول تجاوز الحماية.'.replaceFirst('@@STATUS@@',response.statusCode.toString()));
+   final html=utf8.decode(response.bodyBytes,allowMalformed:true);
+   var foundTitle=_meta(html,'og:title')??_meta(html,'twitter:title');
+   if(foundTitle==null||foundTitle.isEmpty)foundTitle=_clean(RegExp(r'<h1[^>]*>([\s\S]*?)</h1>',caseSensitive:false).firstMatch(html)?.group(1)??'');
+   final foundDescription=_meta(html,'og:description')??_meta(html,'description')??'';
+   final foundPoster=_meta(html,'og:image')??'';
+   final foundEpisodes=<Map<String,String>>[];
+   final anchor=RegExp(r'<a\b[^>]*href=["\x27]([^"\x27]*watch\.php\?vid=[^"\x27]+)["\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
+   for(final match in anchor.allMatches(html)){
+    final href=parsed.resolve(match.group(1)!).toString();
+    final label=_clean(match.group(2)??'');
+    if(!foundEpisodes.any((e)=>e['url']==href))foundEpisodes.add({'title':label.isEmpty?'حلقة':label,'url':href});
+   }
+   if(!mounted)return;
+   setState((){title=foundTitle??'تعذر العثور على العنوان';description=foundDescription;poster=foundPoster;episodes=foundEpisodes;});
+  } catch(e) {if(mounted)setState(()=>error=e.toString().replaceFirst('Exception: ',''));}
+  finally {if(mounted)setState(()=>busy=false);}
+ }
+ @override void dispose(){url.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
+  appBar:AppBar(title:const Text('اختبار استيراد MyCima')),
+  body:ListView(padding:const EdgeInsets.all(16),children:[
+   const Text('اختبار قراءة بيانات الصفحة وروابط صفحات الحلقات المتاحة علناً فقط. لا يستخرج روابط الفيديو ولا يتجاوز حماية الموقع.',style:TextStyle(color:Colors.white70)),
+   const SizedBox(height:12),
+   TextField(controller:url,keyboardType:TextInputType.url,decoration:const InputDecoration(labelText:'رابط صفحة الفيلم أو الحلقة')),
+   const SizedBox(height:10),
+   FilledButton.icon(onPressed:busy?null:testPage,icon:const Icon(Icons.search),label:Text(busy?'جارٍ فحص الصفحة...':'فحص الرابط')),
+   if(busy)const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator()),
+   if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.orangeAccent))),
+   if(title!=null)...[
+    const Divider(height:28),
+    Text(title!,style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+    if(poster!=null&&poster!.startsWith('http'))Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Image.network(poster!,height:180,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const SizedBox.shrink())),
+    if(description!=null&&description!.isNotEmpty)Text(description!),
+    const SizedBox(height:8),
+    Text('استجابة الموقع: HTTP @@CODE@@'.replaceFirst('@@CODE@@',(statusCode??'-').toString())),
+    Text('روابط صفحات الحلقات التي عثر عليها: @@COUNT@@'.replaceFirst('@@COUNT@@',episodes.length.toString())),
+    if(episodes.isEmpty)const Text('لم تظهر روابط حلقات في هذه الصفحة.'),
+    ...episodes.map((e)=>ListTile(dense:true,leading:const Icon(Icons.link),title:Text(e['title']!),subtitle:Text(e['url']!,maxLines:1,overflow:TextOverflow.ellipsis))),
+   ],
+  ]),
+ ));
 }
 
 
