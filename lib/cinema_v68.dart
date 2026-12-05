@@ -709,7 +709,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
       'title':workTitle.replaceAll(RegExp(r'\s*[-|]\s*(?:مشاهدة|تحميل).*$'),'').trim(),'originalTitle':workTitle,
       'type':isSeries?'مسلسل':'فيلم','year':'','posterUrl':(data['poster']??'').toString(),
       'backdropUrl':(data['poster']??'').toString(),'description':(data['description']??'').toString(),
-      'sourceUrl':'','sourceName':'','sourceType':'','sources':[],'ageRating':'عام','status':'published',
+      'ageRating':'عام','status':'published',
       'createdBy':uid,'externalSource':page.host,'externalPageUrl':page.toString(),'externalId':id,
       'importMethod':'استيراد دفعة','episodeCount':episodeRows.length,'updatedAt':FieldValue.serverTimestamp(),
       if(!exists.exists)'createdAt':FieldValue.serverTimestamp()
@@ -717,8 +717,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
      for(var i=0;i<episodeRows.length;i++){
       final ep=episodeRows[i],eid=ep['id']!;
       await ref.collection('episodes').doc('mycima_'+eid).set({
-       'title':ep['title'],'season':1,'episode':i+1,'sourceUrl':'','sourceType':'webpage','sources':[],
-       'externalPageUrl':ep['url'],'externalId':eid,'updatedAt':FieldValue.serverTimestamp()
+       'title':ep['title'],'season':1,'episode':i+1,'externalPageUrl':ep['url'],'externalId':eid,'updatedAt':FieldValue.serverTimestamp()
       },SetOptions(merge:true));
      }
      if(exists.exists)skipped++;else saved++;
@@ -748,7 +747,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final id=_externalId(u);if(episodes.any((e)=>e['id']==id))continue;
    episodes.add({'id':id,'title':parts.length>1?parts.first.trim():'حلقة '+(episodes.length+1).toString(),'url':link});added++;
   }
-  setState(()=>error=added>0?'تمت إضافة $added رابط حلقة يدوياً.':'لم أجد روابط watch.php أو play.php تحتوي vid في الأسطر.');
+  setState(()=>error=added>0?'تمت إضافة $added رابط حلقة يدوياً.':'لم أجد روابط حلقات واضحة في الأسطر؛ اكتب اسم الحلقة ثم | ثم رابط صفحتها.');
  }
  Future<void> importToLibrary() async {
   if(title==null||title!.trim().isEmpty){setState(()=>error='افحص الرابط بإحدى الطرق أولاً.');return;}
@@ -778,7 +777,6 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
     batch.set(parent.collection('episodes').doc('mycima_'+eid),{
      'title':ep['title'],'season':int.tryParse(seasonMatch?.group(1)??'')??1,
      'episode':int.tryParse(episodeMatch?.group(1)??'')??i+1,
-     'sourceUrl':'','sourceType':'webpage','sources':[],
      'externalPageUrl':ep['url'],'externalId':eid,'createdAt':FieldValue.serverTimestamp()
     },SetOptions(merge:true));
    }
@@ -807,7 +805,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:busy||saving?null:parsePasted,icon:const Icon(Icons.content_paste_search),label:const Text('تحليل المحتوى الملصوق'))),
    const Divider(height:28),
    const Text('إضافة روابط الحلقات يدوياً كخطة احتياط',style:TextStyle(fontWeight:FontWeight.bold)),
-   const Text('كل سطر: اسم الحلقة | رابط صفحة الحلقة'),
+   const Text('كل سطر: اسم الحلقة | رابط صفحة الحلقة من أي موقع'),
    TextField(controller:manualEpisodes,minLines:2,maxLines:5,decoration:const InputDecoration(hintText:'الحلقة 1 | https://vid.mycima.cc/watch.php?vid=...')),
    Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:addManualEpisodes,icon:const Icon(Icons.playlist_add),label:const Text('إضافة الروابط إلى القائمة'))),
    const Divider(height:28),
