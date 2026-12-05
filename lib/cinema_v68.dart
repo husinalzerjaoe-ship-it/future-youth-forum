@@ -672,7 +672,11 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
 
  Future<void> importBatchPages() async {
   FocusScope.of(context).unfocus();
-  final lines=bulkUrls.text.split(RegExp(r'[\r\n,;]+')).map((x)=>x.trim()).where((x)=>x.isNotEmpty).toList();
+  final rawBulk=bulkUrls.text;
+  final extracted=RegExp(r'https?://[^\s"\'<>),]+',caseSensitive:false)
+      .allMatches(rawBulk).map((m)=>m.group(0)!.trim()).where((x)=>x.isNotEmpty).toList();
+  final lines=(extracted.isNotEmpty?extracted:rawBulk.split(RegExp(r'[\r\n,;]+')))
+      .map((x)=>x.trim()).where((x)=>x.isNotEmpty).toList();
   if(lines.isEmpty){setState(()=>error='الصق روابط الأعمال؛ كل رابط بسطر مستقل.');return;}
   if(lines.length>30){setState(()=>error='الحد الأقصى 30 رابطاً في الدفعة الواحدة.');return;}
   final pages=<Uri>[];
@@ -810,7 +814,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:addManualEpisodes,icon:const Icon(Icons.playlist_add),label:const Text('إضافة الروابط إلى القائمة'))),
    const Divider(height:28),
    const Text('استيراد جماعي من مواقع متعددة — حتى 30 رابطاً دفعة واحدة',style:TextStyle(fontWeight:FontWeight.bold)),
-   const Text('الصق روابط صفحات من المواقع المدعومة أو العامة، رابطاً في كل سطر. سيحاول الاتصال المباشر ثم قارئ الصفحة، ويتخطى الروابط المكررة.'),
+   const Text('الصق روابط مباشرة أو قائمة CSV/JSON تحتوي روابط صفحات، حتى لو كانت ضمن نص. سيحاول الاتصال المباشر ثم قارئ الصفحة، ويتخطى الروابط المكررة.'),
    TextField(controller:bulkUrls,minLines:3,maxLines:7,keyboardType:TextInputType.multiline,decoration:const InputDecoration(hintText:'https://vid.mycima.cc/play.php?vid=...\nhttps://vid.mycima.cc/watch.php?vid=...')),
    Align(alignment:Alignment.centerLeft,child:FilledButton.tonalIcon(onPressed:busy||saving?null:importBatchPages,icon:const Icon(Icons.playlist_add_check),label:const Text('استيراد كل الروابط'))),
    if(title!=null)...[
