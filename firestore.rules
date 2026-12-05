@@ -423,7 +423,8 @@ service cloud.firestore {
       match /episodes/{episodeId} {
         allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
         allow create: if request.auth != null && accountNotBanned()
-          && getAfter(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid
+          && (isFounder() || ('createdBy' in getAfter(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data
+            && getAfter(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid))
           && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','createdAt','updatedAt','externalPageUrl','externalId'])
           && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
           && request.resource.data.season is int && request.resource.data.season >= 1 && request.resource.data.season <= 100
