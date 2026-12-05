@@ -379,7 +379,7 @@ service cloud.firestore {
 
     // V68 cinema catalogue, episodes, member ratings and discussion.
     match /cinemaCatalog/{titleId} {
-      allow read: if request.auth != null && resource.data.status == 'published';
+      allow read: if request.auth != null && (resource == null || resource.data.status == 'published' || resource.data.createdBy == request.auth.uid || isFounder());
       // Any signed-in, non-banned member may publish a catalogue entry.
       // Editing/removing published entries remains founder-only.
       allow create: if request.auth != null && accountNotBanned()
@@ -414,7 +414,7 @@ service cloud.firestore {
         && request.resource.data.status == 'published'
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-      allow update: if isFounder()
+      allow update: if request.auth != null && (isFounder() || resource.data.createdBy == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','updatedAt','externalSource','externalPageUrl','externalId','importMethod','episodeCount'])
         && request.resource.data.updatedAt == request.time
         && request.resource.data.status in ['published','hidden'];
@@ -422,7 +422,8 @@ service cloud.firestore {
 
       match /episodes/{episodeId} {
         allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
-        allow create: if isFounder() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
+          && getAfter(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid
           && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','createdAt','updatedAt','externalPageUrl','externalId'])
           && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
           && request.resource.data.season is int && request.resource.data.season >= 1 && request.resource.data.season <= 100
@@ -434,7 +435,8 @@ service cloud.firestore {
           && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))))
           && request.resource.data.createdAt == request.time
           && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
-        allow update: if isFounder() && accountNotBanned()
+        allow update: if request.auth != null && accountNotBanned()
+          && (isFounder() || get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','externalPageUrl','externalId','updatedAt'])
           && request.resource.data.title is string && request.resource.data.season is int && request.resource.data.episode is int
           && (!('sourceUrl' in request.resource.data) || (request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048 && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https?://.*'))))
