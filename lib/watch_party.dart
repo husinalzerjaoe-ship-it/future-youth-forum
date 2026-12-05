@@ -450,6 +450,13 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
         await controller.initialize();
         await controller.setLooping(false);
       }
+      final initialSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
+      if (data['sourceType'] == 'youtube' && _youtube != null) {
+        await _youtube!.setPlaybackRate(initialSpeed);
+      } else if (_video?.value.isInitialized == true) {
+        await _video!.setPlaybackSpeed(initialSpeed);
+      }
+      _playbackSpeed = initialSpeed;
       if (!mounted) return;
       setState(() { _error = null; });
       _applyRemoteState(data);
