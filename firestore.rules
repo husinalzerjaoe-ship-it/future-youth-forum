@@ -383,7 +383,7 @@ service cloud.firestore {
       // Any signed-in, non-banned member may publish a catalogue entry.
       // Editing/removing published entries remains founder-only.
       allow create: if request.auth != null && accountNotBanned()
-        && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','createdBy','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','createdBy','createdAt','updatedAt','externalSource','externalPageUrl','externalId','importMethod','episodeCount'])
         && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 160
         && request.resource.data.originalTitle is string && request.resource.data.originalTitle.size() <= 160
         && request.resource.data.year is string && request.resource.data.year.size() <= 8
@@ -406,30 +406,42 @@ service cloud.firestore {
         && (!('genres' in request.resource.data) || (request.resource.data.genres is string && request.resource.data.genres.size() <= 300))
         && (!('language' in request.resource.data) || (request.resource.data.language is string && request.resource.data.language.size() <= 80))
         && (!('durationMinutes' in request.resource.data) || (request.resource.data.durationMinutes is int && request.resource.data.durationMinutes >= 0 && request.resource.data.durationMinutes <= 1000))
+        && (!('externalSource' in request.resource.data) || (request.resource.data.externalSource is string && request.resource.data.externalSource.size() <= 253))
+        && (!('externalPageUrl' in request.resource.data) || (request.resource.data.externalPageUrl is string && request.resource.data.externalPageUrl.size() <= 2048 && request.resource.data.externalPageUrl.matches('https?://.*')))
+        && (!('externalId' in request.resource.data) || (request.resource.data.externalId is string && request.resource.data.externalId.size() <= 200))
+        && (!('importMethod' in request.resource.data) || (request.resource.data.importMethod is string && request.resource.data.importMethod.size() <= 60))
+        && (!('episodeCount' in request.resource.data) || (request.resource.data.episodeCount is int && request.resource.data.episodeCount >= 0 && request.resource.data.episodeCount <= 500))
         && request.resource.data.status == 'published'
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
       allow update: if isFounder()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','updatedAt','externalSource','externalPageUrl','externalId','importMethod','episodeCount'])
         && request.resource.data.updatedAt == request.time
         && request.resource.data.status in ['published','hidden'];
       allow delete: if isFounder();
 
       match /episodes/{episodeId} {
         allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
-        allow create: if isFounder()
-          && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','createdAt'])
+        allow create: if isFounder() && accountNotBanned()
+          && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','createdAt','updatedAt','externalPageUrl','externalId'])
           && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
           && request.resource.data.season is int && request.resource.data.season >= 1 && request.resource.data.season <= 100
           && request.resource.data.episode is int && request.resource.data.episode >= 1 && request.resource.data.episode <= 500
-          && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.matches('https://.*') && request.resource.data.sourceUrl.size() <= 2048
-          && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'))))
-          && request.resource.data.createdAt == request.time;
-        allow update: if isFounder()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl'])
+          && (!('sourceUrl' in request.resource.data) || (request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048 && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https?://.*'))))
+          && (!('externalPageUrl' in request.resource.data) || (request.resource.data.externalPageUrl is string && request.resource.data.externalPageUrl.size() <= 2048 && request.resource.data.externalPageUrl.matches('https?://.*')))
+          && (!('externalId' in request.resource.data) || (request.resource.data.externalId is string && request.resource.data.externalId.size() <= 200))
+          && (('sourceUrl' in request.resource.data && request.resource.data.sourceUrl.matches('https?://.*')) || ('externalPageUrl' in request.resource.data && request.resource.data.externalPageUrl.matches('https?://.*')))
+          && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))))
+          && request.resource.data.createdAt == request.time
+          && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
+        allow update: if isFounder() && accountNotBanned()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','externalPageUrl','externalId','updatedAt'])
           && request.resource.data.title is string && request.resource.data.season is int && request.resource.data.episode is int
-          && request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.matches('https://.*')
-          && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https://.*'))));
+          && (!('sourceUrl' in request.resource.data) || (request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048 && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https?://.*'))))
+          && (!('externalPageUrl' in request.resource.data) || (request.resource.data.externalPageUrl is string && request.resource.data.externalPageUrl.size() <= 2048 && request.resource.data.externalPageUrl.matches('https?://.*')))
+          && (!('externalId' in request.resource.data) || (request.resource.data.externalId is string && request.resource.data.externalId.size() <= 200))
+          && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time)
+          && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))));
         allow delete: if isFounder();
       }
 
