@@ -110,9 +110,36 @@ class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
   }
 
   Future<void> _openExternal() async {
-    final uri = Uri.tryParse(widget.url.trim());
-    if (uri != null && ['https', 'http'].contains(uri.scheme) && uri.host.isNotEmpty) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final raw = widget.url.trim();
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !['https', 'http'].contains(uri.scheme) || uri.host.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('رابط يوتيوب غير صالح')),
+        );
+      }
+      return;
+    }
+
+    // Prefer the system's normal URL handler (browser/app chooser), then
+    // explicitly request an external app as a fallback. Older code tried
+    // only externalApplication and silently ignored a false result.
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.platformDefault);
+    } catch (_) {}
+    if (!opened) {
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {}
+    }
+
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر فتح الرابط. تأكد من وجود متصفح أو تطبيق YouTube على الهاتف.'),
+        ),
+      );
     }
   }
 
