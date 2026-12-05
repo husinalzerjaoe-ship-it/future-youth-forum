@@ -768,10 +768,17 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final oldParent=await parent.get();
    final batch=FirebaseFirestore.instance.batch();
    final kind=RegExp(r'الحلقة|episode|الموسم|season',caseSensitive:false).hasMatch(title!)||episodes.isNotEmpty?'مسلسل':'فيلم';
-   final cleanTitle=title!.replaceAll(RegExp(r'\s*[-|]\s*(?:مشاهدة|تحميل).*$'),'').trim();
+   final rawTitle=title!.trim();
+   final cleanTitle=rawTitle.replaceAll(RegExp(r'\s*[-|]\s*(?:مشاهدة|تحميل).*$'),'').trim();
+   final safeTitle=cleanTitle.isEmpty?'عمل مستورد':cleanTitle;
+   final safeOriginal=rawTitle.length>160?rawTitle.substring(0,160):rawTitle;
+   final rawDescription=(description??'').trim();
+   final safeDescription=rawDescription.length>3000?rawDescription.substring(0,3000):rawDescription;
+   final rawPoster=(poster??'').trim();
+   final safePoster=rawPoster.length>2048?'':rawPoster;
    batch.set(parent,{
-    'title':cleanTitle,'originalTitle':title,'type':kind,'year':'',
-    'posterUrl':poster??'','backdropUrl':poster??'','description':description??'',
+    'title':safeTitle.length>160?safeTitle.substring(0,160):safeTitle,'originalTitle':safeOriginal,'type':kind,'year':'',
+    'posterUrl':safePoster,'backdropUrl':safePoster,'description':safeDescription,
     'sourceUrl':'','sourceName':'','sourceType':'',
     'ageRating':'عام','status':'published','releaseDate':'',
     'externalSource':page.host,'externalPageUrl':page.toString(),'externalId':id,
@@ -781,16 +788,22 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
     if(!oldParent.exists)'createdAt':FieldValue.serverTimestamp()
    },SetOptions(merge:true));
    for(var i=0;i<episodes.length;i++){
-    final ep=episodes[i],eid=ep['id']!;
-    final seasonMatch=RegExp(r'(?:الموسم|season)\s*([0-9]+)',caseSensitive:false).firstMatch(ep['title']??'');
-    final episodeMatch=RegExp(r'(?:الحلقة|episode|ep)\s*([0-9]+)',caseSensitive:false).firstMatch(ep['title']??'');
+    final ep=episodes[i],eid=(ep['id']??'').toString().trim();
+    final epTitle=(ep['title']??'حلقة '+(i+1).toString()).toString().trim();
+    final epUrl=(ep['url']??'').toString().trim();
+    if(eid.isEmpty||eid.length>200||epUrl.length>2048||!epUrl.startsWith('http'))continue;
+    final seasonMatch=RegExp(r'(?:الموسم|season)\s*([0-9]+)',caseSensitive:false).firstMatch(epTitle);
+    final episodeMatch=RegExp(r'(?:الحلقة|episode|ep)\s*([0-9]+)',caseSensitive:false).firstMatch(epTitle);
+    final season=int.tryParse(seasonMatch?.group(1)??'')??1;
+    final number=int.tryParse(episodeMatch?.group(1)??'')??i+1;
+    if(season<1||season>100||number<1||number>500)continue;
     final episodeRef=parent.collection('episodes').doc('mycima_'+eid);
-    final oldEpisode=await episodeRef.get();
+    // Avoid reading child episodes before their parent is published.
     batch.set(episodeRef,{
-     'title':ep['title'],'season':int.tryParse(seasonMatch?.group(1)??'')??1,
-     'episode':int.tryParse(episodeMatch?.group(1)??'')??i+1,
-     'externalPageUrl':ep['url'],'externalId':eid,'updatedAt':FieldValue.serverTimestamp(),
-     if(!oldEpisode.exists)'createdAt':FieldValue.serverTimestamp()
+     'title':epTitle.length>160?epTitle.substring(0,160):epTitle,
+     'season':season,'episode':number,
+     'externalPageUrl':epUrl,'externalId':eid,
+     'updatedAt':FieldValue.serverTimestamp()
     },SetOptions(merge:true));
    }
    await batch.commit();
