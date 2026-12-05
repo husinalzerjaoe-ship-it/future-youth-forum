@@ -566,7 +566,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  String? error,title,description,poster;
  List<Map<String,String>> episodes=[];
  int? statusCode;
- String _clean(String v)=>v.replaceAll(RegExp(r'<[^>]*>'),' ').replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&nbsp;',' ').replaceAll(RegExp(r'\\s+'),' ').trim();
+ String _clean(String v)=>v.replaceAll(RegExp(r'<[^>]*>'),' ').replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&nbsp;',' ').replaceAll(RegExp(r'\s+'),' ').trim();
  String? _meta(String html,String key) {
   final k=RegExp.escape(key);
   for(final p in [RegExp('<meta[^>]*(?:property|name)=["\\x27]'+k+'["\\x27][^>]*content=["\\x27]([^"\\x27]*)["\\x27]',caseSensitive:false),RegExp('<meta[^>]*content=["\\x27]([^"\\x27]*)["\\x27][^>]*(?:property|name)=["\\x27]'+k+'["\\x27]',caseSensitive:false)]){final m=p.firstMatch(html);if(m!=null)return _clean(m.group(1)??'');}
@@ -578,11 +578,11 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   if(response.statusCode<200||response.statusCode>=300)throw Exception('تعذرت قراءة الصفحة ('+response.statusCode.toString()+'). لم يتم تجاوز حماية الموقع.');
   final html=utf8.decode(response.bodyBytes,allowMalformed:true);
   var foundTitle=_meta(html,'og:title')??_meta(html,'twitter:title');
-  if(foundTitle==null||foundTitle.isEmpty)foundTitle=_clean(RegExp(r'<h1[^>]*>([\\s\\S]*?)</h1>',caseSensitive:false).firstMatch(html)?.group(1)??'');
+  if(foundTitle==null||foundTitle.isEmpty)foundTitle=_clean(RegExp(r'<h1[^>]*>([\s\S]*?)</h1>',caseSensitive:false).firstMatch(html)?.group(1)??'');
   final foundDescription=_meta(html,'og:description')??_meta(html,'description')??'';
   final foundPoster=_meta(html,'og:image')??'';
   final foundEpisodes=<Map<String,String>>[];
-  final anchor=RegExp(r'<a\\b[^>]*href=["\\x27]([^"\\x27]*(?:watch|play)\\.php\\?vid=[^"\\x27]+)["\\x27][^>]*>([\\s\\S]*?)</a>',caseSensitive:false);
+  final anchor=RegExp(r'<a\b[^>]*href=["\\x27]([^"\\x27]*(?:watch|play)\\.php\\?vid=[^"\\x27]+)["\\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
   for(final m in anchor.allMatches(html)){
    final href=page.resolve(m.group(1)!).toString(),label=_clean(m.group(2)??''),id=_vid(href);
    if(id==null||id.isEmpty||foundEpisodes.any((e)=>e['id']==id))continue;
@@ -610,7 +610,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final parent=FirebaseFirestore.instance.collection('cinemaCatalog').doc('mycima_'+id);
    final batch=FirebaseFirestore.instance.batch();
    final kind=RegExp(r'الحلقة|episode|الموسم',caseSensitive:false).hasMatch(title!)?'مسلسل':'فيلم';
-   batch.set(parent,{'title':title!.replaceAll(RegExp(r'\\s*[-|]\\s*(?:مشاهدة|تحميل).*),'').trim(),'originalTitle':title,'type':kind,'year':'','posterUrl':poster??'','backdropUrl':poster??'','description':description??'','sourceUrl':page.toString(),'sourceName':'صفحة MyCima','sourceType':'webpage','sources':[{'name':'صفحة العمل','url':page.toString()}],'ageRating':'عام','status':'published','createdBy':uid,'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,'updatedAt':FieldValue.serverTimestamp(),'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
+   batch.set(parent,{'title':title!.replaceAll(RegExp(r'\s*[-|]\s*(?:مشاهدة|تحميل).*),'').trim(),'originalTitle':title,'type':kind,'year':'','posterUrl':poster??'','backdropUrl':poster??'','description':description??'','sourceUrl':page.toString(),'sourceName':'صفحة MyCima','sourceType':'webpage','sources':[{'name':'صفحة العمل','url':page.toString()}],'ageRating':'عام','status':'published','createdBy':uid,'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,'updatedAt':FieldValue.serverTimestamp(),'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
    for(var i=0;i<episodes.length;i++){final ep=episodes[i],eid=ep['id']!;batch.set(parent.collection('episodes').doc('mycima_'+eid),{'title':ep['title'],'season':1,'episode':i+1,'sourceUrl':ep['url'],'sources':[{'name':'صفحة الحلقة','url':ep['url']}],'sourceType':'webpage','externalPageUrl':ep['url'],'externalId':eid,'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));}
    await batch.commit();
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم استيراد بيانات العمل و'+episodes.length.toString()+' صفحة حلقة.')));
