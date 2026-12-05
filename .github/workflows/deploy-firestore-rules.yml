@@ -41,7 +41,7 @@ jobs:
         run: npm install --global firebase-tools
 
       - name: Deploy Firestore rules only
-        run: firebase deploy --only firestore:rules --project futureyouth-69f8 --non-interactive
+        run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
 
       - name: Deployment confirmation
         run: echo "Firestore rules deployment completed for futureyouth-69f8."
