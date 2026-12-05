@@ -673,7 +673,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  Future<void> importBatchPages() async {
   FocusScope.of(context).unfocus();
   final rawBulk=bulkUrls.text;
-  final extracted=RegExp(r'https?://[^\s"\'<>),]+',caseSensitive:false)
+  final extracted=RegExp(r"""https?://[^\s"'<>),]+""",caseSensitive:false)
       .allMatches(rawBulk).map((m)=>m.group(0)!.trim()).where((x)=>x.isNotEmpty).toList();
   final lines=(extracted.isNotEmpty?extracted:rawBulk.split(RegExp(r'[\r\n,;]+')))
       .map((x)=>x.trim()).where((x)=>x.isNotEmpty).toList();
