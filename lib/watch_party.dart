@@ -953,6 +953,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(_error!),
+              TextButton.icon(onPressed: _recoverRoomConnection, icon: const Icon(Icons.refresh), label: const Text('إعادة الاتصال')),
               if (_isYoutube && (_room['url'] as String? ?? '').isNotEmpty)
                 Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
                   onPressed: () async {
