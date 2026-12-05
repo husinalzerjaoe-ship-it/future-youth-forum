@@ -582,7 +582,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   final foundDescription=_meta(html,'og:description')??_meta(html,'description')??'';
   final foundPoster=_meta(html,'og:image')??'';
   final foundEpisodes=<Map<String,String>>[];
-  final anchor=RegExp(r'<a\b[^>]*href=["\\x27]([^"\\x27]*(?:watch|play)\\.php\\?vid=[^"\\x27]+)["\\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
+  final anchor=RegExp(r"""<a\b[^>]*href=["']([^"']*(?:watch|play)\.php\?vid=[^"']+)["'][^>]*>([\s\S]*?)</a>""",caseSensitive:false);
   for(final m in anchor.allMatches(html)){
    final href=page.resolve(m.group(1)!).toString(),label=_clean(m.group(2)??''),id=_vid(href);
    if(id==null||id.isEmpty||foundEpisodes.any((e)=>e['id']==id))continue;
