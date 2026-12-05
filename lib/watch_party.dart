@@ -306,7 +306,7 @@ class WatchPartyRoomPage extends StatefulWidget {
   @override State<WatchPartyRoomPage> createState() => _WatchPartyRoomPageState();
 }
 
-class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
+class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBindingObserver {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSub;
   StreamSubscription<YoutubePlayerValue>? _ytSub;
   VideoPlayerController? _video;
@@ -338,6 +338,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _enterRoom();
     _playerControlsTimer = Timer(const Duration(seconds: 5), () {
       if (mounted) setState(() => _showPlayerControls = false);
@@ -374,16 +375,53 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
       await _joinRoom();
       if (!mounted) return;
       setState(() => _room = data);
-      _roomSub = _watchDb.collection('watchRooms').doc(widget.roomId).snapshots().listen((snap) {
-        if (!snap.exists) { if (mounted) setState(() => _error = 'الغرفة لم تعد موجودة.'); return; }
-        final updated = snap.data()!;
-        final changed = updated['url'] != _loadedUrl;
-        if (mounted) setState(() => _room = updated);
-        if (changed) _setupPlayer(updated);
-        else _applyRemoteState(updated);
-      }, onError: (_) { if (mounted) setState(() => _error = 'تعذر الاتصال بغرفة المشاهدة.'); });
+      _attachRoomListener();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+
+  void _attachRoomListener() {
+    _roomSub?.cancel();
+    _roomSub = _watchDb.collection('watchRooms').doc(widget.roomId).snapshots().listen((snap) {
+      if (!snap.exists) {
+        if (mounted) setState(() => _error = 'الغرفة لم تعد موجودة.');
+        return;
+      }
+      final updated = snap.data()!;
+      final changed = updated['url'] != _loadedUrl;
+      if (mounted) setState(() { _room = updated; _error = null; });
+      if (changed) { _setupPlayer(updated); } else { _applyRemoteState(updated); }
+    }, onError: (_) {
+      if (mounted) setState(() => _error = 'انقطع الاتصال بالغرفة. اضغط إعادة الاتصال للمحاولة.');
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _recoverRoomConnection();
+  }
+
+  Future<void> _recoverRoomConnection() async {
+    try {
+      final snap = await _watchDb.collection('watchRooms').doc(widget.roomId)
+          .get(const GetOptions(source: Source.server));
+      if (!snap.exists) {
+        if (mounted) setState(() => _error = 'الغرفة لم تعد موجودة.');
+        return;
+      }
+      final latest = snap.data()!;
+      if (latest['active'] == false) {
+        if (mounted) setState(() => _error = 'الغرفة مغلقة.');
+        return;
+      }
+      final changed = latest['url'] != _loadedUrl;
+      if (mounted) setState(() { _room = latest; _error = null; });
+      if (changed) { await _setupPlayer(latest); } else { await _applyRemoteState(latest); }
+      _attachRoomListener();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'تعذر استرجاع الاتصال. تحقق من الإنترنت ثم أعد المحاولة.');
     }
   }
 
@@ -822,6 +860,21 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _toggleMessageReaction(String messageId, String? current, String emoji) async {
+    if (await _roomChatIsMuted()) {
+      if (mounted) setState(() => _error = 'أنت مكتوم من دردشة هذه الغرفة فقط.');
+      return;
+    }
+    try {
+      await _watchDb.collection('watchRooms').doc(widget.roomId)
+          .collection('messages').doc(messageId).update({
+        'reactions.$_uid': current == emoji ? FieldValue.delete() : emoji,
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'تعذر إرسال التفاعل. تحقق من قواعد Firestore المحدّثة.');
+    }
+  }
+
   Future<void> _sendRoomMessage() async {
     final text = _chatText.text.trim();
     if (text.isEmpty || _sendingChat) return;
@@ -851,6 +904,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
   void dispose() {
     _syncTimer?.cancel();
     _playerControlsTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _roomSub?.cancel();
     _chatText.dispose();
     _roomRecorder.dispose();
@@ -1101,6 +1155,21 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
                           if (item['type'] == 'image' && (item['mediaUrl'] as String? ?? '').startsWith('https://')) ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(item['mediaUrl'] as String, width: 210, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Text('تعذر عرض الصورة')))
                           else if (item['type'] == 'voice' && (item['mediaUrl'] as String? ?? '').startsWith('https://')) Row(mainAxisSize: MainAxisSize.min, children: [IconButton(onPressed: () async { try { await _roomVoicePlayer.setUrl(item['mediaUrl'] as String); await _roomVoicePlayer.play(); } catch (_) { if (mounted) setState(() => _error = 'تعذر تشغيل الفويس.'); } }, icon: const Icon(Icons.play_circle_fill)), Text('فويس • ${item['durationSeconds'] ?? 0} ث')])
                           else Text(item['text'] as String? ?? ''),
+                          if (item['type'] == 'text' || item['type'] == 'sticker')
+                            Wrap(spacing: 4, runSpacing: 2, children: ['❤️','😂','😍','👏','😮','🔥'].map((emoji) {
+                              final raw = item['reactions'];
+                              final reactions = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+                              final count = reactions.values.where((value) => value == emoji).length;
+                              final selected = reactions[_uid] == emoji;
+                              if (count == 0 && !selected) return const SizedBox.shrink();
+                              return ActionChip(visualDensity: VisualDensity.compact, label: Text('$emoji $count'), onPressed: () => _toggleMessageReaction(messages[index].id, selected ? emoji : null, emoji));
+                            }).toList()),
+                          if (item['type'] == 'text' || item['type'] == 'sticker')
+                            Align(alignment: AlignmentDirectional.centerStart, child: PopupMenuButton<String>(tooltip: 'تفاعل', onSelected: (emoji) {
+                              final raw = item['reactions'];
+                              final reactions = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+                              _toggleMessageReaction(messages[index].id, reactions[_uid] as String?, emoji);
+                            }, itemBuilder: (_) => ['❤️','😂','😍','👏','😮','🔥'].map((emoji) => PopupMenuItem(value: emoji, child: Text(emoji))).toList(), child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.add_reaction_outlined, size: 18))),),
                         ]),
                       ),
                     );
