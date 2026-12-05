@@ -597,7 +597,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   final foundDescription=_meta(html,'og:description')??_meta(html,'description')??'';
   var foundPoster=_meta(html,'og:image')??_meta(html,'twitter:image')??'';
   if(foundPoster.isEmpty){
-   final image=RegExp(r'<img\b[^>]*(?:src|data-src)=["\\x27]([^"\\x27]+)["\\x27]',caseSensitive:false).firstMatch(html);
+   final image=RegExp(r'<img\b[^>]*(?:src|data-src)=["\x27]([^"\x27]+)["\x27]',caseSensitive:false).firstMatch(html);
    if(image!=null)foundPoster=image.group(1)??'';
   }
   if(foundPoster.isNotEmpty)foundPoster=_absolute(base,foundPoster);
@@ -609,7 +609,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final text=label.trim().isEmpty?'حلقة '+(foundEpisodes.length+1).toString():_clean(label);
    foundEpisodes.add({'id':id,'title':text,'url':absolute});
   }
-  final anchor=RegExp(r'<a\b[^>]*href=["\\x27]([^"\\x27]*(?:watch|play)\.php\?[^"\\x27]*vid=[^"\\x27]+)["\\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
+  final anchor=RegExp(r'<a\b[^>]*href=["\x27]([^"\x27]*(?:watch|play)\.php\?[^"\x27]*vid=[^"\x27]+)["\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
   for(final m in anchor.allMatches(html)){addEpisode(m.group(1)!,m.group(2)??'');}
   final markdownLinks=RegExp(r'\[([^\]]+)\]\((https?://[^)\s]+)\)',caseSensitive:false);
   for(final m in markdownLinks.allMatches(html)){addEpisode(m.group(2)!,m.group(1)??'');}
