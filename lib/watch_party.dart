@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:http/http.dart' as http;
-import 'package:youtube_player_iframe/youtube_player_iframe.dart';
+import 'package:youtube_player/youtube_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'media_upload_service.dart';
 import 'jitsi_backup_calls.dart';
@@ -445,7 +445,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     _syncTimer?.cancel();
     _viewerPlaybackUnlocked = false;
     await _ytSub?.cancel();
-    await _youtube?.close();
+    _youtube?.close();
     await _video?.dispose();
     _youtube = null; _video = null;
     final url = data['url'] as String? ?? '';
@@ -465,19 +465,33 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         final controller = YoutubePlayerController.fromVideoId(
           videoId: id,
           autoPlay: false,
+          onLoadError: (error) {
+            if (mounted) {
+              setState(() => _error = 'تعذر تحميل مشغل YouTube داخل التطبيق: $error');
+            }
+          },
           params: const YoutubePlayerParams(
+            appId: 'com.futureyouth.forum',
             showControls: true,
             showFullscreenButton: true,
             strictRelatedVideos: true,
             interfaceLanguage: 'ar',
             captionLanguage: 'ar',
             enableCaption: true,
-            showVideoAnnotations: false,
             playsInline: true,
           ),
         );
         _youtube = controller;
-        _ytSub = controller.listen((value) {
+        _ytSub = controller.stream.listen((value) {
+          if (value.hasError) {
+            final code = value.error.code;
+            if (mounted) {
+              setState(() => _error = code == 101 || code == 150 || code == 152
+                  ? 'يوتيوب رفض تشغيل هذا الفيديو داخل المشغل المضمّن (152/منع التضمين).'
+                  : 'تعذر تشغيل فيديو YouTube داخل التطبيق. رمز الخطأ: $code');
+            }
+            return;
+          }
           if (_applyingRemote) return;
           if (value.playerState == PlayerState.playing) _publish('playing');
           if (value.playerState == PlayerState.paused) _publish('paused');
@@ -490,7 +504,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       }
       final initialSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
       if (data['sourceType'] == 'youtube' && _youtube != null) {
-        await _youtube!.setPlaybackRate(initialSpeed);
+        _youtube!.setPlaybackRate(initialSpeed);
       } else if (_video?.value.isInitialized == true) {
         await _video!.setPlaybackSpeed(initialSpeed);
       }
@@ -518,12 +532,12 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     try {
       final target = _targetPosition(data);
       if (data['sourceType'] == 'youtube' && _youtube != null) {
-        final current = await _youtube!.currentTime;
-        if ((current - target).abs() > 1.5) await _youtube!.seekTo(seconds: target, allowSeekAhead: true);
+        final current = _youtube!.currentTime;
+        if ((current - target).abs() > 1.5) _youtube!.seekTo(seconds: target, allowSeekAhead: true);
         if (data['status'] == 'playing') {
-          if (_youtube!.value.playerState != PlayerState.playing) await _youtube!.playVideo();
+          if (_youtube!.value.playerState != PlayerState.playing) _youtube!.playVideo();
         } else {
-          if (_youtube!.value.playerState == PlayerState.playing) await _youtube!.pauseVideo();
+          if (_youtube!.value.playerState == PlayerState.playing) _youtube!.pauseVideo();
         }
       } else if (_video?.value.isInitialized == true) {
         final current = _video!.value.position.inMilliseconds / 1000;
@@ -534,7 +548,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       final remoteSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
       if ((remoteSpeed - _playbackSpeed).abs() > 0.01) {
         if (data['sourceType'] == 'youtube' && _youtube != null) {
-          await _youtube!.setPlaybackRate(remoteSpeed);
+          _youtube!.setPlaybackRate(remoteSpeed);
         } else if (_video?.value.isInitialized == true) {
           await _video!.setPlaybackSpeed(remoteSpeed);
         }
@@ -549,7 +563,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   }
 
   Future<double> _currentPosition() async {
-    if (_isYoutube && _youtube != null) return await _youtube!.currentTime;
+    if (_isYoutube && _youtube != null) return _youtube!.currentTime;
     if (_video?.value.isInitialized == true) return _video!.value.position.inMilliseconds / 1000;
     return (_room['positionSeconds'] as num?)?.toDouble() ?? 0;
   }
@@ -589,8 +603,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _enableViewerPlayback() async {
     try {
       if (_isYoutube && _youtube != null) {
-        await _youtube!.playVideo();
-        await _youtube!.pauseVideo();
+        _youtube!.playVideo();
+        _youtube!.pauseVideo();
       } else if (_video?.value.isInitialized == true) {
         await _video!.play();
         await _video!.pause();
@@ -606,10 +620,10 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _togglePlayback() async {
     if (_isYoutube && _youtube != null) {
       if (_youtube!.value.playerState == PlayerState.playing) {
-        await _youtube!.pauseVideo();
+        _youtube!.pauseVideo();
         await _publish('paused');
       } else {
-        await _youtube!.playVideo();
+        _youtube!.playVideo();
         await _publish('playing');
       }
     } else if (_video?.value.isInitialized == true) {
@@ -628,7 +642,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     final current = await _currentPosition();
     final next = (current + seconds).clamp(0, 864000).toDouble();
     if (_isYoutube && _youtube != null) {
-      await _youtube!.seekTo(seconds: next, allowSeekAhead: true);
+      _youtube!.seekTo(seconds: next, allowSeekAhead: true);
     } else if (_video?.value.isInitialized == true) {
       await _video!.seekTo(Duration(seconds: next.round()));
     }
@@ -749,7 +763,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
   Future<void> _setPlaybackSpeed(double speed) async {
     try {
-      if (_isYoutube && _youtube != null) { await _youtube!.setPlaybackRate(speed); }
+      if (_isYoutube && _youtube != null) { _youtube!.setPlaybackRate(speed); }
       else if (_video?.value.isInitialized == true) { await _video!.setPlaybackSpeed(speed); }
       if (mounted) setState(() => _playbackSpeed = speed);
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
