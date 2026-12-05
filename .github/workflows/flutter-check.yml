@@ -1,4 +1,4 @@
-name: V62 comprehensive quality check and Android APK — retry after Dart analyzer fix
+name: V63 comprehensive full validation — phone and TV APKs
 on:
   workflow_dispatch:
   # Feature branches are accumulated without repeated APK builds.
