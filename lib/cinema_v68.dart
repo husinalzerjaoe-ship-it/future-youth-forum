@@ -613,7 +613,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final id=_externalId(parsed);
    if(foundEpisodes.any((e)=>e['id']==id))return;
    final text=label.trim().isEmpty?'حلقة '+(foundEpisodes.length+1).toString():_clean(label);
-   foundEpisodes.add({'id':id,'title':text,'url':absolute});   foundEpisodes.add({'id':id,'title':text,'url':absolute});
+   foundEpisodes.add({'id':id,'title':text,'url':absolute});
   }
   final anchor=RegExp(r'<a\b[^>]*href=["\x27]([^"\x27]+)["\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
   for(final m in anchor.allMatches(html)){addEpisode(m.group(1)!,m.group(2)??'');}
@@ -723,7 +723,6 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
       final episodeRef=ref.collection('episodes').doc('mycima_'+eid);
         await episodeRef.set({
        'title':ep['title'],'season':1,'episode':i+1,'externalPageUrl':ep['url'],'externalId':eid,
-       'updatedAt':FieldValue.serverTimestamp(),if(!oldEpisode.exists)'createdAt':FieldValue.serverTimestamp()
       },SetOptions(merge:true));
      }
      if(exists.exists)skipped++;else saved++;
