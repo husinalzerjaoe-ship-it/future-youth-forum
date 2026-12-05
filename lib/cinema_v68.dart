@@ -551,7 +551,7 @@ class _AdminIndexState extends State<_AdminIndex>{
 
 void _showError(String message){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));}
  @override Widget build(BuildContext c){if(!founder)return const Center(child:Text('لوحة الإدارة للمؤسس فقط.'));return ListView(padding:const EdgeInsets.all(16),children:[const Text('إدارة المكتبة • أضف الأعمال أو عدّل بياناتها واحذف ما لا تريده مباشرة من التطبيق.'),
-  FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const _MyCimaProbePage())),icon:const Icon(Icons.travel_explore),label:const Text('اختبار استيراد صفحة MyCima')),
+  FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const _MyCimaProbePage())),icon:const Icon(Icons.travel_explore),label:const Text('استيراد تلقائي من MyCima')),
   const SizedBox(height:8),TextField(controller:title,decoration:const InputDecoration(labelText:'اسم العمل *')),TextField(controller:original,decoration:const InputDecoration(labelText:'الاسم الأصلي')),DropdownButtonFormField<String>(value:type,items:['فيلم','مسلسل','أنمي','فيلم عربي','فيلم أجنبي','وثائقي'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>type=x??'فيلم')),TextField(controller:year,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'سنة الإنتاج')),TextField(controller:productionDate,decoration:const InputDecoration(labelText:'تاريخ الإنتاج / التصوير')),TextField(controller:date,decoration:const InputDecoration(labelText:'تاريخ الإصدار YYYY-MM-DD')),TextField(controller:country,decoration:const InputDecoration(labelText:'بلد الإنتاج')),TextField(controller:genres,decoration:const InputDecoration(labelText:'التصنيف / الأنواع (افصل بفاصلة)')),TextField(controller:language,decoration:const InputDecoration(labelText:'لغة العمل')),TextField(controller:duration,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المدة بالدقائق')),TextField(controller:poster,decoration:const InputDecoration(labelText:'رابط الغلاف HTTPS')),TextField(controller:backdrop,decoration:const InputDecoration(labelText:'رابط الخلفية HTTPS')),TextField(controller:desc,maxLines:3,decoration:const InputDecoration(labelText:'القصة والوصف')),TextField(controller:sourceName,decoration:const InputDecoration(labelText:'اسم المصدر / السيرفر')),TextField(controller:sourceType,decoration:const InputDecoration(labelText:'نوع المصدر (MP4 / HLS / DASH / Embed)')),TextField(controller:source,decoration:const InputDecoration(labelText:'رابط التشغيل HTTPS (اختياري)')),TextField(controller:subtitle,decoration:const InputDecoration(labelText:'رابط الترجمة SRT أو VTT')),TextField(controller:trailer,decoration:const InputDecoration(labelText:'رابط الإعلان الرسمي HTTPS')),DropdownButtonFormField<String>(value:ageRating,items:const [DropdownMenuItem(value:'عام',child:Text('تصنيف عام')),DropdownMenuItem(value:'18+',child:Text('تصنيف +18'))],onChanged:(x)=>setState(()=>ageRating=x??'عام')),const SizedBox(height:12),FilledButton(onPressed:busy?null:add,child:Text(busy?'جارٍ النشر':'نشر العمل')),const Divider(height:32),const Text('الأعمال المنشورة • إدارة مباشرة',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:_items(),builder:(ctx,snap){if(snap.hasError)return const Text('تعذر تحميل قائمة الإدارة.');if(!snap.hasData)return const Center(child:CircularProgressIndicator());final docs=[...snap.data!.docs]..sort((a,b)=>(b.data()['updatedAt'] as Timestamp?)?.compareTo((a.data()['updatedAt'] as Timestamp?)??Timestamp(0,0))??0);return Column(children:docs.map((doc){final d=doc.data();return Card(child:ListTile(leading:const Icon(Icons.movie,color:_accent),title:Text((d['title']??'عمل بدون عنوان').toString()),subtitle:Text((d['type']??'').toString()+' • '+(d['year']??'').toString()),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')editWork(doc);if(v=='delete')deleteWork(doc);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('تعديل الاسم والوصف والصور والمصدر')),PopupMenuItem(value:'delete',child:Text('حذف العمل نهائياً'))])));}).toList());})]);}
 }
 
@@ -610,7 +610,173 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final parent=FirebaseFirestore.instance.collection('cinemaCatalog').doc('mycima_'+id);
    final batch=FirebaseFirestore.instance.batch();
    final kind=RegExp(r'الحلقة|episode|الموسم',caseSensitive:false).hasMatch(title!)?'مسلسل':'فيلم';
-   batch.set(parent,{'title':title!.replaceAll(RegExp(r'\\s*[-|]\\s*(?:مشاهدة|تحميل).*$'),'').trim(),'originalTitle':title,'type':kind,'year':'','posterUrl':poster??'','backdropUrl':poster??'','description':description??'','sourceUrl':page.toString(),'sourceName':'صفحة MyCima','sourceType':'webpage','sources':[{'name':'صفحة العمل','url':page.toString()}],'ageRating':'عام','status':'published','createdBy':uid,'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,'updatedAt':FieldValue.serverTimestamp(),'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
+   batch.set(parent,{'title':title!.replaceAll(RegExp(r'\\s*[-|]\\s*(?:مشاهدة|تحميل).*),'').trim(),'originalTitle':title,'type':kind,'year':'','posterUrl':poster??'','backdropUrl':poster??'','description':description??'','sourceUrl':page.toString(),'sourceName':'صفحة MyCima','sourceType':'webpage','sources':[{'name':'صفحة العمل','url':page.toString()}],'ageRating':'عام','status':'published','createdBy':uid,'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,'updatedAt':FieldValue.serverTimestamp(),'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
+   for(var i=0;i<episodes.length;i++){final ep=episodes[i],eid=ep['id']!;batch.set(parent.collection('episodes').doc('mycima_'+eid),{'title':ep['title'],'season':1,'episode':i+1,'sourceUrl':ep['url'],'sources':[{'name':'صفحة الحلقة','url':ep['url']}],'sourceType':'webpage','externalPageUrl':ep['url'],'externalId':eid,'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));}
+   await batch.commit();
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم استيراد بيانات العمل و'+episodes.length.toString()+' صفحة حلقة.')));
+  }catch(e){if(mounted)setState(()=>error='تعذر الحفظ في Firestore: '+e.toString());}
+  finally{if(mounted)setState(()=>saving=false);}
+ }
+ @override void dispose(){url.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('استيراد MyCima — الهاتف')),body:ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('ألصق رابط صفحة الفيلم أو الحلقة. يستورد البيانات وروابط صفحات الحلقات الظاهرة علناً فقط. صفحات السيرفر ليست روابط فيديو مباشرة؛ لا يتم تجاوز الحماية أو استخراج تدفقات محمية.',style:TextStyle(color:Colors.white70)),
+  const SizedBox(height:12),TextField(controller:url,keyboardType:TextInputType.url,decoration:const InputDecoration(labelText:'رابط صفحة الفيلم أو الحلقة')),
+  const SizedBox(height:10),FilledButton.icon(onPressed:busy||saving?null:testPage,icon:const Icon(Icons.search),label:Text(busy?'جارٍ الفحص...':'فحص الرابط')),
+  if(busy||saving)const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator()),
+  if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.orangeAccent))),
+  if(title!=null)...[const Divider(height:28),Text(title!,style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),if(poster!=null&&poster!.startsWith('http'))Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Image.network(poster!,height:180,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const SizedBox.shrink())),if(description!=null&&description!.isNotEmpty)Text(description!),Text('استجابة الموقع: HTTP '+(statusCode??0).toString()),Text('صفحات الحلقات المكتشفة: '+episodes.length.toString()),if(episodes.isEmpty)const Text('لم تظهر روابط حلقات في هذه الصفحة.'),...episodes.map((e)=>ListTile(dense:true,leading:const Icon(Icons.link),title:Text(e['title']!),subtitle:Text(e['url']!,maxLines:1,overflow:TextOverflow.ellipsis))),const SizedBox(height:12),FilledButton.icon(onPressed:saving?null:importToLibrary,icon:const Icon(Icons.download_done),label:Text(saving?'جارٍ الحفظ...':'استيراد العمل والحلقات إلى المكتبة'))]
+ ])));
+}
+
+class _OpenCatalog extends StatefulWidget {
+ const _OpenCatalog();
+ @override State<_OpenCatalog> createState()=>_OpenCatalogState();
+}
+class _OpenCatalogState extends State<_OpenCatalog> {
+ final search=TextEditingController();
+ String category='الأكثر مشاهدة';
+ bool busy=false,adultUnlocked=false;
+ String? error;
+ List<Map<String,dynamic>> rows=[];
+ int page=1;
+ static const categories=['الأكثر مشاهدة','أفلام كلاسيكية','رسوم وأنمي','وثائقيات','أفلام قصيرة','مسلسلات','أفلام عربية'];
+ @override void initState(){super.initState();load();}
+ @override void dispose(){search.dispose();super.dispose();}
+ String get query {
+  final term=search.text.trim();
+  String q='mediatype:movies AND licenseurl:*publicdomain*';
+  if(category=='أفلام كلاسيكية')q+=' AND collection:feature_films';
+  if(category=='رسوم وأنمي')q+=' AND (subject:animation OR subject:cartoon OR subject:anime)';
+  if(category=='وثائقيات')q+=' AND (subject:documentary OR subject:history OR subject:science)';
+  if(category=='أفلام قصيرة')q+=' AND (subject:short OR runtime:[0 TO 1800])';
+  if(category=='مسلسلات')q+=' AND collection:classic_tv';
+  if(category=='أفلام عربية')q+=' AND (language:Arabic OR subject:Arabic)';
+  if(term.isNotEmpty)q+=' AND "'+term.replaceAll('"','')+'"';
+  return q;
+ }
+ Future<void> load({bool more=false}) async {
+  if(busy)return;
+  setState((){busy=true;error=null;});
+  if(!more){page=1;rows=[];}else{page++;}
+  try{
+   final uri=Uri.https('archive.org','/advancedsearch.php',{'q':query,'fl[]':'identifier,title,year,licenseurl','rows':'35','page':page.toString(),'output':'json','sort[]':'downloads desc'});
+   final res=await http.get(uri).timeout(const Duration(seconds:25));
+   if(res.statusCode!=200)throw Exception('Archive unavailable: '+res.statusCode.toString());
+   final json=jsonDecode(utf8.decode(res.bodyBytes)) as Map<String,dynamic>;
+   final docs=((json['response'] as Map?)?['docs'] as List?)??[];
+   final found=<Map<String,dynamic>>[];
+   for(final raw in docs){
+    if(raw is! Map)continue;
+    final id=(raw['identifier']??'').toString();if(id.isEmpty)continue;
+    final license=(raw['licenseurl']??'').toString().toLowerCase();if(!license.contains('publicdomain'))continue;
+    try{
+     final mr=await http.get(Uri.https('archive.org','/metadata/'+id)).timeout(const Duration(seconds:15));
+     if(mr.statusCode!=200)continue;
+     final md=jsonDecode(utf8.decode(mr.bodyBytes)) as Map<String,dynamic>;
+     final files=(md['files'] as List?)??[];
+     final playable=files.whereType<Map>().where((x){
+      final n=(x['name']??'').toString().toLowerCase(),fmt=(x['format']??'').toString().toLowerCase();
+      final size=int.tryParse((x['size']??'0').toString())??0;
+      return n.endsWith('.mp4')&&!n.contains('_thumb')&&size>1000000&&(fmt.contains('mpeg4')||fmt.contains('h.264')||fmt.contains('mp4'));
+     }).toList();
+     if(playable.isEmpty)continue;
+     playable.sort((a,b)=>(int.tryParse((b['size']??'0').toString())??0).compareTo(int.tryParse((a['size']??'0').toString())??0));
+     final filename=(playable.first['name']??'').toString();
+     final subs=files.whereType<Map>().where((x){final n=(x['name']??'').toString().toLowerCase();return(n.endsWith('.srt')||n.endsWith('.vtt'))&&(n.contains('arab')||n.contains('ara')||n.contains('ar_'));}).toList();
+     final mediaUrl='https://archive.org/download/'+id+'/'+Uri.encodeComponent(filename);
+     final check=await http.head(Uri.parse(mediaUrl)).timeout(const Duration(seconds:12));
+     final contentType=(check.headers['content-type']??'').toLowerCase();
+     if(check.statusCode<200||check.statusCode>=400||(!contentType.contains('video')&&!contentType.contains('octet-stream')))continue;
+     String subUrl='';
+     for(final sub in subs){final subName=(sub['name']??'').toString();if(subName.isEmpty)continue;final candidate='https://archive.org/download/'+id+'/'+Uri.encodeComponent(subName);try{final sr=await http.get(Uri.parse(candidate)).timeout(const Duration(seconds:10));if(sr.statusCode>=200&&sr.statusCode<300&&RegExp(r'[\u0600-\u06FF]').hasMatch(utf8.decode(sr.bodyBytes,allowMalformed:true))){subUrl=candidate;break;}}catch(_){}}
+     found.add({'title':(raw['title']??id).toString(),'year':(raw['year']??'').toString(),'url':mediaUrl,'poster':'https://archive.org/services/img/'+id,'arabicSub':subUrl.isNotEmpty,'subtitleUrl':subUrl});
+    }catch(e){debugPrint('Skipped item: '+e.toString());}
+   }
+   if(mounted)setState(()=>rows=more?[...rows,...found]:found);
+  }catch(e){if(mounted)setState(()=>error=e.toString());}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> unlockAdult()async{
+  final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تصنيف +18'),content:const Text('للبالغين فقط. هل تؤكد أن عمرك 18 سنة أو أكثر؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('رجوع')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('أؤكد 18+'))]));
+  if(ok==true&&mounted)setState(()=>adultUnlocked=true);
+ }
+ Widget adultList()=>StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection(_col).where('status',isEqualTo:'published').where('ageRating',isEqualTo:'18+').limit(60).snapshots(),builder:(c,s){
+  if(!s.hasData)return const Center(child:CircularProgressIndicator());
+  final docs=s.data!.docs;
+  if(docs.isEmpty)return const Center(child:Text('لا توجد أعمال مصنفة +18 حالياً.'));
+  return GridView.builder(itemCount:docs.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.68),itemBuilder:(c,i){final d=docs[i],x=d.data(),p=(x['posterUrl']??'').toString();return Card(child:ListTile(title:Text((x['title']??'').toString()),subtitle:const Text('18+'),onTap:()=>_details(c,d)));});
+ });
+ @override Widget build(BuildContext c)=>Directionality(textDirection:TextDirection.rtl,child:Column(children:[
+  Padding(padding:const EdgeInsets.all(8),child:TextField(controller:search,onSubmitted:(_)=>load(),decoration:const InputDecoration(hintText:'ابحث عن فيلم أو رسوم أو مسلسل',prefixIcon:Icon(Icons.search)))),
+  SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,children:[...categories.map((x)=>ChoiceChip(label:Text(x),selected:category==x,onSelected:(_){setState(()=>category=x);load();})),ChoiceChip(label:const Text('+18'),selected:category=='+18',onSelected:(_){setState(()=>category='+18');unlockAdult();})])),
+  if(category=='+18')Expanded(child:adultUnlocked?adultList():const Center(child:Text('أكد العمر لفتح القسم.')))
+  else ...[
+   const Padding(padding:EdgeInsets.all(7),child:Text('أعمال مجانية مرشحة ببيانات ترخيص الملكية العامة؛ راجع ترخيص كل عمل لأن بيانات الرفع قد لا تكون دقيقة. تُحمّل الترجمة العربية داخل المشغّل عند توفرها.',style:TextStyle(fontSize:11,color:Colors.grey))),
+   if(busy)const LinearProgressIndicator(),
+   if(error!=null)Text('تعذر التحميل: '+error!),
+    Expanded(
+     child: rows.isEmpty && !busy
+      ? const Center(child: Text('لا توجد نتائج قابلة للتشغيل بهذا التصنيف.'))
+      : GridView.builder(
+       padding: const EdgeInsets.all(8),
+       itemCount: rows.length,
+       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: .68,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+       ),
+       itemBuilder: (c, i) {
+        final x = rows[i];
+        return Card(
+         clipBehavior: Clip.antiAlias,
+         child: InkWell(
+          onTap: () => Navigator.push(
+           c,
+           MaterialPageRoute(
+            builder: (_) => CinemaPlayerV68(
+             url: x['url'].toString(),
+             title: x['title'].toString(),
+             subtitleUrl: (x['subtitleUrl']??'').toString(),
+            ),
+           ),
+          ),
+          child: Column(
+           children: [
+            Expanded(
+             child: Image.network(
+              x['poster'].toString(),
+              fit: BoxFit.cover,
+              width: double.infinity,
+              errorBuilder: (_, __, ___) => _fallback(),
+             ),
+            ),
+            Padding(
+             padding: const EdgeInsets.all(7),
+             child: Column(
+              children: [
+               Text(x['title'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+               Text(x['year'].toString(), style: const TextStyle(fontSize: 10)),
+               Text(
+                x['arabicSub'] == true
+                 ? 'ترجمة عربية متوفرة'
+                 : 'الترجمة العربية غير مؤكدة',
+                style: const TextStyle(fontSize: 10),
+               ),
+              ],
+             ),
+            ),
+           ],
+          ),
+         ),
+        );
+       },
+      ),
+    ),
+   if(!busy)TextButton.icon(onPressed:()=>load(more:true),icon:const Icon(Icons.expand_more),label:const Text('تحميل المزيد'))
+  ]
+ ]));
+}),'').trim(),'originalTitle':title,'type':kind,'year':'','posterUrl':poster??'','backdropUrl':poster??'','description':description??'','sourceUrl':page.toString(),'sourceName':'صفحة MyCima','sourceType':'webpage','sources':[{'name':'صفحة العمل','url':page.toString()}],'ageRating':'عام','status':'published','createdBy':uid,'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,'updatedAt':FieldValue.serverTimestamp(),'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
    for(var i=0;i<episodes.length;i++){final ep=episodes[i],eid=ep['id']!;batch.set(parent.collection('episodes').doc('mycima_'+eid),{'title':ep['title'],'season':1,'episode':i+1,'sourceUrl':ep['url'],'sources':[{'name':'صفحة الحلقة','url':ep['url']}],'sourceType':'webpage','externalPageUrl':ep['url'],'externalId':eid,'createdAt':FieldValue.serverTimestamp()},SetOptions(merge:true));}
    await batch.commit();
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم استيراد بيانات العمل و'+episodes.length.toString()+' صفحة حلقة.')));
