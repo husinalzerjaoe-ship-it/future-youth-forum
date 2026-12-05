@@ -608,14 +608,14 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final absolute=_absolute(base,href),parsed=Uri.tryParse(absolute);
    if(parsed==null||!{'http','https'}.contains(parsed.scheme)||parsed.host.isEmpty)return;
    final id=_externalId(parsed);
-   final looksEpisode=RegExp(r'الحلقة|episode|season|الموسم|ep[._ -]?\\d|\\d+[._ -]?episode',caseSensitive:false).hasMatch(label+' '+absolute);
+   final looksEpisode=RegExp(r'الحلقة|episode|season|الموسم|ep[._ -]?\d|\d+[._ -]?episode',caseSensitive:false).hasMatch(label+' '+absolute);
    if(parsed.host.toLowerCase()!=base.host.toLowerCase()&&!looksEpisode)return;
    if(!looksEpisode&&!RegExp(r'watch|episode|play|embed',caseSensitive:false).hasMatch(parsed.path))return;
    if(foundEpisodes.any((e)=>e['id']==id))return;
    final text=label.trim().isEmpty?'حلقة '+(foundEpisodes.length+1).toString():_clean(label);
    foundEpisodes.add({'id':id,'title':text,'url':absolute});
   }
-  final anchor=RegExp(r'<a\\b[^>]*href=["\\x27]([^"\\x27]+)["\\x27][^>]*>([\\s\\S]*?)</a>',caseSensitive:false);
+  final anchor=RegExp(r'<a\b[^>]*href=["\x27]([^"\x27]+)["\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
   for(final m in anchor.allMatches(html)){addEpisode(m.group(1)!,m.group(2)??'');}
   final markdownLinks=RegExp(r'\[([^\]]+)\]\((https?://[^)\s]+)\)',caseSensitive:false);
   for(final m in markdownLinks.allMatches(html)){addEpisode(m.group(2)!,m.group(1)??'');}
@@ -630,7 +630,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  bool _useResult(Map<String,dynamic> r,String via){
   final t=(r['title']??'').toString().trim(),e=(r['episodes'] as List).cast<Map<String,String>>(),p=(r['poster']??'').toString();
   if(t.isEmpty&&e.isEmpty&&p.isEmpty)return false;
-  setState((){title=t.isEmpty?'عمل من MyCima':t;description=(r['description']??'').toString();poster=p;episodes=e;method=via;error=null;});
+  setState((){title=t.isEmpty?'عمل من الموقع':t;description=(r['description']??'').toString();poster=p;episodes=e;method=via;error=null;});
   return true;
  }
  Future<void> _readDirect(Uri page) async {
