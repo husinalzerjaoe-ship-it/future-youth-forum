@@ -132,6 +132,7 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
         if (_passwordProtected && _privateRoom) 'passwordHash': passwordHash,
         'status': 'paused',
         'positionSeconds': 0,
+        'playbackSpeed': 1.0,
         'updatedAt': FieldValue.serverTimestamp(),
         'createdAt': FieldValue.serverTimestamp(),
         'active': true,
@@ -451,7 +452,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
       if (!mounted) return;
       setState(() { _error = null; });
       _applyRemoteState(data);
-      _syncTimer = Timer.periodic(const Duration(seconds: 5), (_) => _publishCurrentPosition());
+      _syncTimer = Timer.periodic(const Duration(seconds: 4), (_) => _publishCurrentPosition());
     } catch (_) {
       if (mounted) setState(() => _error = data['sourceType'] == 'youtube' ? 'تعذر تضمين هذا المقطع. قد يكون خاصاً أو مقيّداً أو أن صاحبه منع التشغيل داخل التطبيقات.' : 'تعذر تشغيل رابط الفيديو المباشر. تأكد من صلاحية الرابط واتصال الإنترنت.');
     }
@@ -472,7 +473,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
       final target = _targetPosition(data);
       if (data['sourceType'] == 'youtube' && _youtube != null) {
         final current = await _youtube!.currentTime;
-        if ((current - target).abs() > 3) await _youtube!.seekTo(seconds: target, allowSeekAhead: true);
+        if ((current - target).abs() > 1.5) await _youtube!.seekTo(seconds: target, allowSeekAhead: true);
         if (data['status'] == 'playing') {
           if (_youtube!.value.playerState != PlayerState.playing) await _youtube!.playVideo();
         } else {
@@ -480,9 +481,19 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
         }
       } else if (_video?.value.isInitialized == true) {
         final current = _video!.value.position.inMilliseconds / 1000;
-        if ((current - target).abs() > 3) await _video!.seekTo(Duration(milliseconds: (target * 1000).round()));
+        if ((current - target).abs() > 1.5) await _video!.seekTo(Duration(milliseconds: (target * 1000).round()));
         if (data['status'] == 'playing' && !_video!.value.isPlaying) await _video!.play();
         if (data['status'] != 'playing' && _video!.value.isPlaying) await _video!.pause();
+        final remoteSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
+        if ((remoteSpeed - _playbackSpeed).abs() > 0.01) {
+          if (data['sourceType'] == 'youtube') {
+            await _youtube!.setPlaybackRate(remoteSpeed);
+          } else {
+            await _video!.setPlaybackSpeed(remoteSpeed);
+          }
+          _playbackSpeed = remoteSpeed;
+          if (mounted) setState(() {});
+        }
       }
     } catch (_) {
       // A temporary buffering/network error should not break the room listener.
@@ -505,6 +516,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
         'status': status,
         'positionSeconds': position,
+        'playbackSpeed': _playbackSpeed,
         'updatedAt': FieldValue.serverTimestamp(),
         'controlUid': _uid,
       });
@@ -520,6 +532,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
       final position = await _currentPosition();
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
         'positionSeconds': position,
+        'playbackSpeed': _playbackSpeed,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {} finally { _busy = false; }
@@ -693,7 +706,12 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> {
       if (_isYoutube && _youtube != null) { await _youtube!.setPlaybackRate(speed); }
       else if (_video?.value.isInitialized == true) { await _video!.setPlaybackSpeed(speed); }
       if (mounted) setState(() => _playbackSpeed = speed);
-    } catch (_) { if (mounted) setState(() => _error = 'مصدر الفيديو لا يدعم تغيير السرعة.'); }
+      await _watchDb.collection('watchRooms').doc(widget.roomId).update({
+        'playbackSpeed': speed,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'controlUid': _uid,
+      });
+    } catch (_) { if (mounted) setState(() => _error = 'مصدر الفيديو لا يدعم تغيير السرعة أو تعذرت مزامنته.'); }
   }
   Future<void> _openFullscreen() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _WatchPartyFullscreenPage(
