@@ -608,7 +608,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    final isEpisodePage=RegExp(r'(?:^|/)(?:watch|play|episode|episodes|embed)(?:\.php)?/?$',caseSensitive:false).hasMatch(path)
      || RegExp(r'/episode[s]?/[^/]+/?$',caseSensitive:false).hasMatch(path);
    if(!isEpisodePage)return;
-   if(parsed.host.toLowerCase()!=base.host.toLowerCase())return;
+   // روابط الحلقات قد تنتقل إلى نطاق سيرفر آخر؛ نسمح بها ما دامت صفحة حلقة HTTP(S) معروفة.
    if(parsed.queryParameters.containsKey('vid')&&parsed.queryParameters['vid']!.trim().isEmpty)return;
    final id=_externalId(parsed);
    if(foundEpisodes.any((e)=>e['id']==id))return;
@@ -761,15 +761,21 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   final page=Uri.parse(url.text.trim()),id=_externalId(Uri.parse(url.text.trim()));
   if(id.isEmpty){setState(()=>error='تعذر استخراج معرّف الصفحة.');return;}
   setState(()=>saving=true);
+  var stage='قراءة سجل العمل';
   try{
    final parent=FirebaseFirestore.instance.collection('cinemaCatalog').doc('external_'+page.host.replaceAll('.','_')+'_'+id);
    final oldParent=await parent.get();
-   final batch=FirebaseFirestore.instance.batch();
    final kind=RegExp(r'الحلقة|episode|الموسم|season',caseSensitive:false).hasMatch(title!)||episodes.isNotEmpty?'مسلسل':'فيلم';
-   final cleanTitle=title!.replaceAll(RegExp(r'\s*[-|]\s*(?:مشاهدة|تحميل).*$'),'').trim();
-   batch.set(parent,{
-    'title':cleanTitle,'originalTitle':title,'type':kind,'year':'',
-    'posterUrl':poster??'','backdropUrl':poster??'','description':description??'',
+   final cleanTitle=title!.replaceAll(RegExp(r'\\s*[-|]\\s*(?:مشاهدة|تحميل).*$'),'').trim();
+   final safeTitle=(cleanTitle.isEmpty?'عمل مستورد':cleanTitle).substring(0,(cleanTitle.isEmpty?'عمل مستورد':cleanTitle).length.clamp(0,160));
+   final safeOriginal=title!.trim().substring(0,title!.trim().length.clamp(0,160));
+   final safeDescription=(description??'').substring(0,(description??'').length.clamp(0,3000));
+   final safePoster=(poster??'').trim();
+   if(safePoster.length>2048)throw Exception('رابط صورة الغلاف أطول من الحد المسموح');
+   stage='حفظ بيانات العمل في cinemaCatalog';
+   await parent.set({
+    'title':safeTitle,'originalTitle':safeOriginal,'type':kind,'year':'',
+    'posterUrl':safePoster,'backdropUrl':safePoster,'description':safeDescription,
     'sourceUrl':'','sourceName':'','sourceType':'',
     'ageRating':'عام','status':'published','releaseDate':'',
     'externalSource':page.host,'externalPageUrl':page.toString(),'externalId':id,
@@ -778,20 +784,30 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
     if(!oldParent.exists)'createdBy':uid,
     if(!oldParent.exists)'createdAt':FieldValue.serverTimestamp()
    },SetOptions(merge:true));
+   var savedEpisodes=0;
+   final failedEpisodes=<String>[];
    for(var i=0;i<episodes.length;i++){
     final ep=episodes[i],eid=ep['id']!;
-    final seasonMatch=RegExp(r'(?:الموسم|season)\s*([0-9]+)',caseSensitive:false).firstMatch(ep['title']??'');
-    final episodeMatch=RegExp(r'(?:الحلقة|episode|ep)\s*([0-9]+)',caseSensitive:false).firstMatch(ep['title']??'');
-    final episodeRef=parent.collection('episodes').doc('mycima_'+eid);
-    batch.set(episodeRef,{
-     'title':ep['title'],'season':int.tryParse(seasonMatch?.group(1)??'')??1,
-     'episode':int.tryParse(episodeMatch?.group(1)??'')??i+1,
-     'externalPageUrl':ep['url'],'externalId':eid,'updatedAt':FieldValue.serverTimestamp()
-    },SetOptions(merge:true));
+    final epTitle=(ep['title']??'حلقة '+(i+1).toString()).trim();
+    final epUrl=(ep['url']??'').trim();
+    final seasonMatch=RegExp(r'(?:الموسم|season)\\s*([0-9]+)',caseSensitive:false).firstMatch(epTitle);
+    final episodeMatch=RegExp(r'(?:الحلقة|episode|ep)\\s*([0-9]+)',caseSensitive:false).firstMatch(epTitle);
+    final season=int.tryParse(seasonMatch?.group(1)??'')??1;
+    final number=int.tryParse(episodeMatch?.group(1)??'')??i+1;
+    if(epUrl.length>2048||eid.length>200||season<1||season>100||number<1||number>500){failedEpisodes.add(epTitle);continue;}
+    stage='حفظ الحلقة '+(i+1).toString();
+    try{
+     await parent.collection('episodes').doc('import_'+eid).set({
+      'title':epTitle.substring(0,epTitle.length.clamp(0,160)),
+      'season':season,'episode':number,'externalPageUrl':epUrl,
+      'externalId':eid,'updatedAt':FieldValue.serverTimestamp()
+     },SetOptions(merge:true));
+     savedEpisodes++;
+    }catch(e){failedEpisodes.add(epTitle+' ('+e.toString()+')');}
    }
-   await batch.commit();
-   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم حفظ بيانات العمل و'+episodes.length.toString()+' صفحة حلقة. صفحات الحلقات ليست روابط تشغيل مباشرة.')));
-  }catch(e){if(mounted)setState(()=>error='تعذر الحفظ في Firestore: '+e.toString());}
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تم حفظ العمل. الحلقات المحفوظة: $savedEpisodes من '+episodes.length.toString())));
+   if(mounted)setState(()=>error=failedEpisodes.isEmpty?'نجح حفظ بيانات العمل والحلقات.':'تم حفظ العمل، لكن تعذر حفظ '+failedEpisodes.length.toString()+' حلقة: '+failedEpisodes.take(2).join('، '));
+  }catch(e){if(mounted)setState(()=>error='فشل عند مرحلة '+stage+': '+e.toString());}
   finally{if(mounted)setState(()=>saving=false);}
  }
  @override void dispose(){url.dispose();pasted.dispose();manualEpisodes.dispose();bulkUrls.dispose();super.dispose();}
