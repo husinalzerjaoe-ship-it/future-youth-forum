@@ -584,18 +584,28 @@ service cloud.firestore {
           ||
           (resource.data.hostUid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'positionSeconds', 'updatedAt', 'active', 'url', 'sourceType', 'videoId', 'controlUid']))
+              .hasOnly(['status', 'positionSeconds', 'updatedAt', 'active', 'url', 'sourceType', 'videoId', 'controlUid', 'masterUrl', 'selectedQuality', 'playbackSpeed'])
+            && (!('playbackSpeed' in request.resource.data)
+              || (request.resource.data.playbackSpeed is number
+                && request.resource.data.playbackSpeed >= 0.5
+                && request.resource.data.playbackSpeed <= 2.0))
+            && (!('selectedQuality' in request.resource.data)
+              || (request.resource.data.selectedQuality is string
+                && request.resource.data.selectedQuality.size() <= 40)))
           ||
           (canAccessRoom()
             && accountNotBanned()
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'positionSeconds', 'updatedAt', 'controlUid'])
+              .hasOnly(['status', 'positionSeconds', 'updatedAt', 'controlUid', 'playbackSpeed'])
             && request.resource.data.controlUid == request.auth.uid
             && request.resource.data.status in ['playing', 'paused']
             && request.resource.data.positionSeconds is number
             && request.resource.data.positionSeconds >= 0
             && request.resource.data.positionSeconds <= 86400
-            && request.resource.data.updatedAt is timestamp)
+            && request.resource.data.updatedAt is timestamp
+            && request.resource.data.playbackSpeed is number
+            && request.resource.data.playbackSpeed >= 0.5
+            && request.resource.data.playbackSpeed <= 2.0)
         );
       allow delete: if request.auth != null && (resource.data.hostUid == request.auth.uid || isFounder());
       match /participants/{userId} {
@@ -637,7 +647,19 @@ service cloud.firestore {
             || (request.resource.data.type == 'video' && request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.matches('https://.*'))
             || (request.resource.data.type == 'gif' && request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.matches('https://.*'))
             || (request.resource.data.type == 'sticker' && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 16));
-        allow update: if false;
+        allow update: if canAccessRoom()
+          && request.auth != null
+          && accountNotBanned()
+          && chatNotMuted()
+          && roomChatNotMuted()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && request.resource.data.get('reactions', {}) is map
+          && request.resource.data.get('reactions', {}).size() <= 50
+          && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+          && (
+            !request.resource.data.get('reactions', {}).keys().hasAny([request.auth.uid])
+            || request.resource.data.get('reactions', {}).get(request.auth.uid, '') in ['❤️','😂','😍','👏','😮','🔥']
+          );
         allow delete: if canAccessRoom()
           && request.auth != null
           && (resource.data.senderUid == request.auth.uid || isChatStaff());
