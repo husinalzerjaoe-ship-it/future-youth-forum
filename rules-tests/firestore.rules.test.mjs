@@ -1395,6 +1395,41 @@ test('V68 episodes require founder permission and secure HTTPS URLs', async () =
   }));
 });
 
+test('external cinema page imports accept safe metadata without treating page URLs as streams', async () => {
+  const imported = {
+    title:'Paper Tiger', originalTitle:'Paper Tiger 2026', year:'2026', type:'فيلم',
+    posterUrl:'https://media.example/poster.jpg', backdropUrl:'https://media.example/backdrop.jpg',
+    description:'Imported page metadata', sourceUrl:'', sourceName:'', sourceType:'',
+    ageRating:'عام', releaseDate:'', status:'published', createdBy:'founder-uid',
+    externalSource:'hd.qfilm.tv', externalPageUrl:'https://hd.qfilm.tv/play.php?vid=21a35471a',
+    externalId:'21a35471a', importMethod:'الاتصال المباشر', episodeCount:0,
+    createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(founder(), 'cinemaCatalog/external_hd_qfilm_tv_21a35471a'), imported));
+  await assertFails(setDoc(doc(user('alice'), 'cinemaCatalog/external_hd_qfilm_tv_unauthorized'), {
+    ...imported, createdBy:'founder-uid',
+  }));
+});
+
+test('founder can save external episode page references without storing them as direct video streams', async () => {
+  await seed('cinemaCatalog/external-series', {title:'مسلسل', status:'published', createdBy:'founder-uid'});
+  const episodeRef = doc(founder(), 'cinemaCatalog/external-series/episodes/page-1');
+  await assertSucceeds(setDoc(episodeRef, {
+    title:'الحلقة 1', season:1, episode:1,
+    externalPageUrl:'https://vid.mycima.cc/watch.php?vid=abc123',
+    externalId:'abc123', createdAt:serverTimestamp(), updatedAt:serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(episodeRef, {
+    title:'الحلقة الأولى', externalPageUrl:'https://vid.mycima.cc/watch.php?vid=abc123',
+    updatedAt:serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(founder(), 'cinemaCatalog/external-series/episodes/bad-page'), {
+    title:'حلقة غير آمنة', season:1, episode:2,
+    externalPageUrl:'javascript:alert(1)', externalId:'bad',
+    createdAt:serverTimestamp(),
+  }));
+});
+
 
 test('cinema playback progress is private to its owner and accepts bounded HTTPS progress', async () => {
   const progress = {
