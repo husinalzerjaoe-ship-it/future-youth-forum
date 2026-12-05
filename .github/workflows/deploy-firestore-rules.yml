@@ -3,7 +3,7 @@ name: Deploy Firestore Rules and Indexes — LoveVerse
 on:
   push:
     branches:
-      - feature/v75-universal-media-player
+      - feature/watch-room-reconnect-reactions
     paths:
       - 'firestore.rules'
       - 'firebase.json'
@@ -41,9 +41,9 @@ jobs:
         run: npm install --global firebase-tools
 
       - name: Deploy Firestore rules only
-        run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
+        run: firebase deploy --only firestore:rules --project futureyouth-69f8 --non-interactive
 
       - name: Deployment confirmation
-        run: echo "Firestore rules deployment completed for futureyouth-69f8a."
+        run: echo "Firestore rules deployment completed for futureyouth-69f8."
 
 # Keep index deployment separate until the Firebase service account has index-admin permission.
