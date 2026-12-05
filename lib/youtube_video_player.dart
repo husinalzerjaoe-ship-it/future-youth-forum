@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
-import 'package:youtube_player_iframe/youtube_player_iframe.dart';
+import 'package:youtube_player/youtube_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 String? youtubeEmbedUrl(String raw) {
@@ -44,6 +46,7 @@ class YouTubeVideoPlayer extends StatefulWidget {
 
 class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
   YoutubePlayerController? _youtube;
+  StreamSubscription<YoutubePlayerValue>? _youtubeSubscription;
   VideoPlayerController? _direct;
   bool _loading = true;
   bool _failed = false;
@@ -61,7 +64,9 @@ class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
     final oldDirect = _direct;
     _youtube = null;
     _direct = null;
-    await oldYoutube?.close();
+    oldYoutube?.close();
+    await _youtubeSubscription?.cancel();
+    _youtubeSubscription = null;
     await oldDirect?.dispose();
     if (!mounted) return;
     setState(() { _loading = true; _failed = false; _isDirect = false; });
@@ -80,14 +85,26 @@ class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
         final controller = YoutubePlayerController.fromVideoId(
           videoId: id,
           autoPlay: false,
+          onLoadError: (error) {
+            if (mounted) setState(() => _failed = true);
+          },
           params: const YoutubePlayerParams(
+            appId: 'com.futureyouth.forum',
             showControls: true,
             showFullscreenButton: true,
             strictRelatedVideos: true,
+            interfaceLanguage: 'ar',
+            captionLanguage: 'ar',
+            enableCaption: true,
             playsInline: true,
           ),
         );
         _youtube = controller;
+        _youtubeSubscription = controller.stream.listen((value) {
+          if (value.hasError && mounted) {
+            setState(() { _loading = false; _failed = true; });
+          }
+        });
         if (mounted) setState(() => _loading = false);
         return;
       } catch (_) {
@@ -144,6 +161,7 @@ class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
   }
 
   @override void dispose() {
+    _youtubeSubscription?.cancel();
     _youtube?.close();
     _direct?.dispose();
     super.dispose();
