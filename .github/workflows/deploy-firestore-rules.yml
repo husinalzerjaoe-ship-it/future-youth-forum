@@ -44,6 +44,6 @@ jobs:
         run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
 
       - name: Deployment confirmation
-        run: echo "Firestore rules deployment completed for futureyouth-69f8."
+        run: echo "Firestore rules deployment completed for futureyouth-69f8a."
 
 # Keep index deployment separate until the Firebase service account has index-admin permission.
