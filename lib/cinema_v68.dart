@@ -582,6 +582,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   return null;
  }
  String? _vid(String value)=>Uri.tryParse(value.trim())?.queryParameters['vid'];
+ String _externalId(Uri uri){final vid=uri.queryParameters['vid'];if(vid!=null&&vid.isNotEmpty)return vid;final segment=uri.pathSegments.isEmpty?'page':uri.pathSegments.last;final raw=(segment.isEmpty?'page':segment)+'_'+uri.query;final safe=raw.replaceAll(RegExp(r'[^A-Za-z0-9_-]'),'_');return safe.length>90?safe.substring(0,90):safe;}
  String _absolute(Uri base,String value){
   final v=value.trim().replaceAll('&amp;','&');
   final u=Uri.tryParse(v);
@@ -604,13 +605,17 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   if(foundPoster.isNotEmpty)foundPoster=_absolute(base,foundPoster);
   final foundEpisodes=<Map<String,String>>[];
   void addEpisode(String href,String label){
-   final absolute=_absolute(base,href),parsed=Uri.tryParse(absolute),id=parsed?.queryParameters['vid'];
-   if(id==null||id.isEmpty||!parsed!.host.toLowerCase().endsWith('mycima.cc'))return;
+   final absolute=_absolute(base,href),parsed=Uri.tryParse(absolute);
+   if(parsed==null||!{'http','https'}.contains(parsed.scheme)||parsed.host.isEmpty)return;
+   final id=_externalId(parsed);
+   final looksEpisode=RegExp(r'الحلقة|episode|season|الموسم|ep[._ -]?\\d|\\d+[._ -]?episode',caseSensitive:false).hasMatch(label+' '+absolute);
+   if(parsed.host.toLowerCase()!=base.host.toLowerCase()&&!looksEpisode)return;
+   if(!looksEpisode&&!RegExp(r'watch|episode|play|embed',caseSensitive:false).hasMatch(parsed.path))return;
    if(foundEpisodes.any((e)=>e['id']==id))return;
    final text=label.trim().isEmpty?'حلقة '+(foundEpisodes.length+1).toString():_clean(label);
    foundEpisodes.add({'id':id,'title':text,'url':absolute});
   }
-  final anchor=RegExp(r'<a\b[^>]*href=["\x27]([^"\x27]*(?:watch|play)\.php\?[^"\x27]*vid=[^"\x27]+)["\x27][^>]*>([\s\S]*?)</a>',caseSensitive:false);
+  final anchor=RegExp(r'<a\\b[^>]*href=["\\x27]([^"\\x27]+)["\\x27][^>]*>([\\s\\S]*?)</a>',caseSensitive:false);
   for(final m in anchor.allMatches(html)){addEpisode(m.group(1)!,m.group(2)??'');}
   final markdownLinks=RegExp(r'\[([^\]]+)\]\((https?://[^)\s]+)\)',caseSensitive:false);
   for(final m in markdownLinks.allMatches(html)){addEpisode(m.group(2)!,m.group(1)??'');}
@@ -640,8 +645,8 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  Future<bool> _validateAndStart() async {
   FocusScope.of(context).unfocus();
   final parsed=Uri.tryParse(url.text.trim());
-  if(parsed==null||!{'http','https'}.contains(parsed.scheme)||!parsed.host.toLowerCase().endsWith('mycima.cc')){
-   setState(()=>error='أدخل رابطاً صحيحاً من نطاق MyCima.');return false;
+  if(parsed==null||!{'http','https'}.contains(parsed.scheme)||parsed.host.isEmpty||parsed.userInfo.isNotEmpty){
+   setState(()=>error='أدخل رابط صفحة صحيحاً يبدأ بـ HTTP أو HTTPS.');return false;
   }
   setState((){busy=true;error=null;title=null;description=null;poster=null;episodes=[];method=null;});
   return true;
@@ -673,8 +678,8 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   final pages=<Uri>[];
   for(final line in lines){
    final u=Uri.tryParse(line);
-   if(u==null||!{'http','https'}.contains(u.scheme)||!u.host.toLowerCase().endsWith('mycima.cc')||_vid(line)==null){setState(()=>error='يوجد رابط غير صالح أو ليس من MyCima: $line');return;}
-   if(!pages.any((p)=>_vid(p.toString())==_vid(line)))pages.add(u);
+   if(u==null||!{'http','https'}.contains(u.scheme)||u.host.isEmpty||u.userInfo.isNotEmpty){setState(()=>error='يوجد رابط غير صالح: $line');return;}
+   if(!pages.any((p)=>p.toString()==u.toString()))pages.add(u);
   }
   setState(()=>busy=true);
   var saved=0,skipped=0;
@@ -695,7 +700,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
      }
      final data=_parse(page,html),workTitle=(data['title']??'').toString().trim();
      if(workTitle.isEmpty)throw Exception('لم يظهر عنوان');
-     final id=_vid(page.toString())!,ref=FirebaseFirestore.instance.collection('cinemaCatalog').doc('mycima_'+id);
+     final id=_externalId(page),ref=FirebaseFirestore.instance.collection('cinemaCatalog').doc('external_'+page.host.replaceAll('.','_')+'_'+id);
      final exists=await ref.get(),episodeRows=(data['episodes'] as List).cast<Map<String,String>>();
      final isSeries=RegExp(r'الحلقة|episode|الموسم|season',caseSensitive:false).hasMatch(workTitle)||episodeRows.isNotEmpty;
      final uid=FirebaseAuth.instance.currentUser?.uid;
@@ -705,7 +710,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
       'type':isSeries?'مسلسل':'فيلم','year':'','posterUrl':(data['poster']??'').toString(),
       'backdropUrl':(data['poster']??'').toString(),'description':(data['description']??'').toString(),
       'sourceUrl':'','sourceName':'','sourceType':'','sources':[],'ageRating':'عام','status':'published',
-      'createdBy':uid,'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,
+      'createdBy':uid,'externalSource':page.host,'externalPageUrl':page.toString(),'externalId':id,
       'importMethod':'استيراد دفعة','episodeCount':episodeRows.length,'updatedAt':FieldValue.serverTimestamp(),
       if(!exists.exists)'createdAt':FieldValue.serverTimestamp()
      },SetOptions(merge:true));
@@ -734,13 +739,13 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  }
  void addManualEpisodes(){
   final page=Uri.tryParse(url.text.trim());
-  if(page==null||!page.host.toLowerCase().endsWith('mycima.cc')){setState(()=>error='أدخل رابط MyCima أولاً.');return;}
+  if(page==null||!{'http','https'}.contains(page.scheme)||page.host.isEmpty){setState(()=>error='أدخل رابط صفحة HTTP أو HTTPS أولاً.');return;}
   var added=0;
   for(final line in manualEpisodes.text.split(RegExp(r'[\r\n]+'))){
    final value=line.trim();if(value.isEmpty)continue;
    final parts=value.split('|'),link=parts.last.trim(),u=Uri.tryParse(link);
-   if(u==null||!u.host.toLowerCase().endsWith('mycima.cc')||!{'http','https'}.contains(u.scheme)||_vid(link)==null)continue;
-   final id=_vid(link)!;if(episodes.any((e)=>e['id']==id))continue;
+   if(u==null||u.host.isEmpty||!{'http','https'}.contains(u.scheme))continue;
+   final id=_externalId(u);if(episodes.any((e)=>e['id']==id))continue;
    episodes.add({'id':id,'title':parts.length>1?parts.first.trim():'حلقة '+(episodes.length+1).toString(),'url':link});added++;
   }
   setState(()=>error=added>0?'تمت إضافة $added رابط حلقة يدوياً.':'لم أجد روابط watch.php أو play.php تحتوي vid في الأسطر.');
@@ -749,11 +754,11 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
   if(title==null||title!.trim().isEmpty){setState(()=>error='افحص الرابط بإحدى الطرق أولاً.');return;}
   final uid=FirebaseAuth.instance.currentUser?.uid;
   if(uid==null){setState(()=>error='سجّل الدخول بحساب المؤسس قبل الاستيراد.');return;}
-  final page=Uri.parse(url.text.trim()),id=_vid(url.text.trim());
-  if(id==null||id.isEmpty){setState(()=>error='الرابط لا يحتوي معرّف vid صالحاً.');return;}
+  final page=Uri.parse(url.text.trim()),id=_externalId(Uri.parse(url.text.trim()));
+  if(id.isEmpty){setState(()=>error='تعذر استخراج معرّف الصفحة.');return;}
   setState(()=>saving=true);
   try{
-   final parent=FirebaseFirestore.instance.collection('cinemaCatalog').doc('mycima_'+id);
+   final parent=FirebaseFirestore.instance.collection('cinemaCatalog').doc('external_'+page.host.replaceAll('.','_')+'_'+id);
    final batch=FirebaseFirestore.instance.batch();
    final kind=RegExp(r'الحلقة|episode|الموسم|season',caseSensitive:false).hasMatch(title!)||episodes.isNotEmpty?'مسلسل':'فيلم';
    final cleanTitle=title!.replaceAll(RegExp(r'\s*[-|]\s*(?:مشاهدة|تحميل).*$'),'').trim();
@@ -762,7 +767,7 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
     'posterUrl':poster??'','backdropUrl':poster??'','description':description??'',
     'sourceUrl':'','sourceName':'','sourceType':'','sources':[],
     'ageRating':'عام','status':'published','createdBy':uid,
-    'externalSource':'mycima','externalPageUrl':page.toString(),'externalId':id,
+    'externalSource':page.host,'externalPageUrl':page.toString(),'externalId':id,
     'importMethod':method??'manual','episodeCount':episodes.length,
     'updatedAt':FieldValue.serverTimestamp(),'createdAt':FieldValue.serverTimestamp()
    },SetOptions(merge:true));
@@ -784,9 +789,9 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
  }
  @override void dispose(){url.dispose();pasted.dispose();manualEpisodes.dispose();bulkUrls.dispose();super.dispose();}
  @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
-  appBar:AppBar(title:const Text('استيراد تلقائي من MyCima')),
+  appBar:AppBar(title:const Text('استيراد من مواقع الأفلام والمسلسلات')),
   body:ListView(padding:const EdgeInsets.all(16),children:[
-   const Text('استيراد للهاتف فقط: جرّب الاتصال المباشر، أو قارئ الصفحة العام، أو الصق محتوى الصفحة بنفسك. نجمع البيانات وروابط الحلقات العامة فقط؛ لا نتجاوز حماية المواقع ولا نعتبر صفحة السيرفر رابط فيديو.',style:TextStyle(color:Colors.white70)),
+   const Text('استيراد للهاتف فقط من مواقع متعددة: جرّب الاتصال المباشر أو قارئ الصفحة أو لصق HTML/النص. يعتمد نجاح استخراج البيانات على بنية الموقع وإتاحته؛ لا نتجاوز الحماية ولا نعتبر صفحة السيرفر رابط فيديو.',style:TextStyle(color:Colors.white70)),
    const SizedBox(height:12),
    TextField(controller:url,keyboardType:TextInputType.url,decoration:const InputDecoration(labelText:'رابط صفحة الفيلم أو المسلسل أو الحلقة')),
    const SizedBox(height:10),
@@ -806,8 +811,8 @@ class _MyCimaProbePageState extends State<_MyCimaProbePage> {
    TextField(controller:manualEpisodes,minLines:2,maxLines:5,decoration:const InputDecoration(hintText:'الحلقة 1 | https://vid.mycima.cc/watch.php?vid=...')),
    Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:addManualEpisodes,icon:const Icon(Icons.playlist_add),label:const Text('إضافة الروابط إلى القائمة'))),
    const Divider(height:28),
-   const Text('استيراد جماعي — حتى 30 رابطاً دفعة واحدة',style:TextStyle(fontWeight:FontWeight.bold)),
-   const Text('الصق روابط صفحات الأفلام أو المسلسلات، رابطاً في كل سطر. سيحاول التطبيق الاتصال المباشر ثم قارئ الصفحة، ويتخطى التكرار.'),
+   const Text('استيراد جماعي من مواقع متعددة — حتى 30 رابطاً دفعة واحدة',style:TextStyle(fontWeight:FontWeight.bold)),
+   const Text('الصق روابط صفحات من المواقع المدعومة أو العامة، رابطاً في كل سطر. سيحاول الاتصال المباشر ثم قارئ الصفحة، ويتخطى الروابط المكررة.'),
    TextField(controller:bulkUrls,minLines:3,maxLines:7,keyboardType:TextInputType.multiline,decoration:const InputDecoration(hintText:'https://vid.mycima.cc/play.php?vid=...\nhttps://vid.mycima.cc/watch.php?vid=...')),
    Align(alignment:Alignment.centerLeft,child:FilledButton.tonalIcon(onPressed:busy||saving?null:importBatchPages,icon:const Icon(Icons.playlist_add_check),label:const Text('استيراد كل الروابط'))),
    if(title!=null)...[
