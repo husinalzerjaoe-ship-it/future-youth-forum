@@ -60,7 +60,28 @@ class RepositoryHubPage extends StatelessWidget {
 class _RepoCategory extends StatelessWidget {
   const _RepoCategory({required this.kind,required this.title,required this.subtitle,required this.icon,required this.colors});
   final RepositoryKind kind;final String title,subtitle;final IconData icon;final List<Color> colors;
-  @override Widget build(BuildContext context)=>Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryCategoryPage(kind:kind))),child:Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(gradient:LinearGradient(colors:colors)),child:Row(children:[CircleAvatar(child:Icon(icon)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:const TextStyle(fontWeight:FontWeight.bold)),Text(subtitle,style:const TextStyle(color:Colors.white70,fontSize:12))])),const Icon(Icons.chevron_left)])))));
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RepositoryCategoryPage(kind: kind))),
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(gradient: LinearGradient(colors: colors)),
+          child: Row(children: [
+            CircleAvatar(child: Icon(icon)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            ])),
+            const Icon(Icons.chevron_left),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 class RepositoryCategoryPage extends StatefulWidget {
   const RepositoryCategoryPage({super.key,required this.kind});final RepositoryKind kind;
@@ -80,7 +101,60 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   }
   Future<void> _refresh(RepositorySource s) async {try{final result=await RepositoryStore.fetch(s);if(mounted)setState((){items[s.id]=result;errors.remove(s.id);});}catch(e){if(mounted)setState(()=>errors[s.id]=e.toString());}}
   Future<void> _delete(RepositorySource s) async {setState(()=>sources.removeWhere((x)=>x.id==s.id));await _save();}
-  @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(title),actions:[IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh))]),floatingActionButton:FloatingActionButton.extended(onPressed:_add,icon:const Icon(Icons.add),label:const Text('إضافة مستودع')),body:loading?const Center(child:CircularProgressIndicator()):sources.isEmpty?const Center(child:Text('ما ضفت أي مستودع بعد')):ListView(padding:const EdgeInsets.all(12),children:sources.map((s){final list=items[s.id]??const <RepoItem>[];final error=errors[s.id];return Card(child:ExpansionTile(leading:const Icon(Icons.dns,color:_repoAccent),title:Text(s.name),subtitle:Text(error??(list.length.toString()+' عنصر • '+s.url),maxLines:2,overflow:TextOverflow.ellipsis),children:[Row(children:[TextButton.icon(onPressed:()=>_refresh(s),icon:const Icon(Icons.sync),label:const Text('تحديث')),TextButton.icon(onPressed:()=>_delete(s),icon:const Icon(Icons.delete),label:const Text('حذف'))]),if(error!=null)Padding(padding:const EdgeInsets.all(10),child:Text(error,style:const TextStyle(color:Colors.orangeAccent))),...list.map((item)=>ListTile(leading:item.poster.startsWith('http')?Image.network(item.poster,width:45,height:60,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.image)):const Icon(Icons.image),title:Text(item.title),subtitle:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis),trailing:Icon(item.kind==RepositoryKind.manga?Icons.menu_book:Icons.play_circle,color:_repoAccent),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>item.kind==RepositoryKind.manga?RepositoryMangaPage(item:item):RepositoryMoviePage(item:item))))) ]));}).toList())));
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text(title), actions: [
+          IconButton(onPressed: _add, icon: const Icon(Icons.add_link)),
+          IconButton(onPressed: () => sources.forEach(_refresh), icon: const Icon(Icons.refresh)),
+        ]),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: _add, icon: const Icon(Icons.add), label: const Text('إضافة مستودع'),
+        ),
+        body: loading
+            ? const Center(child: CircularProgressIndicator())
+            : sources.isEmpty
+                ? const Center(child: Text('ما ضفت أي مستودع بعد'))
+                : ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: sources.map((source) {
+                      final list = items[source.id] ?? const <RepoItem>[];
+                      final error = errors[source.id];
+                      return Card(
+                        child: ExpansionTile(
+                          leading: const Icon(Icons.dns, color: _repoAccent),
+                          title: Text(source.name),
+                          subtitle: Text(error ?? '${list.length} عنصر • ${source.url}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                          children: [
+                            Row(children: [
+                              TextButton.icon(onPressed: () => _refresh(source), icon: const Icon(Icons.sync), label: const Text('تحديث')),
+                              TextButton.icon(onPressed: () => _delete(source), icon: const Icon(Icons.delete), label: const Text('حذف')),
+                            ]),
+                            if (error != null) Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Text(error, style: const TextStyle(color: Colors.orangeAccent)),
+                            ),
+                            ...list.map((item) => ListTile(
+                              leading: item.poster.startsWith('http')
+                                  ? Image.network(item.poster, width: 45, height: 60, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image))
+                                  : const Icon(Icons.image),
+                              title: Text(item.title),
+                              subtitle: Text(item.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              trailing: Icon(item.kind == RepositoryKind.manga ? Icons.menu_book : Icons.play_circle, color: _repoAccent),
+                              onTap: () => Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => item.kind == RepositoryKind.manga ? RepositoryMangaPage(item: item) : RepositoryMoviePage(item: item),
+                              )),
+                            )),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+      ),
+    );
+  }
   }
 }
 class RepositoryMoviePage extends StatelessWidget {
