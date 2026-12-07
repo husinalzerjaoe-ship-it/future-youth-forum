@@ -19,6 +19,7 @@ on:
       - feature/v60-complete-forum-upgrade
       - feature/v75-universal-media-player
       - feature/watch-room-reconnect-reactions
+      - feature/repository-libraries-sync
     paths:
       - 'firestore.rules'
       - 'firestore.indexes.json'
