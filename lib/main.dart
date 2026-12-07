@@ -29,6 +29,7 @@ import 'firebase_options.dart';
 import 'football_news.dart';
 import 'football_live_center.dart';
 import 'watch_party.dart';
+import 'repository_hub.dart';
 import 'cinema_hub.dart';
 import 'cinema_v68.dart';
 import 'match_center.dart';
@@ -1597,6 +1598,15 @@ class PostsPage extends StatelessWidget {
                 subtitle: const Text('مكتبة الأفلام والمسلسلات وغرف المشاهدة مع الأصدقاء'),
                 trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CinemaV68Page())),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFF21414A), child: Icon(Icons.dns_rounded, color: Color(0xFF75E0D2))),
+                title: const Text('المستودعات', style: TextStyle(fontWeight: FontWeight.w900)),
+                subtitle: const Text('مستودعات أفلام ومسلسلات مستقلة • مستودعات مانجا • قراءة ومشاهدة'),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RepositoryHubPage())),
               ),
             ),
             Card(
