@@ -36,6 +36,26 @@ jobs:
           p.write_text(s)
           PY
       - run: flutter pub get
+      - name: Patch legacy device_apps Android build script
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = list(Path.home().joinpath('.pub-cache/hosted/pub.dev').glob('device_apps-*/android/build.gradle'))
+          if not candidates:
+              raise SystemExit('device_apps Gradle file not found')
+          p = candidates[0]
+          s = p.read_text()
+          s = s.replace('jcenter()', 'mavenCentral()')
+          # Ensure the Android library plugin is applied before Kotlin Android.
+          android = "apply plugin: 'com.android.library'"
+          kotlin = "apply plugin: 'kotlin-android'"
+          if android in s and kotlin in s and s.index(kotlin) < s.index(android):
+              s = s.replace(kotlin, '')
+              s = s.replace(android, android + '\\n' + kotlin, 1)
+          p.write_text(s)
+          print('Patched', p)
+          PY
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
