@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:device_apps/device_apps.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -39,9 +40,14 @@ class _HubHomeState extends State<HubHome> {
   String ping = '—', jitter = '—', networkMessage = 'لم يتم الفحص بعد';
   int? fps;
   String tablet = 'متوازن';
+  final List<Map<String, dynamic>> combos = [];
+  final List<String> draftCombo = [];
+  bool practicingCombo = false;
+  int practiceStep = -1;
+  String comboHero = 'نولان';
 
   @override
-  void initState() { super.initState(); _loadPrefs(); _loadApps(); }
+  void initState() { super.initState(); _loadPrefs(); _loadApps(); _loadCombos(); }
 
   Future<void> _loadPrefs() async {
     final p = await SharedPreferences.getInstance();
@@ -91,6 +97,58 @@ class _HubHomeState extends State<HubHome> {
     final p = await SharedPreferences.getInstance(); await p.setString('tablet', v);
     if (mounted) setState(() => tablet = v);
   }
+
+  Future<void> _loadCombos() async {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getString('saved_combos');
+    if (raw == null) return;
+    try {
+      final decoded = jsonDecode(raw) as List;
+      if (mounted) setState(() { combos..clear()..addAll(decoded.map((e) => Map<String, dynamic>.from(e as Map))); });
+    } catch (_) {}
+  }
+  Future<void> _saveCombos() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('saved_combos', jsonEncode(combos));
+  }
+  Future<void> _saveDraftCombo() async {
+    if (draftCombo.isEmpty) { _toast('سجّل خطوات الكومبو أولاً'); return; }
+    final controller = TextEditingController(text: comboHero);
+    final nameController = TextEditingController(text: 'كومبو ' + comboHero);
+    final ok = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      backgroundColor: panel, title: const Text('حفظ الكومبو'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: controller, decoration: const InputDecoration(labelText: 'اسم البطل')),
+        TextField(controller: nameController, decoration: const InputDecoration(labelText: 'اسم الحركة')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حفظ')),
+      ],
+    ));
+    if (ok != true) return;
+    setState(() {
+      combos.add({'hero': controller.text.trim().isEmpty ? 'بدون اسم' : controller.text.trim(),
+        'name': nameController.text.trim().isEmpty ? 'كومبو جديد' : nameController.text.trim(),
+        'steps': List<String>.from(draftCombo)});
+      draftCombo.clear();
+    });
+    await _saveCombos();
+    if (mounted) _toast('انحفظ الكومبو داخل Gaming Hub X');
+  }
+  Future<void> _practiceCombo(List<dynamic> steps) async {
+    if (practicingCombo) return;
+    setState(() { practicingCombo = true; practiceStep = -1; });
+    for (var i = 0; i < steps.length; i++) {
+      if (!mounted) return;
+      setState(() => practiceStep = i);
+      _toast('الخطوة ' + (i + 1).toString() + ': ' + steps[i].toString());
+      await Future.delayed(const Duration(milliseconds: 850));
+      if (!mounted) return;
+    }
+    setState(() { practicingCombo = false; practiceStep = -1; });
+    _toast('انتهى التدريب — نفّذ التسلسل يدوياً داخل اللعبة');
+  }
   void _toast(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
   Future<void> _url(String s) async {
     if (!await launchUrl(Uri.parse(s), mode: LaunchMode.externalApplication) && mounted) _toast('تعذر فتح الرابط');
@@ -98,7 +156,7 @@ class _HubHomeState extends State<HubHome> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_home(), _games(), _performance(), _vpn()];
+    final pages = [_home(), _games(), _performance(), _vpn(), _combosPage()];
     return Scaffold(
       body: SafeArea(child: Column(children: [_header(), Expanded(child: IndexedStack(index: tab, children: pages))])),
       bottomNavigationBar: NavigationBar(
@@ -109,6 +167,7 @@ class _HubHomeState extends State<HubHome> {
           NavigationDestination(icon: Icon(Icons.sports_esports), label: 'ألعابي'),
           NavigationDestination(icon: Icon(Icons.speed), label: 'الأداء'),
           NavigationDestination(icon: Icon(Icons.shield), label: 'VPN'),
+          NavigationDestination(icon: Icon(Icons.bolt), label: 'كومبو'),
         ]),
     );
   }
@@ -148,7 +207,8 @@ class _HubHomeState extends State<HubHome> {
         _tile('مكتبة الألعاب', apps.length.toString() + ' تطبيق', Icons.sports_esports, () => setState(() => tab = 1)),
         _tile('ملف FPS', fps == null ? 'غير محدد' : fps.toString() + ' FPS', Icons.speed, () => setState(() => tab = 2)),
         _tile('منظور Tablet', tablet, Icons.tablet_android, () => setState(() => tab = 2)),
-        _tile('مركز VPN', 'مزودون مجانيون', Icons.shield, () => setState(() => tab = 3)),
+        _tile('مركز VPN', 'اتصال خاص', Icons.shield, () => setState(() => tab = 3)),
+        _tile('مدرب الكومبو', combos.length.toString() + ' تسلسل محفوظ', Icons.bolt, () => setState(() => tab = 4)),
       ]),
     const SizedBox(height: 18), _heading('تنبيه'),
     _note('لا نفرض FPS أو مجال رؤية غير مدعوم. الخيارات تحفظ كتفضيلات وتعمل فقط ضمن ما تسمح به اللعبة والجهاز.'),
@@ -192,6 +252,60 @@ class _HubHomeState extends State<HubHome> {
     _provider('PrivadoVPN', 'خطة مجانية محدودة البيانات', 'https://privadovpn.com/'),
     _provider('hide.me', 'خطة مجانية حسب الشروط الحالية', 'https://hide.me/en/pricing'),
     _note('قارن الاتصال مع VPN وبدونه؛ افصله إذا زاد التأخير.'),
+  ]);
+
+
+  Widget _combosPage() => ListView(padding: const EdgeInsets.all(16), children: [
+    _heading('مسجل ومدرب الكومبو'),
+    _note('سجّل ترتيب المهارات واحفظه باسم البطل مثل نولان. أثناء التدريب يعرض الخطوات بالتوقيت لتنفذها بنفسك داخل Mobile Legends. لا يضغط أزرار اللعبة تلقائياً ولا يحقن لمساً داخلها حتى لا يعرّض حسابك للحظر.'),
+    TextField(decoration: const InputDecoration(labelText: 'اسم البطل', hintText: 'مثلاً: نولان'), onChanged: (v) => comboHero = v),
+    const SizedBox(height: 14),
+    const Text('اضغط المهارات بالترتيب لتسجيل الكومبو', style: TextStyle(fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    Wrap(spacing: 9, runSpacing: 9, children: [
+      for (final skill in ['مهارة 1', 'مهارة 2', 'مهارة 3', 'هجوم عادي', 'تعويذة', 'وميض'])
+        ActionChip(avatar: const Icon(Icons.add, size: 16), label: Text(skill),
+          onPressed: () => setState(() => draftCombo.add(skill))),
+    ]),
+    const SizedBox(height: 12),
+    Container(width: double.infinity, padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('التسلسل المسجّل', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (draftCombo.isEmpty) const Text('ما سجلت أي خطوة بعد', style: TextStyle(color: Colors.white54)),
+        if (draftCombo.isNotEmpty) Wrap(spacing: 6, children: [
+          for (var i = 0; i < draftCombo.length; i++)
+            Chip(label: Text((i + 1).toString() + '. ' + draftCombo[i]),
+              onDeleted: () => setState(() => draftCombo.removeAt(i))),
+        ]),
+        Row(children: [
+          TextButton.icon(onPressed: draftCombo.isEmpty ? null : () => setState(() => draftCombo.clear()),
+            icon: const Icon(Icons.delete_outline), label: const Text('مسح')),
+          const Spacer(),
+          FilledButton.icon(onPressed: _saveDraftCombo, icon: const Icon(Icons.save), label: const Text('حفظ')),
+        ]),
+      ]),
+    ),
+    const SizedBox(height: 20),
+    _heading('كومبوهاتك المحفوظة'),
+    if (combos.isEmpty) _note('بعد تسجيل أول كومبو راح يظهر هنا وتكدر تتدرب عليه بأي وقت.'),
+    for (var i = 0; i < combos.length; i++)
+      Card(color: panel, child: ListTile(
+        title: Text(combos[i]['hero'].toString() + ' — ' + combos[i]['name'].toString()),
+        subtitle: Text((combos[i]['steps'] as List).join(' ← '), maxLines: 2),
+        trailing: PopupMenuButton<String>(
+          onSelected: (v) async {
+            if (v == 'practice') await _practiceCombo(combos[i]['steps'] as List);
+            if (v == 'delete') { setState(() => combos.removeAt(i)); await _saveCombos(); }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'practice', child: Text('تدريب')),
+            PopupMenuItem(value: 'delete', child: Text('حذف')),
+          ],
+        ),
+      )),
+    if (practicingCombo) _note('تدرّب الآن على الخطوة ' + (practiceStep + 1).toString()),
   ]);
 
   Widget _provider(String name, String desc, String url) => Card(color: panel, child: ListTile(
