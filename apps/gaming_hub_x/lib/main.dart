@@ -43,7 +43,10 @@ class _HubHomeState extends State<HubHome> {
   final List<Map<String, dynamic>> combos = [];
   final List<String> draftCombo = [];
   bool practicingCombo = false;
+  bool cancelPractice = false;
   int practiceStep = -1;
+  int comboIntervalMs = 850;
+  int comboCountdown = 3;
   String comboHero = 'نولان';
 
   @override
@@ -137,17 +140,37 @@ class _HubHomeState extends State<HubHome> {
     if (mounted) _toast('انحفظ الكومبو داخل Gaming Hub X');
   }
   Future<void> _practiceCombo(List<dynamic> steps) async {
-    if (practicingCombo) return;
-    setState(() { practicingCombo = true; practiceStep = -1; });
-    for (var i = 0; i < steps.length; i++) {
-      if (!mounted) return;
-      setState(() => practiceStep = i);
-      _toast('الخطوة ' + (i + 1).toString() + ': ' + steps[i].toString());
-      await Future.delayed(const Duration(milliseconds: 850));
-      if (!mounted) return;
+    if (practicingCombo || steps.isEmpty) return;
+    setState(() { practicingCombo = true; cancelPractice = false; practiceStep = -1; });
+    for (var n = comboCountdown; n > 0; n--) {
+      if (!mounted || cancelPractice) break;
+      _toast('يبدأ التدريب بعد $n');
+      await Future.delayed(const Duration(seconds: 1));
     }
-    setState(() { practicingCombo = false; practiceStep = -1; });
-    _toast('انتهى التدريب — نفّذ التسلسل يدوياً داخل اللعبة');
+    for (var i = 0; i < steps.length && mounted && !cancelPractice; i++) {
+      setState(() => practiceStep = i);
+      _toast('الخطوة ${i + 1} من ${steps.length}: ${steps[i]}');
+      await Future.delayed(Duration(milliseconds: comboIntervalMs));
+    }
+    if (!mounted) return;
+    final stopped = cancelPractice;
+    setState(() { practicingCombo = false; cancelPractice = false; practiceStep = -1; });
+    _toast(stopped ? 'تم إيقاف التدريب' : 'انتهى التدريب — نفّذ التسلسل يدوياً داخل اللعبة');
+  }
+  void _stopComboPractice() {
+    if (practicingCombo) setState(() => cancelPractice = true);
+  }
+  Future<void> _renameCombo(int index) async {
+    final controller = TextEditingController(text: combos[index]['name'].toString());
+    final result = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      backgroundColor: panel, title: const Text('تعديل اسم الكومبو'),
+      content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'الاسم الجديد')),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('حفظ'))],
+    ));
+    if (result == null || result.isEmpty) return;
+    setState(() => combos[index]['name'] = result);
+    await _saveCombos();
   }
   void _toast(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
   Future<void> _url(String s) async {
@@ -260,6 +283,15 @@ class _HubHomeState extends State<HubHome> {
     _note('سجّل ترتيب المهارات واحفظه باسم البطل مثل نولان. أثناء التدريب يعرض الخطوات بالتوقيت لتنفذها بنفسك داخل Mobile Legends. لا يضغط أزرار اللعبة تلقائياً ولا يحقن لمساً داخلها حتى لا يعرّض حسابك للحظر.'),
     TextField(decoration: const InputDecoration(labelText: 'اسم البطل', hintText: 'مثلاً: نولان'), onChanged: (v) => comboHero = v),
     const SizedBox(height: 14),
+    _heading('إعدادات التدريب'),
+    Text('الفاصل بين الخطوات: ${(comboIntervalMs / 1000).toStringAsFixed(2)} ثانية'),
+    Slider(value: comboIntervalMs.toDouble(), min: 300, max: 2000, divisions: 17,
+      label: '${(comboIntervalMs / 1000).toStringAsFixed(2)} ث',
+      onChanged: practicingCombo ? null : (v) => setState(() => comboIntervalMs = v.round())),
+    Row(children: [const Text('العد التنازلي'), const Spacer(),
+      DropdownButton<int>(value: comboCountdown, items: [0, 3, 5, 10].map((v) => DropdownMenuItem(value: v, child: Text(v == 0 ? 'بدون' : '$v ثوانٍ'))).toList(),
+        onChanged: practicingCombo ? null : (v) { if (v != null) setState(() => comboCountdown = v); })]),
+    const SizedBox(height: 8),
     const Text('اضغط المهارات بالترتيب لتسجيل الكومبو', style: TextStyle(fontWeight: FontWeight.bold)),
     const SizedBox(height: 10),
     Wrap(spacing: 9, runSpacing: 9, children: [
@@ -297,15 +329,21 @@ class _HubHomeState extends State<HubHome> {
         trailing: PopupMenuButton<String>(
           onSelected: (v) async {
             if (v == 'practice') await _practiceCombo(combos[i]['steps'] as List);
+            if (v == 'rename') await _renameCombo(i);
             if (v == 'delete') { setState(() => combos.removeAt(i)); await _saveCombos(); }
           },
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'practice', child: Text('تدريب')),
+            PopupMenuItem(value: 'rename', child: Text('تعديل الاسم')),
             PopupMenuItem(value: 'delete', child: Text('حذف')),
           ],
         ),
       )),
-    if (practicingCombo) _note('تدرّب الآن على الخطوة ' + (practiceStep + 1).toString()),
+    if (practicingCombo) Card(color: const Color(0xFF183448), child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+      Text(practiceStep < 0 ? 'استعد...' : 'الخطوة ${practiceStep + 1} من التدريب', style: const TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      FilledButton.icon(onPressed: _stopComboPractice, icon: const Icon(Icons.stop), label: const Text('إيقاف التدريب')),
+    ]))),
   ]);
 
   Widget _provider(String name, String desc, String url) => Card(color: panel, child: ListTile(
