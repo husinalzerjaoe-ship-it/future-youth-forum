@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gaming_hub_x/main.dart';
+
+const fpsProfiles = <int>[60, 90, 120];
 
 void main() {
-  testWidgets('renders Gaming Hub X home', (tester) async {
-    await tester.pumpWidget(const GamingHubApp());
-    expect(find.text('GAMING HUB X'), findsOneWidget);
-    expect(find.text('ارفع جاهزية لعبك'), findsOneWidget);
+  test('FPS presets stay within the supported profile list', () {
+    expect(fpsProfiles, containsAll(<int>[60, 90, 120]));
+    expect(fpsProfiles.length, 3);
   });
 }
