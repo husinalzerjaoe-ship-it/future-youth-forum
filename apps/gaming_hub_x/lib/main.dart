@@ -61,7 +61,11 @@ class _HubHomeState extends State<HubHome> {
 
   Future<void> _loadPrefs() async {
     final p = await SharedPreferences.getInstance();
-    if (mounted) setState(() { fps = p.getInt('fps'); tablet = p.getString('tablet') ?? 'متوازن'; favoritePackages.addAll(p.getStringList('favorite_packages') ?? const <String>[]);\n      final recent = p.getString('recent_launches');\n      if (recent != null) { try { recentLaunches.addAll(Map<String, int>.from(jsonDecode(recent) as Map)); } catch (_) {} }\n      final notes = p.getString('game_notes');\n      if (notes != null) { try { gameNotes.addAll(Map<String, String>.from(jsonDecode(notes) as Map)); } catch (_) {} } });
+    if (mounted) setState(() { fps = p.getInt('fps'); tablet = p.getString('tablet') ?? 'متوازن'; favoritePackages.addAll(p.getStringList('favorite_packages') ?? const <String>[]);
+      final recent = p.getString('recent_launches');
+      if (recent != null) { try { recentLaunches.addAll(Map<String, int>.from(jsonDecode(recent) as Map)); } catch (_) {} }
+      final notes = p.getString('game_notes');
+      if (notes != null) { try { gameNotes.addAll(Map<String, String>.from(jsonDecode(notes) as Map)); } catch (_) {} } });
   }
 
   Future<void> _loadApps() async {
@@ -287,6 +291,10 @@ class _HubHomeState extends State<HubHome> {
       final matches = q.isEmpty || app.appName.toLowerCase().contains(q) || app.packageName.toLowerCase().contains(q);
       return matches && (!showFavoritesOnly || favoritePackages.contains(app.packageName));
     }).toList();
+    if (sortByRecent) {
+      filtered.sort((a, b) => (recentLaunches[b.packageName] ?? 0)
+          .compareTo(recentLaunches[a.packageName] ?? 0));
+    }
     return Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Column(children: [
         Row(children: [
@@ -297,9 +305,14 @@ class _HubHomeState extends State<HubHome> {
           hintText: 'ابحث عن لعبة أو تطبيق…', prefixIcon: const Icon(Icons.search),
           suffixIcon: gameQuery.isEmpty ? null : IconButton(onPressed: () => setState(() => gameQuery = ''), icon: const Icon(Icons.close)))),
         const SizedBox(height: 8),
-        Wrap(spacing: 8, children: [FilterChip(selected: showFavoritesOnly,
-          avatar: const Icon(Icons.star, size: 17), label: const Text('المفضلة فقط'),
-          onSelected: (value) => setState(() => showFavoritesOnly = value))),
+        Wrap(spacing: 8, children: [
+          FilterChip(selected: showFavoritesOnly, avatar: const Icon(Icons.star, size: 17),
+            label: const Text('المفضلة فقط'),
+            onSelected: (value) => setState(() => showFavoritesOnly = value)),
+          FilterChip(selected: sortByRecent, avatar: const Icon(Icons.history, size: 17),
+            label: const Text('الأخيرة'),
+            onSelected: (value) => setState(() => sortByRecent = value)),
+        ]),
       ])),
       Expanded(child: loading ? const Center(child: CircularProgressIndicator()) :
         apps.isEmpty ? Center(child: TextButton(onPressed: _loadApps, child: const Text('إعادة فحص التطبيقات'))) :
@@ -312,7 +325,8 @@ class _HubHomeState extends State<HubHome> {
             title: Text(app.appName, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(app.packageName, style: const TextStyle(fontSize: 10)),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(tooltip: 'ملاحظات اللعبة', icon: const Icon(Icons.edit_note, color: Colors.white70), onPressed: () => _editGameNote(app)),\n              IconButton(tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
+              IconButton(tooltip: 'ملاحظات اللعبة', icon: const Icon(Icons.edit_note, color: Colors.white70), onPressed: () => _editGameNote(app)),
+              IconButton(tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
                 icon: Icon(favorite ? Icons.star : Icons.star_border, color: favorite ? lime : Colors.white54),
                 onPressed: () => _toggleFavorite(app.packageName)),
               IconButton(tooltip: 'تشغيل اللعبة', icon: const Icon(Icons.play_arrow, color: neon), onPressed: () => _launchGame(app)),
