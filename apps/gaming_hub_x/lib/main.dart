@@ -64,6 +64,13 @@ class _HubHomeState extends State<HubHome> {
   final Map<String, String> gameNotes = <String, String>{};
   final List<Map<String, String>> newsItems = <Map<String, String>>[];
   final List<Map<String, String>> savedLineups = <Map<String, String>>[];
+  final List<Map<String, String>> matchLogs = [];
+  final Set<String> completedGoals = <String>{};
+  final List<String> dailyGoals = const ['تدريب كومبو 10 دقائق','مراجعة Build بطل','لعب مباراة بتركيز','مراجعة أخطاء آخر مباراة'];
+  Timer? objectiveTicker;
+  int objectiveSeconds = 0;
+  String objectiveName = 'Lord';
+  bool objectiveRunning = false;
   String adminPin = '';
   final ImagePicker newsPicker = ImagePicker();
   String? selectedNewsMediaPath;
@@ -117,6 +124,9 @@ class _HubHomeState extends State<HubHome> {
       if (news != null) { try { newsItems.addAll((jsonDecode(news) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
       final lineups = p.getString('saved_lineups');
       if (lineups != null) { try { savedLineups.addAll((jsonDecode(lineups) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
+      final matches = p.getString('match_logs');
+      if (matches != null) { try { matchLogs.addAll((jsonDecode(matches) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
+      completedGoals.addAll(p.getStringList('completed_daily_goals') ?? const <String>[]);
     });
   }
 
@@ -712,6 +722,7 @@ class _HubHomeState extends State<HubHome> {
     sessionWatch.start();
     sessionTicker?.cancel();
     objectiveTicker?.cancel();
+    objectiveTicker?.cancel();
     sessionTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => sessionElapsed = _formatSession(sessionWatch.elapsed));
     });
@@ -963,6 +974,7 @@ class _HubHomeState extends State<HubHome> {
     final done = groups.values.expand((e) => e).where(implemented.contains).length;
     return ListView(padding: const EdgeInsets.all(16), children: [
       _sessionTimerCard(),
+      _competitiveToolsCard(),
       Text(total.toString() + ' ميزة مخططة', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
       const SizedBox(height: 5),
       Text(done.toString() + ' متوفرة حالياً • ' + (total - done).toString() + ' ضمن مراحل التطوير', style: const TextStyle(color: Colors.white60)),
@@ -1018,6 +1030,8 @@ class _HubHomeState extends State<HubHome> {
       'news': newsItems,
       'favorites': favoritePackages.toList(),
       'game_notes': gameNotes,
+      'match_logs': matchLogs,
+      'completed_daily_goals': completedGoals.toList(),
       'fps': fps,
       'tablet': tablet,
       'matches': matchRecords,
@@ -1057,6 +1071,8 @@ class _HubHomeState extends State<HubHome> {
           .map((e) => Map<String, String>.from(e as Map)).toList();
       final restoredFavorites = (data['favorites'] as List? ?? const []).cast<String>();
       final restoredNotes = Map<String, String>.from(data['game_notes'] as Map? ?? const {});
+      final restoredMatches = (data['match_logs'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
+      final restoredGoals = (data['completed_daily_goals'] as List? ?? const []).cast<String>();
       final restoredMatches = (data['matches'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
       final restoredTournaments = (data['tournaments'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
       final restoredNetwork = (data['network_history'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
@@ -1067,6 +1083,8 @@ class _HubHomeState extends State<HubHome> {
       await prefs.setString('owner_news_items', jsonEncode(restoredNews));
       await prefs.setStringList('favorite_packages', restoredFavorites);
       await prefs.setString('game_notes', jsonEncode(restoredNotes));
+      await prefs.setString('match_logs', jsonEncode(restoredMatches));
+      await prefs.setStringList('completed_daily_goals', restoredGoals);
       await prefs.setString('match_records', jsonEncode(restoredMatches));
       await prefs.setString('tournament_records', jsonEncode(restoredTournaments));
       await prefs.setString('network_history', jsonEncode(restoredNetwork));
@@ -1094,6 +1112,79 @@ class _HubHomeState extends State<HubHome> {
     }
   }
 
+  Future<void> _saveMatchLog() async {
+    final hero = TextEditingController();
+    final kills = TextEditingController(text: '0');
+    final deaths = TextEditingController(text: '0');
+    final assists = TextEditingController(text: '0');
+    String result = 'فوز';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+      backgroundColor: panel, title: const Text('تسجيل مباراة'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: hero, decoration: const InputDecoration(labelText: 'البطل')),
+        Row(children: [
+          Expanded(child: TextField(controller: kills, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Kills'))),
+          const SizedBox(width: 8), Expanded(child: TextField(controller: deaths, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Deaths'))),
+          const SizedBox(width: 8), Expanded(child: TextField(controller: assists, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Assists'))),
+        ]),
+        const SizedBox(height: 10),
+        SegmentedButton<String>(segments: const [ButtonSegment(value: 'فوز', label: Text('فوز')), ButtonSegment(value: 'خسارة', label: Text('خسارة'))], selected: {result}, onSelectionChanged: (v) => setDialog(() => result = v.first)),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ'))],
+    )));
+    if (ok != true) return;
+    int number(TextEditingController c) => int.tryParse(c.text.trim()) ?? 0;
+    final k = number(kills), d = number(deaths), a = number(assists);
+    matchLogs.insert(0, {'hero': hero.text.trim().isEmpty ? 'غير محدد' : hero.text.trim(), 'kills': k.toString(), 'deaths': d.toString(), 'assists': a.toString(), 'result': result, 'date': DateTime.now().toLocal().toString().substring(0, 16), 'kda': d == 0 ? (k + a).toStringAsFixed(1) : ((k + a) / d).toStringAsFixed(2)});
+    if (matchLogs.length > 100) matchLogs.removeLast();
+    final p = await SharedPreferences.getInstance(); await p.setString('match_logs', jsonEncode(matchLogs));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleDailyGoal(String goal, bool done) async {
+    if (done) { completedGoals.add(goal); } else { completedGoals.remove(goal); }
+    final p = await SharedPreferences.getInstance(); await p.setStringList('completed_daily_goals', completedGoals.toList());
+    if (mounted) setState(() {});
+  }
+
+  void _startObjectiveTimer() {
+    if (objectiveRunning) return;
+    if (objectiveSeconds <= 0) objectiveSeconds = objectiveName == 'Lord' ? 180 : objectiveName == 'Turtle' ? 120 : 90;
+    setState(() => objectiveRunning = true);
+    objectiveTicker?.cancel();
+    objectiveTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) { timer.cancel(); return; }
+      if (objectiveSeconds <= 1) { timer.cancel(); setState(() { objectiveSeconds = 0; objectiveRunning = false; }); _toast('انتهى مؤقت ' + objectiveName); }
+      else { setState(() => objectiveSeconds--); }
+    });
+  }
+
+  void _resetObjectiveTimer() {
+    objectiveTicker?.cancel();
+    setState(() { objectiveRunning = false; objectiveSeconds = objectiveName == 'Lord' ? 180 : objectiveName == 'Turtle' ? 120 : 90; });
+  }
+
+  Widget _competitiveToolsCard() {
+    final wins = matchLogs.where((m) => m['result'] == 'فوز').length;
+    final losses = matchLogs.where((m) => m['result'] == 'خسارة').length;
+    final winRate = matchLogs.isEmpty ? 0 : (wins * 100 / matchLogs.length).round();
+    final clock = (objectiveSeconds ~/ 60).toString().padLeft(2, '0') + ':' + (objectiveSeconds % 60).toString().padLeft(2, '0');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _heading('مركز الاحتراف والإحصائيات'),
+      Row(children: [Expanded(child: _metric('المباريات', matchLogs.length.toString())), const SizedBox(width: 7), Expanded(child: _metric('الفوز', wins.toString())), const SizedBox(width: 7), Expanded(child: _metric('نسبة الفوز', winRate.toString() + '%'))]),
+      const SizedBox(height: 8), SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _saveMatchLog, icon: const Icon(Icons.add_chart), label: const Text('تسجيل نتيجة مباراة'))),
+      if (matchLogs.isNotEmpty) ...[const SizedBox(height: 6), Text('آخر المباريات • ' + losses.toString() + ' خسارة', style: const TextStyle(color: Colors.white60, fontSize: 11)), ...matchLogs.take(4).map((m) => Card(color: panel, child: ListTile(dense: true, title: Text((m['hero'] ?? '') + ' • ' + (m['result'] ?? '')), subtitle: Text((m['date'] ?? '') + ' | K/D/A: ' + (m['kills'] ?? '0') + '/' + (m['deaths'] ?? '0') + '/' + (m['assists'] ?? '0')), trailing: Text('KDA ' + (m['kda'] ?? '0'), style: const TextStyle(color: neon, fontWeight: FontWeight.bold)))))],
+      const SizedBox(height: 14), _heading('أهداف التدريب اليومية'),
+      ...dailyGoals.map((goal) => CheckboxListTile(dense: true, contentPadding: EdgeInsets.zero, value: completedGoals.contains(goal), title: Text(goal, style: const TextStyle(fontSize: 12)), activeColor: lime, onChanged: (v) => _toggleDailyGoal(goal, v ?? false))),
+      const SizedBox(height: 8), _heading('مؤقت أهداف المباراة'),
+      Card(color: panel, child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+        DropdownButtonFormField<String>(value: objectiveName, decoration: const InputDecoration(labelText: 'الهدف'), items: const [DropdownMenuItem(value: 'Lord', child: Text('Lord • 3 دقائق')), DropdownMenuItem(value: 'Turtle', child: Text('Turtle • دقيقتان')), DropdownMenuItem(value: 'Buff', child: Text('Buff • 90 ثانية'))], onChanged: objectiveRunning ? null : (v) { if (v == null) return; setState(() { objectiveName = v; objectiveSeconds = v == 'Lord' ? 180 : v == 'Turtle' ? 120 : 90; }); }),
+        const SizedBox(height: 8), Text(clock, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 2)),
+        Row(children: [Expanded(child: FilledButton.icon(onPressed: objectiveRunning ? () { objectiveTicker?.cancel(); setState(() => objectiveRunning = false); } : _startObjectiveTimer, icon: Icon(objectiveRunning ? Icons.pause : Icons.play_arrow), label: Text(objectiveRunning ? 'إيقاف مؤقت' : 'ابدأ'))), const SizedBox(width: 8), OutlinedButton.icon(onPressed: _resetObjectiveTimer, icon: const Icon(Icons.refresh), label: const Text('إعادة'))]),
+      ]))),
+      _note('مؤقتات Lord وTurtle وBuff أدوات تذكير قابلة للتعديل حسب المباراة، وليست قراءة مباشرة من داخل اللعبة.'),
+    ]);
+  }
   Future<void> _exportCombos() async {
     await Clipboard.setData(ClipboardData(text: const JsonEncoder.withIndent('  ').convert(combos)));
     if (mounted) _toast('تم نسخ نسخة JSON من الكومبوهات');
