@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:device_apps/device_apps.dart';
 import 'package:flutter/material.dart';
@@ -54,6 +55,10 @@ class _HubHomeState extends State<HubHome> {
   bool showFavoritesOnly = false;
   bool sortByRecent = false;
   final Map<String, int> recentLaunches = <String, int>{};
+  final Stopwatch sessionWatch = Stopwatch();
+  Timer? sessionTicker;
+  String sessionElapsed = '00:00';
+  final List<Map<String, String>> sessionLogs = [];
   final Map<String, String> gameNotes = <String, String>{};
   final List<Map<String, String>> newsItems = <Map<String, String>>[];
   final List<Map<String, String>> savedLineups = <Map<String, String>>[];
@@ -78,6 +83,8 @@ class _HubHomeState extends State<HubHome> {
       if (recent != null) { try { recentLaunches.addAll(Map<String, int>.from(jsonDecode(recent) as Map)); } catch (_) {} }
       final notes = p.getString('game_notes');
       if (notes != null) { try { gameNotes.addAll(Map<String, String>.from(jsonDecode(notes) as Map)); } catch (_) {} }
+      final sessions = p.getString('game_session_logs');
+      if (sessions != null) { try { sessionLogs.addAll((jsonDecode(sessions) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
       adminPin = p.getString('owner_news_pin') ?? '';
       final news = p.getString('owner_news_items');
       if (news != null) { try { newsItems.addAll((jsonDecode(news) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
@@ -618,6 +625,80 @@ class _HubHomeState extends State<HubHome> {
     if (mounted) setState(() => _toast('تم حفظ التشكيلة'));
   }
 
+  String _formatSession(Duration d) {
+    final hours = d.inHours;
+    final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return hours > 0 ? '${hours.toString().padLeft(2, '0')}:$minutes:$seconds' : '$minutes:$seconds';
+  }
+
+  void _startSession() {
+    if (sessionWatch.isRunning) return;
+    sessionWatch.reset();
+    sessionWatch.start();
+    sessionTicker?.cancel();
+    sessionTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => sessionElapsed = _formatSession(sessionWatch.elapsed));
+    });
+    setState(() => sessionElapsed = '00:00');
+  }
+
+  Future<void> _finishSession() async {
+    if (!sessionWatch.isRunning) return;
+    sessionWatch.stop();
+    sessionTicker?.cancel();
+    final duration = _formatSession(sessionWatch.elapsed);
+    final entry = <String, String>{
+      'duration': duration,
+      'date': DateTime.now().toLocal().toString().substring(0, 16),
+    };
+    sessionLogs.insert(0, entry);
+    if (sessionLogs.length > 30) sessionLogs.removeRange(30, sessionLogs.length);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('game_session_logs', jsonEncode(sessionLogs));
+    if (mounted) setState(() => sessionElapsed = duration);
+    if (mounted) _toast('انحفظت جلسة اللعب: $duration');
+  }
+
+  Widget _sessionTimerCard() => Container(
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(colors: [Color(0xFF21164A), Color(0xFF10263A)]),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0xFF9B72FF).withValues(alpha: .35)),
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.timer_outlined, color: neon),
+        const SizedBox(width: 8),
+        const Expanded(child: Text('مؤقت جلسة اللعب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+        if (sessionWatch.isRunning) const Text('● مباشر', style: TextStyle(color: lime, fontSize: 11)),
+      ]),
+      const SizedBox(height: 10),
+      Center(child: Text(sessionElapsed, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 2))),
+      const SizedBox(height: 10),
+      SizedBox(width: double.infinity, child: FilledButton.icon(
+        onPressed: sessionWatch.isRunning ? _finishSession : _startSession,
+        icon: Icon(sessionWatch.isRunning ? Icons.stop_circle_outlined : Icons.play_arrow),
+        label: Text(sessionWatch.isRunning ? 'إنهاء وحفظ الجلسة' : 'ابدأ جلسة اللعب'),
+      )),
+      if (sessionLogs.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        const Text('آخر الجلسات المحفوظة', style: TextStyle(color: Colors.white70, fontSize: 12)),
+        ...sessionLogs.take(3).map((entry) => Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Row(children: [
+            const Icon(Icons.history, size: 15, color: neon),
+            const SizedBox(width: 6),
+            Expanded(child: Text(entry['date'] ?? '', style: const TextStyle(fontSize: 11, color: Colors.white60))),
+            Text(entry['duration'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          ]),
+        )),
+      ],
+    ]),
+  );
+
   Widget _featuresPage() {
     const implemented = <String>{
       'فحص التطبيقات المثبتة','تشغيل اللعبة من داخل التطبيق','عرض أيقونة اللعبة واسم الحزمة','ملاحظات خاصة بكل لعبة','آخر الألعاب التي تم تشغيلها',
@@ -676,6 +757,7 @@ class _HubHomeState extends State<HubHome> {
     final total = groups.values.fold<int>(0, (n, items) => n + items.length);
     final done = groups.values.expand((e) => e).where(implemented.contains).length;
     return ListView(padding: const EdgeInsets.all(16), children: [
+      _sessionTimerCard(),
       Text(total.toString() + ' ميزة مخططة', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
       const SizedBox(height: 5),
       Text(done.toString() + ' متوفرة حالياً • ' + (total - done).toString() + ' ضمن مراحل التطوير', style: const TextStyle(color: Colors.white60)),
@@ -738,6 +820,15 @@ class _HubHomeState extends State<HubHome> {
     } catch (_) {
       if (mounted) _toast('ملف JSON غير صالح أو تنسيقه غير مدعوم');
     }
+  }
+
+  @override
+  void dispose() {
+    sessionTicker?.cancel();
+    expController.dispose(); jungleController.dispose(); midController.dispose();
+    goldController.dispose(); roamController.dispose(); tacticController.dispose();
+    buildController.dispose(); counterController.dispose();
+    super.dispose();
   }
 
   Widget _provider(String name, String desc, String url) => Card(color: panel, child: ListTile(
