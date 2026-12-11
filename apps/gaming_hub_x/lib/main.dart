@@ -788,8 +788,91 @@ class _HubHomeState extends State<HubHome> {
         ),
       )),
       const SizedBox(height: 8),
+      _heading('النسخ الاحتياطي ونقل بياناتك'),
+      _note('انسخ نسخة من الكومبوهات والجلسات والتشكيلات والأخبار والمفضلة وملاحظات الألعاب، ثم الصقها في مكان آمن. الاستعادة تستبدل البيانات المحلية بهذه النسخة.'),
+      Row(children: [
+        Expanded(child: OutlinedButton.icon(onPressed: _exportFullBackup,
+          icon: const Icon(Icons.backup_outlined), label: const Text('نسخ احتياطي'))),
+        const SizedBox(width: 8),
+        Expanded(child: FilledButton.icon(onPressed: _importFullBackup,
+          icon: const Icon(Icons.restore), label: const Text('استعادة'))),
+      ]),
+      const SizedBox(height: 12),
       _note('مهم: البنود المخططة ليست وظائف مفعّلة. أتمتة اللمس وFPS العائم وتحليل الصور تحتاج صلاحيات وتطويراً واختبارات منفصلة، وقد تمنعها شروط بعض الألعاب. لا نغيّر ملفات اللعبة ولا نطلب بيانات حسابك.'),
     ]);
+  }
+
+  Future<void> _exportFullBackup() async {
+    final prefs = await SharedPreferences.getInstance();
+    final backup = <String, dynamic>{
+      'format': 'gaming_hub_x_backup',
+      'version': 1,
+      'created_at': DateTime.now().toIso8601String(),
+      'combos': combos,
+      'sessions': sessionLogs,
+      'lineups': savedLineups,
+      'news': newsItems,
+      'favorites': favoritePackages.toList(),
+      'game_notes': gameNotes,
+      'fps': fps,
+      'tablet': tablet,
+    };
+    await Clipboard.setData(ClipboardData(text: const JsonEncoder.withIndent('  ').convert(backup)));
+    if (mounted) _toast('تم نسخ النسخة الاحتياطية. احتفظ بالنص بمكان آمن.');
+  }
+
+  Future<void> _importFullBackup() async {
+    final controller = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel,
+      title: const Text('استعادة نسخة احتياطية'),
+      content: TextField(controller: controller, minLines: 5, maxLines: 10,
+        decoration: const InputDecoration(hintText: 'الصق نص النسخة الاحتياطية JSON هنا')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('استعادة')),
+      ],
+    ));
+    if (ok != true) return;
+    try {
+      final data = jsonDecode(controller.text) as Map<String, dynamic>;
+      if (data['format'] != 'gaming_hub_x_backup' || data['version'] != 1) {
+        throw const FormatException('Unsupported backup');
+      }
+      final restoredCombos = (data['combos'] as List? ?? const [])
+          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final restoredSessions = (data['sessions'] as List? ?? const [])
+          .map((e) => Map<String, String>.from(e as Map)).toList();
+      final restoredLineups = (data['lineups'] as List? ?? const [])
+          .map((e) => Map<String, String>.from(e as Map)).toList();
+      final restoredNews = (data['news'] as List? ?? const [])
+          .map((e) => Map<String, String>.from(e as Map)).toList();
+      final restoredFavorites = (data['favorites'] as List? ?? const []).cast<String>();
+      final restoredNotes = Map<String, String>.from(data['game_notes'] as Map? ?? const {});
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('saved_combos', jsonEncode(restoredCombos));
+      await prefs.setString('game_session_logs', jsonEncode(restoredSessions));
+      await prefs.setString('saved_lineups', jsonEncode(restoredLineups));
+      await prefs.setString('owner_news_items', jsonEncode(restoredNews));
+      await prefs.setStringList('favorite_packages', restoredFavorites);
+      await prefs.setString('game_notes', jsonEncode(restoredNotes));
+      if (data['fps'] is int) await prefs.setInt('fps', data['fps'] as int);
+      if (data['tablet'] is String) await prefs.setString('tablet', data['tablet'] as String);
+      if (!mounted) return;
+      setState(() {
+        combos..clear()..addAll(restoredCombos);
+        sessionLogs..clear()..addAll(restoredSessions);
+        savedLineups..clear()..addAll(restoredLineups);
+        newsItems..clear()..addAll(restoredNews);
+        favoritePackages..clear()..addAll(restoredFavorites);
+        gameNotes..clear()..addAll(restoredNotes);
+        fps = data['fps'] is int ? data['fps'] as int : fps;
+        tablet = data['tablet'] is String ? data['tablet'] as String : tablet;
+      });
+      _toast('تمت استعادة بياناتك. رمز لوحة النشر يبقى محفوظاً على هذا الجهاز.');
+    } catch (_) {
+      if (mounted) _toast('النسخة غير صالحة أو إصدارها غير مدعوم');
+    }
   }
 
   Future<void> _exportCombos() async {
