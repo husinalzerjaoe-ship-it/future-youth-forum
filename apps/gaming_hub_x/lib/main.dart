@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:device_apps/device_apps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -63,6 +65,9 @@ class _HubHomeState extends State<HubHome> {
   final List<Map<String, String>> newsItems = <Map<String, String>>[];
   final List<Map<String, String>> savedLineups = <Map<String, String>>[];
   String adminPin = '';
+  final ImagePicker newsPicker = ImagePicker();
+  String? selectedNewsMediaPath;
+  String selectedNewsMediaType = '';
   String formation = '1-3-1';
   final TextEditingController expController = TextEditingController();
   final TextEditingController jungleController = TextEditingController();
@@ -517,6 +522,15 @@ class _HubHomeState extends State<HubHome> {
         const SizedBox(height: 9),
         Text(item['title'] ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6), Text(item['body'] ?? '', style: const TextStyle(height: 1.5, color: Colors.white70)),
+        if ((item['media_path'] ?? '').isNotEmpty && item['media_type'] == 'image')
+          Padding(padding: const EdgeInsets.only(top: 10), child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.file(File(item['media_path']!), height: 190, width: double.infinity, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const Text('تعذر عرض الصورة المرفقة')))),
+        if ((item['media_path'] ?? '').isNotEmpty && item['media_type'] == 'video')
+          const ListTile(leading: Icon(Icons.video_library, color: neon), title: Text('فيديو مرفق من الجهاز')),
+        if ((item['media_url'] ?? '').isNotEmpty)
+          TextButton.icon(onPressed: () => _url(item['media_url']!), icon: const Icon(Icons.open_in_new), label: const Text('فتح رابط الوسائط')),
       ])))),
     const SizedBox(height: 12),
     _note('ملاحظة مهمة: الأخبار تُحفظ على هذا الجهاز فقط حالياً. حتى تظهر الأخبار لكل مستخدمي التطبيق نحتاج ربط خدمة نشر ومزامنة آمنة على الإنترنت.'),
@@ -555,19 +569,43 @@ class _HubHomeState extends State<HubHome> {
     }
     final titleController = TextEditingController();
     final bodyController = TextEditingController();
-    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+    final mediaUrlController = TextEditingController();
+    selectedNewsMediaPath = null;
+    selectedNewsMediaType = '';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, dialogSetState) => AlertDialog(
       backgroundColor: panel, title: const Text('نشر خبر أو إعلان'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: titleController, decoration: const InputDecoration(labelText: 'عنوان الخبر')),
-        TextField(controller: bodyController, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'تفاصيل الخبر')),
+        TextField(controller: bodyController, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'تفاصيل الخبر')),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: OutlinedButton.icon(onPressed: () async {
+            final x = await newsPicker.pickImage(source: ImageSource.gallery, imageQuality: 88);
+            if (x != null) dialogSetState(() { selectedNewsMediaPath = x.path; selectedNewsMediaType = 'image'; });
+          }, icon: const Icon(Icons.image), label: const Text('اختيار صورة'))),
+          const SizedBox(width: 8),
+          Expanded(child: OutlinedButton.icon(onPressed: () async {
+            final x = await newsPicker.pickVideo(source: ImageSource.gallery);
+            if (x != null) dialogSetState(() { selectedNewsMediaPath = x.path; selectedNewsMediaType = 'video'; });
+          }, icon: const Icon(Icons.video_library), label: const Text('اختيار فيديو'))),
+        ]),
+        if (selectedNewsMediaPath != null) Text('مرفق: ${selectedNewsMediaPath!.split('/').last}', maxLines: 1, overflow: TextOverflow.ellipsis),
+        TextField(controller: mediaUrlController, keyboardType: TextInputType.url,
+          decoration: const InputDecoration(labelText: 'رابط صورة أو فيديو (اختياري)', hintText: 'https://...')),
       ])),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('نشر'))],
-    ));
+    )));
     if (ok != true) return;
     if (titleController.text.trim().isEmpty || bodyController.text.trim().isEmpty) { _toast('اكتب العنوان والتفاصيل'); return; }
+    final mediaUrl = mediaUrlController.text.trim();
+    if (mediaUrl.isNotEmpty && (Uri.tryParse(mediaUrl)?.hasAbsolutePath != true || !mediaUrl.startsWith('http'))) {
+      _toast('الرابط غير صالح'); return;
+    }
     newsItems.add({'title': titleController.text.trim(), 'body': bodyController.text.trim(),
-      'date': DateTime.now().toString().substring(0, 16)});
+      'date': DateTime.now().toString().substring(0, 16),
+      'media_path': selectedNewsMediaPath ?? '', 'media_type': selectedNewsMediaType, 'media_url': mediaUrl});
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('owner_news_items', jsonEncode(newsItems));
     if (mounted) setState(() => _toast('تم نشر الخبر على هذا الجهاز'));
