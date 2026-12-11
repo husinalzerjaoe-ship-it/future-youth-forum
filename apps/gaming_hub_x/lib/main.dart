@@ -778,6 +778,43 @@ class _HubHomeState extends State<HubHome> {
 
   Widget _matchStatsPage() => ListView(padding: const EdgeInsets.all(16), children: [_competitiveToolsCard()]);
 
+
+  Future<void> _addTournament() async {
+    final name = tournamentController.text.trim();
+    if (name.isEmpty) { _toast('اكتب اسم البطولة أو التحدي'); return; }
+    setState(() => tournaments.insert(0, {'name': name, 'status': 'قيد التحضير', 'date': DateTime.now().toLocal().toString().substring(0, 10)}));
+    tournamentController.clear();
+    final p = await SharedPreferences.getInstance();
+    await p.setString('tournament_records', jsonEncode(tournaments));
+  }
+
+  Future<void> _setTournamentStatus(int index, String status) async {
+    setState(() => tournaments[index]['status'] = status);
+    final p = await SharedPreferences.getInstance();
+    await p.setString('tournament_records', jsonEncode(tournaments));
+  }
+
+  Widget _tournamentsPage() => ListView(padding: const EdgeInsets.all(16), children: [
+    _heading('البطولات والتحديات الشخصية'),
+    TextField(controller: tournamentController, decoration: const InputDecoration(labelText: 'اسم البطولة أو التحدي')),
+    const SizedBox(height: 8),
+    FilledButton.icon(onPressed: _addTournament, icon: const Icon(Icons.add), label: const Text('إنشاء')),
+    const SizedBox(height: 12),
+    _note('تُحفظ البطولات محلياً على هذا الجهاز. لا يوجد تسجيل لاعبين أو مزامنة أونلاين حالياً.'),
+    ...tournaments.asMap().entries.map((entry) => Card(color: panel, child: ListTile(
+      title: Text(entry.value['name'] ?? ''),
+      subtitle: Text('${entry.value['date'] ?? ''} • ${entry.value['status'] ?? ''}'),
+      trailing: PopupMenuButton<String>(
+        onSelected: (value) => _setTournamentStatus(entry.key, value),
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'قيد التحضير', child: Text('قيد التحضير')),
+          PopupMenuItem(value: 'جارية', child: Text('جارية')),
+          PopupMenuItem(value: 'مكتملة', child: Text('مكتملة')),
+        ],
+      ),
+    ))),
+  ]);
+
   Widget _counterPickPage() {
     const data = <String, List<String>>{
       'قاتل': ['فرانكو','كاجا','أطلس','مينوتور'],
