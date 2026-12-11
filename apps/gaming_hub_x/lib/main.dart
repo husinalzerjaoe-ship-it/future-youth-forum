@@ -1001,6 +1001,8 @@ class _HubHomeState extends State<HubHome> {
         newsItems..clear()..addAll(restoredNews);
         favoritePackages..clear()..addAll(restoredFavorites);
         gameNotes..clear()..addAll(restoredNotes);
+        matchLogs..clear()..addAll(restoredMatches);
+        completedGoals..clear()..addAll(restoredGoals);
         tournaments..clear()..addAll(restoredTournaments);
         networkHistory..clear()..addAll(restoredNetwork);
         selectedTheme = data['selected_theme'] is String ? data['selected_theme'] as String : selectedTheme;
