@@ -841,7 +841,6 @@ class _HubHomeState extends State<HubHome> {
   }
 
   Future<void> _exportFullBackup() async {
-    final prefs = await SharedPreferences.getInstance();
     final backup = <String, dynamic>{
       'format': 'gaming_hub_x_backup',
       'version': 1,
