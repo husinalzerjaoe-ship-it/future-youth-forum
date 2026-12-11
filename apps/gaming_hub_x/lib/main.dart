@@ -879,7 +879,7 @@ class _HubHomeState extends State<HubHome> {
         items: data.keys.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
         onChanged: (v) => setState(() => counterEnemy = v ?? counterEnemy)),
       const SizedBox(height: 12), _heading('اقتراحات للمراجعة'),
-      ...counters.map((hero) => Card(color: panel, child: ListTile(leading: const Icon(Icons.shield, color: neon), title: Text(hero), subtitle: const Text('اقتراح للمراجعة — تحقق من التشكيلة والـ patch الحالي'))),
+      ...counters.map((hero) => Card(color: panel, child: ListTile(leading: const Icon(Icons.shield, color: neon), title: Text(hero), subtitle: const Text('اقتراح للمراجعة — تحقق من التشكيلة والـ patch الحالي')))),
     ]);
   }
 
