@@ -49,13 +49,16 @@ class _HubHomeState extends State<HubHome> {
   int comboIntervalMs = 850;
   int comboCountdown = 3;
   String comboHero = 'نولان';
+  final Set<String> favoritePackages = <String>{};
+  String gameQuery = '';
+  bool showFavoritesOnly = false;
 
   @override
   void initState() { super.initState(); _loadPrefs(); _loadApps(); _loadCombos(); }
 
   Future<void> _loadPrefs() async {
     final p = await SharedPreferences.getInstance();
-    if (mounted) setState(() { fps = p.getInt('fps'); tablet = p.getString('tablet') ?? 'متوازن'; });
+    if (mounted) setState(() { fps = p.getInt('fps'); tablet = p.getString('tablet') ?? 'متوازن'; favoritePackages.addAll(p.getStringList('favorite_packages') ?? const <String>[]); });
   }
 
   Future<void> _loadApps() async {
@@ -67,6 +70,14 @@ class _HubHomeState extends State<HubHome> {
       if (mounted) setState(() => apps = result);
     } catch (_) { if (mounted) _toast('تعذر قراءة التطبيقات'); }
     if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _toggleFavorite(String packageName) async {
+    setState(() {
+      if (!favoritePackages.add(packageName)) favoritePackages.remove(packageName);
+    });
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList('favorite_packages', favoritePackages.toList());
   }
 
   Future<void> _measure() async {
@@ -239,26 +250,49 @@ class _HubHomeState extends State<HubHome> {
     _note('لا نفرض FPS أو مجال رؤية غير مدعوم. الخيارات تحفظ كتفضيلات وتعمل فقط ضمن ما تسمح به اللعبة والجهاز.'),
   ]);
 
-  Widget _games() => Column(children: [
-    Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-      const Expanded(child: Text('الألعاب والتطبيقات المثبتة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
-      IconButton(onPressed: _loadApps, icon: const Icon(Icons.refresh)),
-    ])),
-    Expanded(child: loading ? const Center(child: CircularProgressIndicator()) :
-      apps.isEmpty ? Center(child: TextButton(onPressed: _loadApps, child: const Text('إعادة فحص التطبيقات'))) :
-      ListView.builder(itemCount: apps.length, itemBuilder: (context, i) {
-        final app = apps[i];
-        return Card(color: panel, margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-          child: ListTile(
+  Widget _games() {
+    final filtered = apps.where((app) {
+      final q = gameQuery.trim().toLowerCase();
+      final matches = q.isEmpty || app.appName.toLowerCase().contains(q) || app.packageName.toLowerCase().contains(q);
+      return matches && (!showFavoritesOnly || favoritePackages.contains(app.packageName));
+    }).toList();
+    return Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Column(children: [
+        Row(children: [
+          const Expanded(child: Text('الألعاب والتطبيقات المثبتة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+          IconButton(onPressed: _loadApps, tooltip: 'تحديث القائمة', icon: const Icon(Icons.refresh)),
+        ]),
+        TextField(onChanged: (value) => setState(() => gameQuery = value), decoration: InputDecoration(
+          hintText: 'ابحث عن لعبة أو تطبيق…', prefixIcon: const Icon(Icons.search),
+          suffixIcon: gameQuery.isEmpty ? null : IconButton(onPressed: () => setState(() => gameQuery = ''), icon: const Icon(Icons.close)))),
+        const SizedBox(height: 8),
+        Align(alignment: Alignment.centerRight, child: FilterChip(selected: showFavoritesOnly,
+          avatar: const Icon(Icons.star, size: 17), label: const Text('المفضلة فقط'),
+          onSelected: (value) => setState(() => showFavoritesOnly = value))),
+      ])),
+      Expanded(child: loading ? const Center(child: CircularProgressIndicator()) :
+        apps.isEmpty ? Center(child: TextButton(onPressed: _loadApps, child: const Text('إعادة فحص التطبيقات'))) :
+        filtered.isEmpty ? const Center(child: Text('ماكو نتائج مطابقة للبحث')) :
+        ListView.builder(itemCount: filtered.length, itemBuilder: (context, i) {
+          final app = filtered[i];
+          final favorite = favoritePackages.contains(app.packageName);
+          return Card(color: panel, margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5), child: ListTile(
             leading: app is ApplicationWithIcon ? Image.memory(app.icon, width: 42, height: 42) : const Icon(Icons.apps),
             title: Text(app.appName, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(app.packageName, style: const TextStyle(fontSize: 10)),
-            trailing: IconButton(icon: const Icon(Icons.play_arrow, color: neon), onPressed: () async {
-              final ok = await DeviceApps.openApp(app.packageName);
-              if (!ok && mounted) _toast('تعذر تشغيل التطبيق');
-            })));
-      })),
-  ]);
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
+                icon: Icon(favorite ? Icons.star : Icons.star_border, color: favorite ? lime : Colors.white54),
+                onPressed: () => _toggleFavorite(app.packageName)),
+              IconButton(icon: const Icon(Icons.play_arrow, color: neon), onPressed: () async {
+                final ok = await DeviceApps.openApp(app.packageName);
+                if (!ok && mounted) _toast('تعذر تشغيل التطبيق');
+              }),
+            ]),
+          ));
+        })),
+    ]);
+  }
 
   Widget _performance() => ListView(padding: const EdgeInsets.all(16), children: [
     _heading('ملفات FPS'), _note('ملفات هدف وتذكير فقط. اختر أعلى معدل تدعمه الشاشة واللعبة رسمياً.'),
@@ -361,12 +395,12 @@ class _HubHomeState extends State<HubHome> {
       'ملفات منظور متوازن وعريض ولوحي','تسجيل تسلسل المهارات يدوياً','تسمية الكومبو باسم البطل',
       'حفظ الكومبوهات محلياً','تعديل اسم الكومبو','حذف الكومبو','تدريب بخطوات متتابعة',
       'فاصل زمني قابل للتعديل','عد تنازلي قبل التدريب','إيقاف التدريب','روابط مزودي VPN الرسمية',
-      'واجهة عربية','مظهر داكن','استيراد وتصدير JSON',
+      'واجهة عربية','مظهر داكن','استيراد وتصدير JSON','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة',
     };
     final groups = <String, List<String>>{
       'الألعاب والتطبيقات': [
         'فحص التطبيقات المثبتة','تشغيل اللعبة من داخل التطبيق','عرض أيقونة اللعبة واسم الحزمة',
-        'ترتيب التطبيقات أبجدياً','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة',
+        'ترتيب التطبيقات أبجدياً','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة',
         'إخفاء التطبيقات من القائمة','تصنيف الألعاب حسب النوع','ملف مستقل لكل لعبة',
         'ملاحظات خاصة بكل لعبة','آخر الألعاب التي تم تشغيلها','اختصارات تشغيل سريعة',
       ],
