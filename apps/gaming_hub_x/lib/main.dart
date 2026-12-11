@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:device_apps/device_apps.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -179,7 +180,7 @@ class _HubHomeState extends State<HubHome> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_home(), _games(), _performance(), _vpn(), _combosPage()];
+    final pages = [_home(), _games(), _performance(), _vpn(), _combosPage(), _featuresPage()];
     return Scaffold(
       body: SafeArea(child: Column(children: [_header(), Expanded(child: IndexedStack(index: tab, children: pages))])),
       bottomNavigationBar: NavigationBar(
@@ -191,6 +192,7 @@ class _HubHomeState extends State<HubHome> {
           NavigationDestination(icon: Icon(Icons.speed), label: 'الأداء'),
           NavigationDestination(icon: Icon(Icons.shield), label: 'VPN'),
           NavigationDestination(icon: Icon(Icons.bolt), label: 'كومبو'),
+          NavigationDestination(icon: Icon(Icons.grid_view), label: 'الميزات'),
         ]),
     );
   }
@@ -320,7 +322,11 @@ class _HubHomeState extends State<HubHome> {
       ]),
     ),
     const SizedBox(height: 20),
-    _heading('كومبوهاتك المحفوظة'),
+    Row(children: [
+      Expanded(child: _heading('كومبوهاتك المحفوظة')),
+      IconButton(tooltip: 'استيراد JSON', onPressed: _importCombos, icon: const Icon(Icons.file_download_outlined)),
+      IconButton(tooltip: 'تصدير JSON', onPressed: combos.isEmpty ? null : _exportCombos, icon: const Icon(Icons.ios_share)),
+    ]),
     if (combos.isEmpty) _note('بعد تسجيل أول كومبو راح يظهر هنا وتكدر تتدرب عليه بأي وقت.'),
     for (var i = 0; i < combos.length; i++)
       Card(color: panel, child: ListTile(
@@ -345,6 +351,129 @@ class _HubHomeState extends State<HubHome> {
       FilledButton.icon(onPressed: _stopComboPractice, icon: const Icon(Icons.stop), label: const Text('إيقاف التدريب')),
     ]))),
   ]);
+
+
+  Widget _featuresPage() {
+    const implemented = <String>{
+      'فحص التطبيقات المثبتة','تشغيل اللعبة من داخل التطبيق','عرض أيقونة اللعبة واسم الحزمة',
+      'ترتيب التطبيقات أبجدياً','اختبار استجابة HTTP','حساب متوسط الاستجابة','حساب تذبذب الاستجابة',
+      'إظهار فشل اختبار الاتصال','ملف هدف 60 FPS','ملف هدف 90 FPS','ملف هدف 120 FPS',
+      'ملفات منظور متوازن وعريض ولوحي','تسجيل تسلسل المهارات يدوياً','تسمية الكومبو باسم البطل',
+      'حفظ الكومبوهات محلياً','تعديل اسم الكومبو','حذف الكومبو','تدريب بخطوات متتابعة',
+      'فاصل زمني قابل للتعديل','عد تنازلي قبل التدريب','إيقاف التدريب','روابط مزودي VPN الرسمية',
+      'واجهة عربية','مظهر داكن','تصدير الكومبوهات كنص JSON','استيراد الكومبوهات من JSON',
+    };
+    final groups = <String, List<String>>{
+      'الألعاب والتطبيقات': [
+        'فحص التطبيقات المثبتة','تشغيل اللعبة من داخل التطبيق','عرض أيقونة اللعبة واسم الحزمة',
+        'ترتيب التطبيقات أبجدياً','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة',
+        'إخفاء التطبيقات من القائمة','تصنيف الألعاب حسب النوع','ملف مستقل لكل لعبة',
+        'ملاحظات خاصة بكل لعبة','آخر الألعاب التي تم تشغيلها','اختصارات تشغيل سريعة',
+      ],
+      'الشبكة والاتصال': [
+        'اختبار استجابة HTTP','حساب متوسط الاستجابة','حساب تذبذب الاستجابة',
+        'إظهار فشل اختبار الاتصال','اختبار عدة نقاط اتصال','سجل اختبارات الاتصال',
+        'مقارنة Wi-Fi وبيانات الهاتف','تنبيه ارتفاع التأخير','اختبار فقد الاتصال',
+        'اختبار ثبات الاتصال لفترة طويلة','دليل تحسين الراوتر','نصائح اختيار DNS',
+      ],
+      'الأداء والتخصيص': [
+        'ملف هدف 60 FPS','ملف هدف 90 FPS','ملف هدف 120 FPS',
+        'ملفات منظور متوازن وعريض ولوحي','معلومات الجهاز وإصدار أندرويد',
+        'مراقبة FPS عبر واجهة نظام مدعومة','قراءة حرارة البطارية عند دعم الجهاز',
+        'فحص مساحة التخزين','تنبيه انخفاض المساحة','تذكير إغلاق التطبيقات غير الضرورية',
+        'ملفات رسومات لكل لعبة','مقارنة إعدادات الأداء','مؤقت جلسة اللعب',
+      ],
+      'مسجل الكومبوهات والتدريب': [
+        'تسجيل تسلسل المهارات يدوياً','تسمية الكومبو باسم البطل',
+        'حفظ الكومبوهات محلياً','تعديل اسم الكومبو','حذف الكومبو',
+        'تدريب بخطوات متتابعة','فاصل زمني قابل للتعديل','عد تنازلي قبل التدريب',
+        'إيقاف التدريب','مكتبة كومبوهات لكل بطل','نسخ الكومبو ومشاركته',
+        'استيراد وتصدير JSON','ملاحظات توقيت لكل حركة','مستوى إتقان لكل كومبو',
+        'قوالب أبطال جاهزة','تذكير جلسة تدريب يومية',
+      ],
+      'أدوات مساعدة': [
+        'روابط مزودي VPN الرسمية','مقارنة الاتصال مع VPN وبدونه',
+        'دليل حماية الحساب','تذكير الاستراحة وشرب الماء','مؤقت تركيز اللعب',
+        'قائمة أهداف يومية','سجل جلسات اللعب','إحصائيات أسبوعية',
+        'مركز أخبار تحديثات الألعاب','قاموس مصطلحات الألعاب',
+      ],
+      'ميزات متقدمة مخطط لها': [
+        'تسجيل اللمسات عبر خدمة إمكانية الوصول بموافقة صريحة',
+        'إعادة تشغيل اللمسات إذا سمحت اللعبة وشروطها',
+        'نافذة عائمة للأدوات على الأجهزة المدعومة',
+        'مزامنة اختيارية بين أجهزتك','نسخ احتياطي مشفر',
+        'تحليل لقطة التشكيلة بالذكاء الاصطناعي','اقتراح خطط وتبديلات',
+        'مقارنة بناءات الأبطال','مساعد إعدادات الحساسية',
+        'دعم يد التحكم','تخصيص اختصارات خارج اللعبة',
+        'إشعارات تحديثات الألعاب','تصدير تقرير أداء PDF',
+      ],
+    };
+    final total = groups.values.fold<int>(0, (n, items) => n + items.length);
+    final done = groups.values.expand((e) => e).where(implemented.contains).length;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Text(total.toString() + ' ميزة مخططة', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 5),
+      Text(done.toString() + ' متوفرة حالياً • ' + (total - done).toString() + ' ضمن مراحل التطوير', style: const TextStyle(color: Colors.white60)),
+      const SizedBox(height: 12),
+      Row(children: [
+        const Icon(Icons.check_circle, color: lime, size: 16), const SizedBox(width: 5),
+        const Text('منفذة', style: TextStyle(fontSize: 11, color: Colors.white70)),
+        const SizedBox(width: 16), const Icon(Icons.upcoming, color: Colors.orangeAccent, size: 16),
+        const SizedBox(width: 5), const Text('مخططة وليست مفعّلة بعد', style: TextStyle(fontSize: 11, color: Colors.white70)),
+      ]),
+      const SizedBox(height: 10),
+      ...groups.entries.map((group) => Card(
+        color: panel,
+        child: ExpansionTile(
+          title: Text(group.key, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text(group.value.where(implemented.contains).length.toString() + ' من ' + group.value.length.toString() + ' متوفرة'),
+          children: group.value.map((feature) {
+            final ready = implemented.contains(feature);
+            return ListTile(
+              dense: true,
+              leading: Icon(ready ? Icons.check_circle : Icons.upcoming,
+                color: ready ? lime : Colors.orangeAccent, size: 19),
+              title: Text(feature, style: const TextStyle(fontSize: 12)),
+              trailing: Text(ready ? 'جاهزة' : 'لاحقاً',
+                style: TextStyle(fontSize: 10, color: ready ? lime : Colors.orangeAccent)),
+            );
+          }).toList(),
+        ),
+      )),
+      const SizedBox(height: 8),
+      _note('مهم: البنود المخططة ليست وظائف مفعّلة. أتمتة اللمس وFPS العائم وتحليل الصور تحتاج صلاحيات وتطويراً واختبارات منفصلة، وقد تمنعها شروط بعض الألعاب. لا نغيّر ملفات اللعبة ولا نطلب بيانات حسابك.'),
+    ]);
+  }
+
+  Future<void> _exportCombos() async {
+    await Clipboard.setData(ClipboardData(text: const JsonEncoder.withIndent('  ').convert(combos)));
+    if (mounted) _toast('تم نسخ نسخة JSON من الكومبوهات');
+  }
+
+  Future<void> _importCombos() async {
+    final controller = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      backgroundColor: panel,
+      title: const Text('استيراد كومبوهات JSON'),
+      content: TextField(controller: controller, minLines: 4, maxLines: 9,
+        decoration: const InputDecoration(hintText: 'الصق ملف JSON هنا')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('استيراد')),
+      ],
+    ));
+    if (ok != true) return;
+    try {
+      final decoded = jsonDecode(controller.text) as List;
+      final incoming = decoded.map((e) => Map<String, dynamic>.from(e as Map)).where((e) =>
+        e['name'] is String && e['hero'] is String && e['steps'] is List).toList();
+      setState(() => combos.addAll(incoming));
+      await _saveCombos();
+      if (mounted) _toast('تم استيراد ' + incoming.length.toString() + ' كومبو');
+    } catch (_) {
+      if (mounted) _toast('ملف JSON غير صالح أو تنسيقه غير مدعوم');
+    }
+  }
 
   Widget _provider(String name, String desc, String url) => Card(color: panel, child: ListTile(
     leading: const CircleAvatar(backgroundColor: Color(0xFF20364A), child: Icon(Icons.shield_outlined, color: neon)),
