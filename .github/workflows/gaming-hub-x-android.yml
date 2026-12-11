@@ -36,6 +36,25 @@ jobs:
           p.write_text(s)
           PY
       - run: flutter pub get
+      - name: Raise Android compile SDK for app and legacy plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          app_gradle = Path('android/app/build.gradle')
+          if app_gradle.exists():
+              s = app_gradle.read_text()
+              s = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 35', s)
+              s = re.sub(r'compileSdk\s+flutter\.compileSdkVersion', 'compileSdk 35', s)
+              app_gradle.write_text(s)
+          cache = Path.home() / '.pub-cache' / 'hosted' / 'pub.dev'
+          for p in cache.glob('device_apps-*/android/build.gradle'):
+              s = p.read_text()
+              s = re.sub(r'compileSdkVersion\s+30\b', 'compileSdkVersion 35', s)
+              s = re.sub(r'compileSdk\s+30\b', 'compileSdk 35', s)
+              p.write_text(s)
+              print(f'Updated compile SDK in {p}')
+          PY
       - name: Patch legacy device_apps Android build script
         run: |
           python3 - <<'PY'
