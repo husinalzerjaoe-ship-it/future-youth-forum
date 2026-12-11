@@ -36,34 +36,57 @@ jobs:
           p.write_text(s)
           PY
       - run: flutter pub get
+      - name: Raise Android compile SDK for app and legacy plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for app_gradle in [Path('android/app/build.gradle'), Path('android/app/build.gradle.kts')]:
+              if app_gradle.exists():
+                  s = app_gradle.read_text()
+                  s = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 35', s)
+                  s = re.sub(r'compileSdk\s+flutter\.compileSdkVersion', 'compileSdk 35', s)
+                  # This app and its plugins use Java/Kotlin only; pinning an NDK
+                  # forces a large SDK download and is not needed for the APK.
+                  s = re.sub(r'(?m)^\s*ndkVersion\s*=\s*flutter\.ndkVersion\s*\n', '', s)
+                  s = re.sub(r'(?m)^\s*ndkVersion\s+flutter\.ndkVersion\s*\n', '', s)
+                  app_gradle.write_text(s)
+                  print(f'Updated Android SDK settings in {app_gradle}')
+          cache = Path.home() / '.pub-cache' / 'hosted' / 'pub.dev'
+          for p in cache.glob('device_apps-*/android/build.gradle'):
+              s = p.read_text()
+              s = re.sub(r'compileSdkVersion\s+30\b', 'compileSdkVersion 35', s)
+              s = re.sub(r'compileSdk\s+30\b', 'compileSdk 35', s)
+              p.write_text(s)
+              print(f'Updated compile SDK in {p}')
+          PY
       - name: Patch legacy device_apps Android build script
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
-          candidates = list(Path.home().joinpath('.pub-cache/hosted/pub.dev').glob('device_apps-*/android/build.gradle'))
+          cache = Path.home() / '.pub-cache' / 'hosted' / 'pub.dev'
+          candidates = sorted(cache.glob('device_apps-*/android/build.gradle'))
           if not candidates:
               raise SystemExit('device_apps Gradle file not found')
           p = candidates[0]
-          s = p.read_text()
-          s = s.replace('jcenter()', 'mavenCentral()')
-          # Ensure the Android library plugin is applied before Kotlin Android.
-          android = "apply plugin: 'com.android.library'"
-          kotlin = "apply plugin: 'kotlin-android'"
-          if android in s and kotlin in s and s.index(kotlin) < s.index(android):
-              s = s.replace(kotlin, '')
-              s = s.replace(android, android + '\\n' + kotlin, 1)
-          # Legacy plugin has no AGP 8 namespace; derive it from its manifest.
+          source = p.read_text()
+          source = source.replace('jcenter()', 'mavenCentral()')
+          android_plugin = "apply plugin: 'com.android.library'"
+          kotlin_plugin = "apply plugin: 'kotlin-android'"
+          if android_plugin in source and kotlin_plugin in source and source.index(kotlin_plugin) < source.index(android_plugin):
+              source = source.replace(kotlin_plugin, '')
+              source = source.replace(android_plugin, android_plugin + '\n' + kotlin_plugin, 1)
           manifest = p.parent / 'src/main/AndroidManifest.xml'
           manifest_text = manifest.read_text() if manifest.exists() else ''
-          match = re.search(r'package=["\\']([^"\\']+)["\\']', manifest_text)
+          match = re.search(r"""package=["']([^"']+)["']""", manifest_text)
           if not match:
-              raise SystemExit('Could not derive device_apps namespace from AndroidManifest.xml')
+              raise SystemExit('Could not derive device_apps namespace from its manifest')
           namespace = match.group(1)
-          if not re.search(r'(?m)^\\s*namespace\\s+', s):
-              s = re.sub(r'(?m)^(\\s*android\\s*\\{)', r'\\1\\n    namespace "' + namespace + '"', s, count=1)
-          p.write_text(s)
-          print('Patched', p, 'with namespace', namespace)
+          if not re.search(r"(?m)^\s*namespace\s+", source):
+              source = re.sub(r"(?m)^(\s*android\s*\{)", r'\1\n    namespace "' + namespace + '"', source, count=1)
+          p.write_text(source)
+          print(f'Patched {p} with namespace {namespace}')
           PY
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
