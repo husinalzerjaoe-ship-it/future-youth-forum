@@ -52,13 +52,16 @@ class _HubHomeState extends State<HubHome> {
   final Set<String> favoritePackages = <String>{};
   String gameQuery = '';
   bool showFavoritesOnly = false;
+  bool sortByRecent = false;
+  final Map<String, int> recentLaunches = <String, int>{};
+  final Map<String, String> gameNotes = <String, String>{};
 
   @override
   void initState() { super.initState(); _loadPrefs(); _loadApps(); _loadCombos(); }
 
   Future<void> _loadPrefs() async {
     final p = await SharedPreferences.getInstance();
-    if (mounted) setState(() { fps = p.getInt('fps'); tablet = p.getString('tablet') ?? 'متوازن'; favoritePackages.addAll(p.getStringList('favorite_packages') ?? const <String>[]); });
+    if (mounted) setState(() { fps = p.getInt('fps'); tablet = p.getString('tablet') ?? 'متوازن'; favoritePackages.addAll(p.getStringList('favorite_packages') ?? const <String>[]);\n      final recent = p.getString('recent_launches');\n      if (recent != null) { try { recentLaunches.addAll(Map<String, int>.from(jsonDecode(recent) as Map)); } catch (_) {} }\n      final notes = p.getString('game_notes');\n      if (notes != null) { try { gameNotes.addAll(Map<String, String>.from(jsonDecode(notes) as Map)); } catch (_) {} } });
   }
 
   Future<void> _loadApps() async {
@@ -78,6 +81,34 @@ class _HubHomeState extends State<HubHome> {
     });
     final p = await SharedPreferences.getInstance();
     await p.setStringList('favorite_packages', favoritePackages.toList());
+  }
+
+  Future<void> _launchGame(Application app) async {
+    final ok = await DeviceApps.openApp(app.packageName);
+    if (!ok) { if (mounted) _toast('تعذر تشغيل التطبيق'); return; }
+    recentLaunches[app.packageName] = DateTime.now().millisecondsSinceEpoch;
+    final p = await SharedPreferences.getInstance();
+    await p.setString('recent_launches', jsonEncode(recentLaunches));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _editGameNote(Application app) async {
+    final controller = TextEditingController(text: gameNotes[app.packageName] ?? '');
+    final result = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      backgroundColor: panel,
+      title: Text('ملاحظات ${app.appName}'),
+      content: TextField(controller: controller, minLines: 3, maxLines: 7,
+        decoration: const InputDecoration(hintText: 'اكتب إعداداتك أو ملاحظاتك لهذه اللعبة')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('حفظ')),
+      ],
+    ));
+    if (result == null) return;
+    if (result.isEmpty) { gameNotes.remove(app.packageName); } else { gameNotes[app.packageName] = result; }
+    final p = await SharedPreferences.getInstance();
+    await p.setString('game_notes', jsonEncode(gameNotes));
+    if (mounted) setState(() => _toast('تم حفظ ملاحظات اللعبة محلياً'));
   }
 
   Future<void> _measure() async {
@@ -266,7 +297,7 @@ class _HubHomeState extends State<HubHome> {
           hintText: 'ابحث عن لعبة أو تطبيق…', prefixIcon: const Icon(Icons.search),
           suffixIcon: gameQuery.isEmpty ? null : IconButton(onPressed: () => setState(() => gameQuery = ''), icon: const Icon(Icons.close)))),
         const SizedBox(height: 8),
-        Align(alignment: Alignment.centerRight, child: FilterChip(selected: showFavoritesOnly,
+        Wrap(spacing: 8, children: [FilterChip(selected: showFavoritesOnly,
           avatar: const Icon(Icons.star, size: 17), label: const Text('المفضلة فقط'),
           onSelected: (value) => setState(() => showFavoritesOnly = value))),
       ])),
@@ -281,13 +312,10 @@ class _HubHomeState extends State<HubHome> {
             title: Text(app.appName, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(app.packageName, style: const TextStyle(fontSize: 10)),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
+              IconButton(tooltip: 'ملاحظات اللعبة', icon: const Icon(Icons.edit_note, color: Colors.white70), onPressed: () => _editGameNote(app)),\n              IconButton(tooltip: favorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
                 icon: Icon(favorite ? Icons.star : Icons.star_border, color: favorite ? lime : Colors.white54),
                 onPressed: () => _toggleFavorite(app.packageName)),
-              IconButton(icon: const Icon(Icons.play_arrow, color: neon), onPressed: () async {
-                final ok = await DeviceApps.openApp(app.packageName);
-                if (!ok && mounted) _toast('تعذر تشغيل التطبيق');
-              }),
+              IconButton(tooltip: 'تشغيل اللعبة', icon: const Icon(Icons.play_arrow, color: neon), onPressed: () => _launchGame(app)),
             ]),
           ));
         })),
@@ -389,18 +417,18 @@ class _HubHomeState extends State<HubHome> {
 
   Widget _featuresPage() {
     const implemented = <String>{
-      'فحص التطبيقات المثبتة','تشغيل اللعبة من داخل التطبيق','عرض أيقونة اللعبة واسم الحزمة',
+      'فحص التطبيقات المثبتة','تشغيل اللعبة من داخل التطبيق','عرض أيقونة اللعبة واسم الحزمة','ملاحظات خاصة بكل لعبة','آخر الألعاب التي تم تشغيلها',
       'ترتيب التطبيقات أبجدياً','اختبار استجابة HTTP','حساب متوسط الاستجابة','حساب تذبذب الاستجابة',
       'إظهار فشل اختبار الاتصال','ملف هدف 60 FPS','ملف هدف 90 FPS','ملف هدف 120 FPS',
       'ملفات منظور متوازن وعريض ولوحي','تسجيل تسلسل المهارات يدوياً','تسمية الكومبو باسم البطل',
       'حفظ الكومبوهات محلياً','تعديل اسم الكومبو','حذف الكومبو','تدريب بخطوات متتابعة',
       'فاصل زمني قابل للتعديل','عد تنازلي قبل التدريب','إيقاف التدريب','روابط مزودي VPN الرسمية',
-      'واجهة عربية','مظهر داكن','استيراد وتصدير JSON','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة',
+      'واجهة عربية','مظهر داكن','استيراد وتصدير JSON','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة','ملاحظات خاصة بكل لعبة','آخر الألعاب التي تم تشغيلها',
     };
     final groups = <String, List<String>>{
       'الألعاب والتطبيقات': [
         'فحص التطبيقات المثبتة','تشغيل اللعبة من داخل التطبيق','عرض أيقونة اللعبة واسم الحزمة',
-        'ترتيب التطبيقات أبجدياً','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة',
+        'ترتيب التطبيقات أبجدياً','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة','ملاحظات خاصة بكل لعبة','آخر الألعاب التي تم تشغيلها',
         'إخفاء التطبيقات من القائمة','تصنيف الألعاب حسب النوع','ملف مستقل لكل لعبة',
         'ملاحظات خاصة بكل لعبة','آخر الألعاب التي تم تشغيلها','اختصارات تشغيل سريعة',
       ],
