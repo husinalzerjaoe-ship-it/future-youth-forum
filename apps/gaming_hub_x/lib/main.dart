@@ -109,7 +109,6 @@ class _HubHomeState extends State<HubHome> {
       final net = p.getString('network_history');
       if (net != null) { try { networkHistory.addAll((jsonDecode(net) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
       selectedTheme = p.getString('selected_theme') ?? 'نيون أزرق';
-      selectedTheme = p.getString('selected_theme') ?? 'نيون أزرق';
       final news = p.getString('owner_news_items');
       if (news != null) { try { newsItems.addAll((jsonDecode(news) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
       final lineups = p.getString('saved_lineups');
@@ -776,7 +775,64 @@ class _HubHomeState extends State<HubHome> {
   );
 
 
-  Widget _matchStatsPage() => ListView(padding: const EdgeInsets.all(16), children: [_competitiveToolsCard()]);
+  Widget _matchStatsPage() {
+    final byHero = <String, List<Map<String, String>>>{};
+    for (final match in matchLogs) {
+      final hero = (match['hero'] ?? '').trim().isEmpty ? 'غير محدد' : match['hero']!.trim();
+      byHero.putIfAbsent(hero, () => <Map<String, String>>[]).add(match);
+    }
+    final heroStats = byHero.entries.map((entry) {
+      final wins = entry.value.where((m) => m['result'] == 'فوز').length;
+      final avgKda = entry.value.fold<double>(0, (sum, m) => sum + (double.tryParse(m['kda'] ?? '') ?? 0)) / entry.value.length;
+      return <String, dynamic>{'hero': entry.key, 'games': entry.value.length, 'wins': wins,
+        'rate': (wins * 100 / entry.value.length).round(), 'kda': avgKda};
+    }).toList()..sort((a, b) => (b['games'] as int).compareTo(a['games'] as int));
+    final wins = matchLogs.where((m) => m['result'] == 'فوز').length;
+    final losses = matchLogs.where((m) => m['result'] == 'خسارة').length;
+    final averageKda = matchLogs.isEmpty ? 0.0 :
+      matchLogs.fold<double>(0, (sum, m) => sum + (double.tryParse(m['kda'] ?? '') ?? 0)) / matchLogs.length;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      _heading('لوحة أداء اللاعب'),
+      Row(children: [
+        Expanded(child: _metric('إجمالي المباريات', matchLogs.length.toString())),
+        const SizedBox(width: 7), Expanded(child: _metric('الانتصارات', wins.toString())),
+        const SizedBox(width: 7), Expanded(child: _metric('الخسارات', losses.toString())),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: _metric('نسبة الفوز', matchLogs.isEmpty ? '—' : '${(wins * 100 / matchLogs.length).round()}%')),
+        const SizedBox(width: 7), Expanded(child: _metric('متوسط KDA', matchLogs.isEmpty ? '—' : averageKda.toStringAsFixed(2))),
+      ]),
+      const SizedBox(height: 18), _heading('أداء كل بطل'),
+      if (heroStats.isEmpty) _note('سجّل نتائج مبارياتك حتى تظهر مقارنة الأبطال هنا.'),
+      ...heroStats.map((s) => Card(color: panel, child: Padding(
+        padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Expanded(child: Text(s['hero'] as String, style: const TextStyle(fontWeight: FontWeight.bold))),
+            Text('${s['games']} مباراة', style: const TextStyle(color: Colors.white60, fontSize: 11))]),
+          const SizedBox(height: 7),
+          Row(children: [
+            Expanded(child: Text('فوز ${s['wins']} • نسبة ${s['rate']}%', style: const TextStyle(color: lime, fontSize: 11))),
+            Text('متوسط KDA ${(s['kda'] as double).toStringAsFixed(2)}', style: const TextStyle(color: neon, fontSize: 11)),
+          ]),
+          const SizedBox(height: 7),
+          ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
+            value: (s['rate'] as int) / 100, minHeight: 7, backgroundColor: Colors.white12, color: lime)),
+        ]),
+      ))),
+      const SizedBox(height: 18), _heading('آخر النتائج'),
+      if (matchLogs.isEmpty) _note('لا توجد مباريات مسجلة بعد.'),
+      ...matchLogs.take(10).map((m) => Card(color: panel, child: ListTile(
+        dense: true, title: Text('${m['hero']} • ${m['result']}'),
+        subtitle: Text('${m['date']}  |  K/D/A: ${m['kills']}/${m['deaths']}/${m['assists']}'),
+        trailing: Text('KDA ${m['kda']}', style: const TextStyle(color: neon, fontWeight: FontWeight.bold)),
+      ))),
+      const SizedBox(height: 12),
+      SizedBox(width: double.infinity, child: FilledButton.icon(
+        onPressed: _saveMatchLog, icon: const Icon(Icons.add), label: const Text('تسجيل مباراة جديدة'))),
+      const SizedBox(height: 10),
+      _note('التحليل يعتمد على النتائج التي تدخلها يدوياً، ولا يقرأ بيانات Mobile Legends تلقائياً. كل الإحصائيات محفوظة محلياً.'),
+    ]);
+  }
 
 
   Future<void> _addTournament() async {
@@ -857,7 +913,7 @@ class _HubHomeState extends State<HubHome> {
       'حفظ الكومبوهات محلياً','تعديل اسم الكومبو','حذف الكومبو','تدريب بخطوات متتابعة',
       'فاصل زمني قابل للتعديل','عد تنازلي قبل التدريب','إيقاف التدريب','روابط مزودي VPN الرسمية',
       'واجهة عربية','مظهر داكن','استيراد وتصدير JSON','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة',
-      'تسجيل نتائج المباريات يدوياً','حساب KDA من النتائج المحفوظة','سجل محلي للبطولات والتحديات',
+      'تسجيل نتائج المباريات يدوياً','حساب KDA من النتائج المحفوظة','مقارنة أداء كل بطل ونسبة فوزه ومتوسط KDA','سجل محلي للبطولات والتحديات',
       'اقتراحات Counter Picks إرشادية','مؤقتات Turtle وLord وBuff','سجل اختبارات الشبكة',
       'تخصيص لون الواجهة وحفظ الاختيار',
     };
@@ -896,7 +952,7 @@ class _HubHomeState extends State<HubHome> {
         'مركز أخبار تحديثات الألعاب','قاموس مصطلحات الألعاب',
       ],
       'الإحصائيات والبطولات والأدوات الجديدة': [
-        'تسجيل نتائج المباريات يدوياً','حساب KDA من النتائج المحفوظة',
+        'تسجيل نتائج المباريات يدوياً','حساب KDA من النتائج المحفوظة','مقارنة أداء كل بطل ونسبة فوزه ومتوسط KDA',
         'سجل محلي للبطولات والتحديات','تغيير حالة البطولة (تحضير/جارية/مكتملة)',
         'اقتراحات Counter Picks إرشادية','مؤقتات Turtle وLord وBuff',
         'سجل اختبارات الشبكة','تخصيص لون الواجهة وحفظ الاختيار',
