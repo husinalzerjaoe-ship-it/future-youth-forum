@@ -64,6 +64,11 @@ class _HubHomeState extends State<HubHome> {
   final Map<String, String> gameNotes = <String, String>{};
   final List<Map<String, String>> newsItems = <Map<String, String>>[];
   final List<Map<String, String>> savedLineups = <Map<String, String>>[];
+  final List<Map<String, String>> savedDrafts = <Map<String, String>>[];
+  final TextEditingController draftEnemyController = TextEditingController();
+  final TextEditingController draftBansController = TextEditingController();
+  final TextEditingController draftPicksController = TextEditingController();
+  final TextEditingController draftNotesController = TextEditingController();
   final List<Map<String, String>> matchLogs = [];
   final Set<String> completedGoals = <String>{};
   final List<String> dailyGoals = const ['تدريب كومبو 10 دقائق','مراجعة Build بطل','لعب مباراة بتركيز','مراجعة أخطاء آخر مباراة'];
@@ -113,6 +118,8 @@ class _HubHomeState extends State<HubHome> {
       if (news != null) { try { newsItems.addAll((jsonDecode(news) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
       final lineups = p.getString('saved_lineups');
       if (lineups != null) { try { savedLineups.addAll((jsonDecode(lineups) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
+      final drafts = p.getString('saved_draft_plans');
+      if (drafts != null) { try { savedDrafts.addAll((jsonDecode(drafts) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
       final matches = p.getString('match_logs');
       if (matches != null) { try { matchLogs.addAll((jsonDecode(matches) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
       completedGoals.addAll(p.getStringList('completed_daily_goals') ?? const <String>[]);
@@ -255,8 +262,12 @@ class _HubHomeState extends State<HubHome> {
     }
     if (!mounted) return;
     final stopped = cancelPractice;
+    if (!stopped) {
+      final combo = combos.firstWhere((c) => identical(c['steps'], steps) || (c['steps'] as List).join('|') == steps.join('|'), orElse: () => <String, dynamic>{});
+      if (combo.isNotEmpty) { combo['practice_count'] = ((combo['practice_count'] as int?) ?? 0) + 1; await _saveCombos(); }
+    }
     setState(() { practicingCombo = false; cancelPractice = false; practiceStep = -1; });
-    _toast(stopped ? 'تم إيقاف التدريب' : 'انتهى التدريب — نفّذ التسلسل يدوياً داخل اللعبة');
+    _toast(stopped ? 'تم إيقاف التدريب' : 'انتهى التدريب — سجّل جولة إتقانك التالية داخل اللعبة');
   }
   void _stopComboPractice() {
     if (practicingCombo) setState(() => cancelPractice = true);
@@ -511,7 +522,7 @@ class _HubHomeState extends State<HubHome> {
     for (var i = 0; i < combos.length; i++)
       Card(color: panel, child: ListTile(
         title: Text(combos[i]['hero'].toString() + ' — ' + combos[i]['name'].toString()),
-        subtitle: Text((combos[i]['steps'] as List).join(' ← '), maxLines: 2),
+        subtitle: Text('${(combos[i]['steps'] as List).join(' ← ')}\\nجولات التدريب المكتملة: ${combos[i]['practice_count'] ?? 0}', maxLines: 3),
         trailing: PopupMenuButton<String>(
           onSelected: (v) async {
             if (v == 'practice') await _practiceCombo(combos[i]['steps'] as List);
@@ -646,8 +657,53 @@ class _HubHomeState extends State<HubHome> {
     if (mounted) setState(() => _toast('تم نشر الخبر على هذا الجهاز'));
   }
 
+  Future<void> _saveDraftPlan() async {
+    if (draftPicksController.text.trim().isEmpty && draftBansController.text.trim().isEmpty) {
+      _toast('اكتب اختيارات أو حظورات المسودة أولاً'); return;
+    }
+    final entry = <String, String>{
+      'enemy': draftEnemyController.text.trim().isEmpty ? 'خصم غير محدد' : draftEnemyController.text.trim(),
+      'bans': draftBansController.text.trim(), 'picks': draftPicksController.text.trim(),
+      'notes': draftNotesController.text.trim(),
+      'date': DateTime.now().toLocal().toString().substring(0, 16),
+    };
+    setState(() { savedDrafts.insert(0, entry); draftNotesController.clear(); });
+    final p = await SharedPreferences.getInstance();
+    await p.setString('saved_draft_plans', jsonEncode(savedDrafts));
+    if (mounted) _toast('انحفظت خطة الـ Draft محلياً');
+  }
+
+  Widget _draftPlannerCard() => Card(color: panel, child: Padding(
+    padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [const Icon(Icons.sports_esports, color: neon), const SizedBox(width: 8),
+        const Expanded(child: Text('مخطط Draft — الحظر والاختيار', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)))]),
+      const SizedBox(height: 6),
+      const Text('جهّز الحظورات والاختيارات قبل المباراة وسجّل سبب كل قرار.', style: TextStyle(color: Colors.white60, fontSize: 11)),
+      const SizedBox(height: 10),
+      TextField(controller: draftEnemyController, decoration: const InputDecoration(labelText: 'الفريق أو الخصم')),
+      TextField(controller: draftBansController, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'الأبطال المحظورون', hintText: 'مثلاً: هانزو، فاني')),
+      TextField(controller: draftPicksController, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'اختيارات فريقنا', hintText: 'EXP / Jungle / Mid / Gold / Roam')),
+      TextField(controller: draftNotesController, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'سبب الاختيارات والخطة')),
+      const SizedBox(height: 8),
+      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _saveDraftPlan,
+        icon: const Icon(Icons.save), label: const Text('حفظ خطة Draft'))),
+      if (savedDrafts.isNotEmpty) ...[
+        const Divider(height: 22), const Text('خطط Draft المحفوظة', style: TextStyle(fontWeight: FontWeight.bold)),
+        ...savedDrafts.asMap().entries.take(8).map((entry) => ListTile(
+          contentPadding: EdgeInsets.zero, title: Text(entry.value['enemy'] ?? 'خصم'),
+          subtitle: Text('حظر: ${entry.value['bans'] ?? '—'}\\nاختيار: ${entry.value['picks'] ?? '—'}', maxLines: 3),
+          trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async {
+            setState(() => savedDrafts.removeAt(entry.key));
+            final p = await SharedPreferences.getInstance(); await p.setString('saved_draft_plans', jsonEncode(savedDrafts));
+          }),
+        )),
+      ],
+    ]),
+  ));
+
   Widget _analysisPage() => ListView(padding: const EdgeInsets.all(16), children: [
     _heading('محلل التشكيلات والخطط'),
+    _draftPlannerCard(),
     _note('كوّن تشكيلة Mobile Legends حسب الأدوار، واكتب خطة الفريق ونقاط القوة والضعف. هذه أداة تنظيم وتحليل يدوي وليست قراءة تلقائية لصورة المباراة بعد.'),
     DropdownButtonFormField<String>(value: formation, decoration: const InputDecoration(labelText: 'التوزيع / الخطة'),
       items: const ['1-3-1','1-2-2','2-1-2','ضغط مبكر','لعب متأخر'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
