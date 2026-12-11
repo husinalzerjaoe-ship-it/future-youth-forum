@@ -282,7 +282,12 @@ class _HubHomeState extends State<HubHome> {
   @override
   Widget build(BuildContext context) {
     final pages = [_home(), _games(), _performance(), _vpn(), _combosPage(), _featuresPage(), _newsPage(), _analysisPage(), _matchStatsPage(), _tournamentsPage(), _counterPickPage(), _objectivesPage(), _settingsPage()];
-    return Scaffold(
+    final accent = selectedTheme == 'بنفسجي' ? const Color(0xFFB58CFF)
+        : selectedTheme == 'أخضر' ? const Color(0xFF8DFF9B)
+        : selectedTheme == 'أحمر' ? const Color(0xFFFF7777) : neon;
+    return Theme(
+      data: Theme.of(context).copyWith(colorScheme: ColorScheme.dark(primary: accent, secondary: lime, surface: panel)),
+      child: Scaffold(
       body: SafeArea(child: Column(children: [_header(), Expanded(child: IndexedStack(index: tab, children: pages))])),
       bottomNavigationBar: Container(
         height: 76, decoration: BoxDecoration(color: panel,
@@ -305,6 +310,7 @@ class _HubHomeState extends State<HubHome> {
             _navButton(12, Icons.palette, 'الثيمات'),
           ]))),
 
+      ),
     );
   }
 
@@ -880,7 +886,7 @@ class _HubHomeState extends State<HubHome> {
 
   Widget _settingsPage() => ListView(padding: const EdgeInsets.all(16), children: [
     _heading('تخصيص المظهر'),
-    _note('اختر نمط الألوان الذي تفضله. الاختيار محفوظ محلياً، وسيتم تفعيله كتخصيص كامل في تحديث الثيم القادم.'),
+    _note('اختر لون الواجهة؛ يتغير لون عناصر Material الرئيسية ويحفظ اختيارك على الجهاز.'),
     ...['نيون أزرق','بنفسجي','أخضر','أحمر'].map((theme) => _choice(theme, 'حفظ اختيار المظهر', selectedTheme == theme, () async {
       setState(() => selectedTheme = theme);
       final p = await SharedPreferences.getInstance(); await p.setString('selected_theme', theme);
@@ -1005,6 +1011,10 @@ class _HubHomeState extends State<HubHome> {
       'game_notes': gameNotes,
       'fps': fps,
       'tablet': tablet,
+      'matches': matchRecords,
+      'tournaments': tournaments,
+      'network_history': networkHistory,
+      'selected_theme': selectedTheme,
     };
     await Clipboard.setData(ClipboardData(text: const JsonEncoder.withIndent('  ').convert(backup)));
     if (mounted) _toast('تم نسخ النسخة الاحتياطية. احتفظ بالنص بمكان آمن.');
@@ -1038,6 +1048,9 @@ class _HubHomeState extends State<HubHome> {
           .map((e) => Map<String, String>.from(e as Map)).toList();
       final restoredFavorites = (data['favorites'] as List? ?? const []).cast<String>();
       final restoredNotes = Map<String, String>.from(data['game_notes'] as Map? ?? const {});
+      final restoredMatches = (data['matches'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
+      final restoredTournaments = (data['tournaments'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
+      final restoredNetwork = (data['network_history'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('saved_combos', jsonEncode(restoredCombos));
       await prefs.setString('game_session_logs', jsonEncode(restoredSessions));
@@ -1045,6 +1058,10 @@ class _HubHomeState extends State<HubHome> {
       await prefs.setString('owner_news_items', jsonEncode(restoredNews));
       await prefs.setStringList('favorite_packages', restoredFavorites);
       await prefs.setString('game_notes', jsonEncode(restoredNotes));
+      await prefs.setString('match_records', jsonEncode(restoredMatches));
+      await prefs.setString('tournament_records', jsonEncode(restoredTournaments));
+      await prefs.setString('network_history', jsonEncode(restoredNetwork));
+      if (data['selected_theme'] is String) await prefs.setString('selected_theme', data['selected_theme'] as String);
       if (data['fps'] is int) await prefs.setInt('fps', data['fps'] as int);
       if (data['tablet'] is String) await prefs.setString('tablet', data['tablet'] as String);
       if (!mounted) return;
@@ -1055,6 +1072,10 @@ class _HubHomeState extends State<HubHome> {
         newsItems..clear()..addAll(restoredNews);
         favoritePackages..clear()..addAll(restoredFavorites);
         gameNotes..clear()..addAll(restoredNotes);
+        matchRecords..clear()..addAll(restoredMatches);
+        tournaments..clear()..addAll(restoredTournaments);
+        networkHistory..clear()..addAll(restoredNetwork);
+        selectedTheme = data['selected_theme'] is String ? data['selected_theme'] as String : selectedTheme;
         fps = data['fps'] is int ? data['fps'] as int : fps;
         tablet = data['tablet'] is String ? data['tablet'] as String : tablet;
       });
