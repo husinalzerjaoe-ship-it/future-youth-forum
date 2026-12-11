@@ -969,7 +969,7 @@ class _HubHomeState extends State<HubHome> {
       'حفظ الكومبوهات محلياً','تعديل اسم الكومبو','حذف الكومبو','تدريب بخطوات متتابعة',
       'فاصل زمني قابل للتعديل','عد تنازلي قبل التدريب','إيقاف التدريب','روابط مزودي VPN الرسمية',
       'واجهة عربية','مظهر داكن','استيراد وتصدير JSON','بحث داخل مكتبة الألعاب','قائمة الألعاب المفضلة','فلترة الألعاب بالمفضلة',
-      'تسجيل نتائج المباريات يدوياً','حساب KDA من النتائج المحفوظة','مقارنة أداء كل بطل ونسبة فوزه ومتوسط KDA','سجل محلي للبطولات والتحديات',
+      'تسجيل نتائج المباريات يدوياً','حساب KDA من النتائج المحفوظة','مقارنة أداء كل بطل ونسبة فوزه ومتوسط KDA','مخطط Draft للحظر والاختيار','حفظ خطط Draft ومراجعتها','عداد جولات إتقان الكومبو','سجل محلي للبطولات والتحديات',
       'اقتراحات Counter Picks إرشادية','مؤقتات Turtle وLord وBuff','سجل اختبارات الشبكة',
       'تخصيص لون الواجهة وحفظ الاختيار',
     };
@@ -1009,7 +1009,7 @@ class _HubHomeState extends State<HubHome> {
       ],
       'الإحصائيات والبطولات والأدوات الجديدة': [
         'تسجيل نتائج المباريات يدوياً','حساب KDA من النتائج المحفوظة','مقارنة أداء كل بطل ونسبة فوزه ومتوسط KDA',
-        'سجل محلي للبطولات والتحديات','تغيير حالة البطولة (تحضير/جارية/مكتملة)',
+        'مخطط Draft للحظر والاختيار','حفظ خطط Draft ومراجعتها','عداد جولات إتقان الكومبو','سجل محلي للبطولات والتحديات','تغيير حالة البطولة (تحضير/جارية/مكتملة)',
         'اقتراحات Counter Picks إرشادية','مؤقتات Turtle وLord وBuff',
         'سجل اختبارات الشبكة','تخصيص لون الواجهة وحفظ الاختيار',
       ],
@@ -1081,6 +1081,7 @@ class _HubHomeState extends State<HubHome> {
       'combos': combos,
       'sessions': sessionLogs,
       'lineups': savedLineups,
+      'draft_plans': savedDrafts,
       'news': newsItems,
       'favorites': favoritePackages.toList(),
       'game_notes': gameNotes,
@@ -1120,6 +1121,7 @@ class _HubHomeState extends State<HubHome> {
           .map((e) => Map<String, String>.from(e as Map)).toList();
       final restoredLineups = (data['lineups'] as List? ?? const [])
           .map((e) => Map<String, String>.from(e as Map)).toList();
+      final restoredDrafts = (data['draft_plans'] as List? ?? const []).map((e) => Map<String, String>.from(e as Map)).toList();
       final restoredNews = (data['news'] as List? ?? const [])
           .map((e) => Map<String, String>.from(e as Map)).toList();
       final restoredFavorites = (data['favorites'] as List? ?? const []).cast<String>();
@@ -1132,6 +1134,7 @@ class _HubHomeState extends State<HubHome> {
       await prefs.setString('saved_combos', jsonEncode(restoredCombos));
       await prefs.setString('game_session_logs', jsonEncode(restoredSessions));
       await prefs.setString('saved_lineups', jsonEncode(restoredLineups));
+      await prefs.setString('saved_draft_plans', jsonEncode(restoredDrafts));
       await prefs.setString('owner_news_items', jsonEncode(restoredNews));
       await prefs.setStringList('favorite_packages', restoredFavorites);
       await prefs.setString('game_notes', jsonEncode(restoredNotes));
@@ -1147,6 +1150,7 @@ class _HubHomeState extends State<HubHome> {
         combos..clear()..addAll(restoredCombos);
         sessionLogs..clear()..addAll(restoredSessions);
         savedLineups..clear()..addAll(restoredLineups);
+        savedDrafts..clear()..addAll(restoredDrafts);
         newsItems..clear()..addAll(restoredNews);
         favoritePackages..clear()..addAll(restoredFavorites);
         gameNotes..clear()..addAll(restoredNotes);
