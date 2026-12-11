@@ -55,6 +55,16 @@ class _HubHomeState extends State<HubHome> {
   bool sortByRecent = false;
   final Map<String, int> recentLaunches = <String, int>{};
   final Map<String, String> gameNotes = <String, String>{};
+  final List<Map<String, String>> newsItems = <Map<String, String>>[];
+  final List<Map<String, String>> savedLineups = <Map<String, String>>[];
+  String adminPin = '';
+  String formation = '1-3-1';
+  final TextEditingController expController = TextEditingController();
+  final TextEditingController jungleController = TextEditingController();
+  final TextEditingController midController = TextEditingController();
+  final TextEditingController goldController = TextEditingController();
+  final TextEditingController roamController = TextEditingController();
+  final TextEditingController tacticController = TextEditingController();
 
   @override
   void initState() { super.initState(); _loadPrefs(); _loadApps(); _loadCombos(); }
@@ -65,7 +75,13 @@ class _HubHomeState extends State<HubHome> {
       final recent = p.getString('recent_launches');
       if (recent != null) { try { recentLaunches.addAll(Map<String, int>.from(jsonDecode(recent) as Map)); } catch (_) {} }
       final notes = p.getString('game_notes');
-      if (notes != null) { try { gameNotes.addAll(Map<String, String>.from(jsonDecode(notes) as Map)); } catch (_) {} } });
+      if (notes != null) { try { gameNotes.addAll(Map<String, String>.from(jsonDecode(notes) as Map)); } catch (_) {} }
+      adminPin = p.getString('owner_news_pin') ?? '';
+      final news = p.getString('owner_news_items');
+      if (news != null) { try { newsItems.addAll((jsonDecode(news) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
+      final lineups = p.getString('saved_lineups');
+      if (lineups != null) { try { savedLineups.addAll((jsonDecode(lineups) as List).map((e) => Map<String, String>.from(e as Map))); } catch (_) {} }
+    });
   }
 
   Future<void> _loadApps() async {
@@ -226,7 +242,7 @@ class _HubHomeState extends State<HubHome> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_home(), _games(), _performance(), _vpn(), _combosPage(), _featuresPage()];
+    final pages = [_home(), _games(), _performance(), _vpn(), _combosPage(), _featuresPage(), _newsPage(), _analysisPage()];
     return Scaffold(
       body: SafeArea(child: Column(children: [_header(), Expanded(child: IndexedStack(index: tab, children: pages))])),
       bottomNavigationBar: NavigationBar(
@@ -239,6 +255,8 @@ class _HubHomeState extends State<HubHome> {
           NavigationDestination(icon: Icon(Icons.shield), label: 'VPN'),
           NavigationDestination(icon: Icon(Icons.bolt), label: 'كومبو'),
           NavigationDestination(icon: Icon(Icons.grid_view), label: 'الميزات'),
+          NavigationDestination(icon: Icon(Icons.campaign), label: 'الأخبار'),
+          NavigationDestination(icon: Icon(Icons.analytics), label: 'التشكيلات'),
         ]),
     );
   }
@@ -280,6 +298,12 @@ class _HubHomeState extends State<HubHome> {
         _tile('منظور Tablet', tablet, Icons.tablet_android, () => setState(() => tab = 2)),
         _tile('مركز VPN', 'اتصال خاص', Icons.shield, () => setState(() => tab = 3)),
         _tile('مدرب الكومبو', combos.length.toString() + ' تسلسل محفوظ', Icons.bolt, () => setState(() => tab = 4)),
+      ]),
+    const SizedBox(height: 14),
+    GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2,
+      crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.5, children: [
+        _tile('آخر الأخبار', newsItems.length.toString() + ' خبر', Icons.campaign, () => setState(() => tab = 6)),
+        _tile('تحليل التشكيلة', 'خطة الأبطال والأدوار', Icons.analytics, () => setState(() => tab = 7)),
       ]),
     const SizedBox(height: 18), _heading('تنبيه'),
     _note('لا نفرض FPS أو مجال رؤية غير مدعوم. الخيارات تحفظ كتفضيلات وتعمل فقط ضمن ما تسمح به اللعبة والجهاز.'),
@@ -428,6 +452,131 @@ class _HubHomeState extends State<HubHome> {
     ]))),
   ]);
 
+
+
+  Widget _newsPage() => ListView(padding: const EdgeInsets.all(16), children: [
+    Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(22),
+      gradient: const LinearGradient(colors: [Color(0xFF173C58), Color(0xFF24163E)]),
+      border: Border.all(color: neon.withValues(alpha: .3))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('GAMING INTEL', style: TextStyle(color: neon, letterSpacing: 2, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text('آخر أخبار الألعاب', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+        const Text('إعلانات وتحديثات Gaming Hub X', style: TextStyle(color: Colors.white70)),
+        const SizedBox(height: 12),
+        FilledButton.icon(onPressed: _ownerPublishNews, icon: const Icon(Icons.edit), label: const Text('لوحة نشر الفريدو')),
+      ])),
+    const SizedBox(height: 14),
+    if (newsItems.isEmpty) _note('لا توجد أخبار منشورة بعد. النشر متاح لصاحب التطبيق عبر لوحة الفريدو.'),
+    ...newsItems.reversed.map((item) => Card(color: panel, child: Padding(
+      padding: const EdgeInsets.all(15), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [const Icon(Icons.verified, color: lime, size: 17), const SizedBox(width: 6),
+          const Text('إعلان رسمي من الفريدو', style: TextStyle(color: lime, fontSize: 11, fontWeight: FontWeight.bold)),
+          const Spacer(), Text(item['date'] ?? '', style: const TextStyle(color: Colors.white38, fontSize: 10))]),
+        const SizedBox(height: 9),
+        Text(item['title'] ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6), Text(item['body'] ?? '', style: const TextStyle(height: 1.5, color: Colors.white70)),
+      ])))),
+    const SizedBox(height: 12),
+    _note('ملاحظة مهمة: الأخبار تُحفظ على هذا الجهاز فقط حالياً. حتى تظهر الأخبار لكل مستخدمي التطبيق نحتاج ربط خدمة نشر ومزامنة آمنة على الإنترنت.'),
+    const Center(child: Text('© Alfredo — جميع الحقوق محفوظة', style: TextStyle(color: Colors.white38, fontSize: 11))),
+  ]);
+
+  Future<void> _ownerPublishNews() async {
+    if (adminPin.isEmpty) {
+      final pin = TextEditingController();
+      final confirm = TextEditingController();
+      final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: panel, title: const Text('إنشاء رمز لوحة الفريدو'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('أنشئ رمزاً خاصاً للنشر على هذا الجهاز. لا تشاركه مع أحد.'),
+          TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'رمز من 4 أرقام أو أكثر')),
+          TextField(controller: confirm, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تأكيد الرمز')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ الرمز'))],
+      ));
+      if (ok != true) return;
+      if (pin.text.length < 4 || pin.text != confirm.text) { _toast('الرمز غير متطابق أو أقصر من 4 أرقام'); return; }
+      adminPin = pin.text;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('owner_news_pin', adminPin);
+    } else {
+      final pin = TextEditingController();
+      final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: panel, title: const Text('دخول لوحة الفريدو'),
+        content: TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'رمز النشر')),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('دخول'))],
+      ));
+      if (ok != true) return;
+      if (pin.text != adminPin) { _toast('رمز النشر غير صحيح'); return; }
+    }
+    final titleController = TextEditingController();
+    final bodyController = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel, title: const Text('نشر خبر أو إعلان'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: titleController, decoration: const InputDecoration(labelText: 'عنوان الخبر')),
+        TextField(controller: bodyController, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'تفاصيل الخبر')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('نشر'))],
+    ));
+    if (ok != true) return;
+    if (titleController.text.trim().isEmpty || bodyController.text.trim().isEmpty) { _toast('اكتب العنوان والتفاصيل'); return; }
+    newsItems.add({'title': titleController.text.trim(), 'body': bodyController.text.trim(),
+      'date': DateTime.now().toString().substring(0, 16)});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('owner_news_items', jsonEncode(newsItems));
+    if (mounted) setState(() => _toast('تم نشر الخبر على هذا الجهاز'));
+  }
+
+  Widget _analysisPage() => ListView(padding: const EdgeInsets.all(16), children: [
+    _heading('محلل التشكيلات والخطط'),
+    _note('كوّن تشكيلة Mobile Legends حسب الأدوار، واكتب خطة الفريق ونقاط القوة والضعف. هذه أداة تنظيم وتحليل يدوي وليست قراءة تلقائية لصورة المباراة بعد.'),
+    DropdownButtonFormField<String>(value: formation, decoration: const InputDecoration(labelText: 'التوزيع / الخطة'),
+      items: const ['1-3-1','1-2-2','2-1-2','ضغط مبكر','لعب متأخر'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+      onChanged: (v) { if (v != null) setState(() => formation = v); }),
+    const SizedBox(height: 12),
+    _lineupField('EXP Lane', expController, 'اسم بطل EXP'),
+    _lineupField('Jungle', jungleController, 'اسم بطل الغابة'),
+    _lineupField('Mid Lane', midController, 'اسم بطل الوسط'),
+    _lineupField('Gold Lane', goldController, 'اسم بطل الذهب'),
+    _lineupField('Roam', roamController, 'اسم بطل التجوال'),
+    TextField(controller: tacticController, minLines: 3, maxLines: 6,
+      decoration: const InputDecoration(labelText: 'الخطة والتكتيك', hintText: 'مثلاً: ضغط على التنين، حماية الماركس، توقيت الدخول...')),
+    const SizedBox(height: 12),
+    FilledButton.icon(onPressed: _saveLineup, icon: const Icon(Icons.save), label: const Text('حفظ التشكيلة')),
+    const SizedBox(height: 18), _heading('تشكيلاتي المحفوظة'),
+    if (savedLineups.isEmpty) _note('ما عندك تشكيلات محفوظة بعد.'),
+    ...savedLineups.asMap().entries.map((entry) => Card(color: panel, child: ListTile(
+      title: Text(entry.value['name'] ?? 'تشكيلة'),
+      subtitle: Text('الخطة: ${entry.value['formation'] ?? ''} • ${entry.value['heroes'] ?? ''}', maxLines: 2),
+      trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async {
+        setState(() => savedLineups.removeAt(entry.key));
+        final p = await SharedPreferences.getInstance(); await p.setString('saved_lineups', jsonEncode(savedLineups));
+      }),
+    ))),
+    const SizedBox(height: 12),
+    const Center(child: Text('© Alfredo — جميع الحقوق محفوظة', style: TextStyle(color: Colors.white38, fontSize: 11))),
+  ]);
+
+  Widget _lineupField(String role, TextEditingController controller, String hint) => Padding(
+    padding: const EdgeInsets.only(bottom: 9),
+    child: TextField(controller: controller, decoration: InputDecoration(labelText: role, hintText: hint, prefixIcon: const Icon(Icons.person_outline))),
+  );
+
+  Future<void> _saveLineup() async {
+    final heroes = [expController.text, jungleController.text, midController.text, goldController.text, roamController.text];
+    if (heroes.every((v) => v.trim().isEmpty)) { _toast('أدخل أسماء الأبطال أولاً'); return; }
+    final name = 'تشكيلة ${savedLineups.length + 1}';
+    savedLineups.add({'name': name, 'formation': formation, 'heroes': heroes.map((v) => v.trim().isEmpty ? '—' : v.trim()).join(' / '),
+      'tactic': tacticController.text.trim()});
+    final p = await SharedPreferences.getInstance(); await p.setString('saved_lineups', jsonEncode(savedLineups));
+    if (mounted) setState(() => _toast('تم حفظ التشكيلة'));
+  }
 
   Widget _featuresPage() {
     const implemented = <String>{
