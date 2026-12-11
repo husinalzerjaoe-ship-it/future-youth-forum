@@ -65,6 +65,8 @@ class _HubHomeState extends State<HubHome> {
   final TextEditingController goldController = TextEditingController();
   final TextEditingController roamController = TextEditingController();
   final TextEditingController tacticController = TextEditingController();
+  final TextEditingController buildController = TextEditingController();
+  final TextEditingController counterController = TextEditingController();
 
   @override
   void initState() { super.initState(); _loadPrefs(); _loadApps(); _loadCombos(); }
@@ -254,26 +256,37 @@ class _HubHomeState extends State<HubHome> {
           NavigationDestination(icon: Icon(Icons.speed), label: 'الأداء'),
           NavigationDestination(icon: Icon(Icons.shield), label: 'VPN'),
           NavigationDestination(icon: Icon(Icons.bolt), label: 'كومبو'),
-          NavigationDestination(icon: Icon(Icons.grid_view), label: 'الميزات'),
-          NavigationDestination(icon: Icon(Icons.campaign), label: 'الأخبار'),
-          NavigationDestination(icon: Icon(Icons.analytics), label: 'التشكيلات'),
+          NavigationDestination(icon: Icon(Icons.grid_view), label: 'أدوات'),
+          NavigationDestination(icon: Icon(Icons.campaign), label: 'أخبار'),
+          NavigationDestination(icon: Icon(Icons.analytics), label: 'تحليل'),
         ]),
     );
   }
 
-  Widget _header() => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+  Widget _header() => Container(
+    margin: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+        colors: [Color(0xFF173B55), Color(0xFF171A36), Color(0xFF101827)]),
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: neon.withValues(alpha: .28)),
+      boxShadow: [BoxShadow(color: neon.withValues(alpha: .08), blurRadius: 18, spreadRadius: 1)],
+    ),
     child: Row(children: [
-      Container(width: 42, height: 42, decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [neon, Color(0xFF5267FF)]), borderRadius: BorderRadius.circular(14)),
-        child: const Icon(Icons.bolt, color: bg, size: 28)),
+      Container(width: 46, height: 46, decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [neon, Color(0xFF7C68FF), lime]),
+        borderRadius: BorderRadius.circular(15)),
+        child: const Icon(Icons.bolt, color: bg, size: 30)),
       const SizedBox(width: 11),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('GAMING HUB X', style: GoogleFonts.orbitron(fontWeight: FontWeight.w800, letterSpacing: 1)),
-        const Text('مركز الألعاب والأداء', style: TextStyle(color: Colors.white54, fontSize: 11)),
+        Text('GAMING HUB X', style: GoogleFonts.orbitron(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+        const Text('ALFREDO EDITION • مركز الألعاب', style: TextStyle(color: neon, fontSize: 9, letterSpacing: .5)),
       ])),
-      const Icon(Icons.circle, color: lime, size: 9), const SizedBox(width: 6),
-      const Text('جاهز', style: TextStyle(color: lime, fontSize: 12)),
+      Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(color: lime.withValues(alpha: .10), borderRadius: BorderRadius.circular(20)),
+        child: const Row(children: [Icon(Icons.circle, color: lime, size: 7), SizedBox(width: 5),
+          Text('جاهز', style: TextStyle(color: lime, fontSize: 11, fontWeight: FontWeight.bold))])),
     ]));
 
   Widget _home() => ListView(padding: const EdgeInsets.all(16), children: [
@@ -545,6 +558,13 @@ class _HubHomeState extends State<HubHome> {
     _lineupField('Mid Lane', midController, 'اسم بطل الوسط'),
     _lineupField('Gold Lane', goldController, 'اسم بطل الذهب'),
     _lineupField('Roam', roamController, 'اسم بطل التجوال'),
+    const SizedBox(height: 10), _heading('بناءات الأبطال والتطوير'),
+    TextField(controller: buildController, minLines: 2, maxLines: 4,
+      decoration: const InputDecoration(labelText: 'Build / العناصر والشعار', hintText: 'اكتب ترتيب العناصر والشعار والتعويذة المناسبة...')),
+    const SizedBox(height: 10),
+    TextField(controller: counterController, minLines: 2, maxLines: 4,
+      decoration: const InputDecoration(labelText: 'الكاونترات ونقاط الضعف', hintText: 'منو يواجه تشكيلتك؟ ومنو لازم تستهدف؟')),
+    const SizedBox(height: 10),
     TextField(controller: tacticController, minLines: 3, maxLines: 6,
       decoration: const InputDecoration(labelText: 'الخطة والتكتيك', hintText: 'مثلاً: ضغط على التنين، حماية الماركس، توقيت الدخول...')),
     const SizedBox(height: 12),
@@ -553,7 +573,7 @@ class _HubHomeState extends State<HubHome> {
     if (savedLineups.isEmpty) _note('ما عندك تشكيلات محفوظة بعد.'),
     ...savedLineups.asMap().entries.map((entry) => Card(color: panel, child: ListTile(
       title: Text(entry.value['name'] ?? 'تشكيلة'),
-      subtitle: Text('الخطة: ${entry.value['formation'] ?? ''} • ${entry.value['heroes'] ?? ''}', maxLines: 2),
+      subtitle: Text('الخطة: ${entry.value['formation'] ?? ''} • ${entry.value['heroes'] ?? ''}\nBuild: ${entry.value['build'] ?? 'غير محدد'}', maxLines: 3),
       trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async {
         setState(() => savedLineups.removeAt(entry.key));
         final p = await SharedPreferences.getInstance(); await p.setString('saved_lineups', jsonEncode(savedLineups));
@@ -573,7 +593,7 @@ class _HubHomeState extends State<HubHome> {
     if (heroes.every((v) => v.trim().isEmpty)) { _toast('أدخل أسماء الأبطال أولاً'); return; }
     final name = 'تشكيلة ${savedLineups.length + 1}';
     savedLineups.add({'name': name, 'formation': formation, 'heroes': heroes.map((v) => v.trim().isEmpty ? '—' : v.trim()).join(' / '),
-      'tactic': tacticController.text.trim()});
+      'tactic': tacticController.text.trim(), 'build': buildController.text.trim(), 'counters': counterController.text.trim()});
     final p = await SharedPreferences.getInstance(); await p.setString('saved_lineups', jsonEncode(savedLineups));
     if (mounted) setState(() => _toast('تم حفظ التشكيلة'));
   }
