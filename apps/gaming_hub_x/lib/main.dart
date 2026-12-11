@@ -247,20 +247,40 @@ class _HubHomeState extends State<HubHome> {
     final pages = [_home(), _games(), _performance(), _vpn(), _combosPage(), _featuresPage(), _newsPage(), _analysisPage()];
     return Scaffold(
       body: SafeArea(child: Column(children: [_header(), Expanded(child: IndexedStack(index: tab, children: pages))])),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: panel, selectedIndex: tab, indicatorColor: neon.withValues(alpha: .16),
-        onDestinationSelected: (v) => setState(() => tab = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.space_dashboard), label: 'الرئيسية'),
-          NavigationDestination(icon: Icon(Icons.sports_esports), label: 'ألعابي'),
-          NavigationDestination(icon: Icon(Icons.speed), label: 'الأداء'),
-          NavigationDestination(icon: Icon(Icons.shield), label: 'VPN'),
-          NavigationDestination(icon: Icon(Icons.bolt), label: 'كومبو'),
-          NavigationDestination(icon: Icon(Icons.grid_view), label: 'أدوات'),
-          NavigationDestination(icon: Icon(Icons.campaign), label: 'أخبار'),
-          NavigationDestination(icon: Icon(Icons.analytics), label: 'تحليل'),
-        ]),
+      bottomNavigationBar: Container(
+        height: 76, decoration: BoxDecoration(color: panel,
+          border: Border(top: BorderSide(color: neon.withValues(alpha: .12)))),
+        child: SingleChildScrollView(scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+          child: Row(children: [
+            _navButton(0, Icons.space_dashboard, 'الرئيسية'),
+            _navButton(1, Icons.sports_esports, 'ألعابي'),
+            _navButton(2, Icons.speed, 'الأداء'),
+            _navButton(3, Icons.shield, 'VPN'),
+            _navButton(4, Icons.bolt, 'كومبو'),
+            _navButton(5, Icons.grid_view, 'أدوات'),
+            _navButton(6, Icons.campaign, 'أخبار'),
+            _navButton(7, Icons.analytics, 'تحليل'),
+          ]))),
+
     );
+  }
+
+  Widget _navButton(int index, IconData icon, String label) {
+    final selected = tab == index;
+    return InkWell(
+      onTap: () => setState(() => tab = index),
+      borderRadius: BorderRadius.circular(15),
+      child: Container(width: 72, margin: const EdgeInsets.symmetric(horizontal: 2),
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        decoration: BoxDecoration(color: selected ? neon.withValues(alpha: .13) : Colors.transparent,
+          borderRadius: BorderRadius.circular(15)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, color: selected ? neon : Colors.white60, size: 21),
+          const SizedBox(height: 3),
+          Text(label, maxLines: 1, style: TextStyle(fontSize: 10,
+            color: selected ? neon : Colors.white60, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+        ])));
   }
 
   Widget _header() => Container(
