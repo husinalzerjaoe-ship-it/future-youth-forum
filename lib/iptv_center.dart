@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'watch_party.dart';
 import 'iptv_epg.dart';
+import 'universal_media_engine.dart';
 
 class IptvChannel {
   const IptvChannel({required this.name, required this.url, this.group='عام', this.logo='', this.tvgId='', this.source='', this.sourceUrl=''});
@@ -314,6 +315,7 @@ class _IptvCenterPageState extends State<IptvCenterPage> {
     final visible=_visible;
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:widget.tvMode?null:AppBar(title:const Text('مركز التلفزيون وIPTV'),actions:[
+        IconButton(tooltip:'محرك المصادر الموحد',onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const UniversalMediaHubPage())),icon:const Icon(Icons.hub_rounded)),
         IconButton(tooltip:'مكتبة الأفلام والمسلسلات والأنمي',onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const IptvEntertainmentLibraryPage())),icon:const Icon(Icons.video_library_rounded)),
         IconButton(tooltip:'تحديث المصادر',onPressed:_busy?null:_refreshAllSources,icon:const Icon(Icons.refresh_rounded)),
         IconButton(tooltip:'دليل البرامج',onPressed:_showEpgGuide,icon:const Icon(Icons.calendar_month_rounded)),
