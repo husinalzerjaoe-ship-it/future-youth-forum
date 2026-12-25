@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart';
 
 /// Shared source registry for phone and TV media workflows.
 /// Stores user-entered playlist endpoints and parsed stream candidates.
@@ -107,7 +108,10 @@ class _UniversalMediaHubPageState extends State<UniversalMediaHubPage> {
       if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
       if (response.bodyBytes.length > 64 * 1024 * 1024) throw Exception('حجم القائمة يتجاوز 64 ميغابايت.');
       final body = utf8.decode(response.bodyBytes, allowMalformed: true);
-      final parsed = _parsePlaylist(body, uri, _name.text.trim().isEmpty ? uri.host : _name.text.trim());
+      final sourceName = _name.text.trim().isEmpty ? uri.host : _name.text.trim();
+      final parsed = _looksLikeHlsStream(body) ? <MediaStreamCandidate>[
+        MediaStreamCandidate(title:sourceName,url:uri.toString(),group:'بث مباشر',sourceName:sourceName,sourceUrl:uri.toString())
+      ] : _parsePlaylist(body, uri, sourceName);
       if (parsed.isEmpty) throw Exception('لم يتم العثور على روابط بث صالحة في القائمة.');
       final name = _name.text.trim().isEmpty ? uri.host : _name.text.trim();
       final id = _sourceId(uri.toString());
@@ -123,6 +127,8 @@ class _UniversalMediaHubPageState extends State<UniversalMediaHubPage> {
     } catch (e) { _message('تعذرت إضافة المصدر: $e'); }
     finally { if (mounted) setState(() => _busy = false); }
   }
+
+  bool _looksLikeHlsStream(String body) => body.contains('#EXT-X-TARGETDURATION') || body.contains('#EXT-X-STREAM-INF') || body.contains('#EXT-X-MEDIA-SEQUENCE');
 
   List<MediaStreamCandidate> _parsePlaylist(String text, Uri base, String sourceName) {
     final result = <MediaStreamCandidate>[];
@@ -282,9 +288,83 @@ class _UniversalMediaHubPageState extends State<UniversalMediaHubPage> {
         ...items.take(250).map((item)=>ListTile(dense:true,leading:const Icon(Icons.play_circle_outline),
           title:Text(item.title,maxLines:1,overflow:TextOverflow.ellipsis),
           subtitle:Text('${item.group} • ${item.sourceName}',maxLines:1,overflow:TextOverflow.ellipsis),
-          trailing:IconButton(tooltip:'نسخ رابط البث',icon:const Icon(Icons.link),onPressed:()=>_message('الرابط: ${item.url}')))),
+          trailing:const Icon(Icons.play_arrow_rounded),
+          onTap:()=>showDialog<void>(context:context,builder:(_)=>_MediaEnginePlayer(candidate:item)))),
         if(items.length>250) Padding(padding:const EdgeInsets.all(12),child:Text('يتم عرض أول 250 نتيجة من أصل ${items.length}. استخدم البحث للتصفية.')),
       ]),
     ));
+  }
+}
+
+
+class _MediaEnginePlayer extends StatefulWidget {
+  const _MediaEnginePlayer({required this.candidate});
+  final MediaStreamCandidate candidate;
+  @override State<_MediaEnginePlayer> createState() => _MediaEnginePlayerState();
+}
+
+class _MediaEnginePlayerState extends State<_MediaEnginePlayer> {
+  VideoPlayerController? _controller;
+  bool _loading = true;
+  String? _error;
+
+  @override void initState() { super.initState(); _start(); }
+
+  Future<void> _start() async {
+    final old = _controller;
+    _controller = null;
+    await old?.dispose();
+    if (!mounted) return;
+    setState(() { _loading = true; _error = null; });
+    try {
+      final uri = Uri.parse(widget.candidate.url);
+      if (!{'http','https'}.contains(uri.scheme) || uri.host.isEmpty) {
+        throw const FormatException('رابط بث غير صالح');
+      }
+      final player = VideoPlayerController.networkUrl(uri, httpHeaders:const {
+        'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Safari/537.36',
+        'Accept':'*/*',
+      });
+      _controller = player;
+      await player.initialize().timeout(const Duration(seconds:35));
+      if (!mounted) return;
+      await player.play();
+      setState(()=>_loading=false);
+    } catch (e) {
+      if (mounted) setState(() { _loading=false; _error='تعذر تشغيل هذا المصدر. قد يحتاج إلى صلاحية أو صيغة غير مدعومة.'; });
+    }
+  }
+
+  @override void dispose() { _controller?.dispose(); super.dispose(); }
+
+  @override Widget build(BuildContext context) {
+    final player = _controller;
+    return Dialog(
+      backgroundColor:const Color(0xff101528),
+      insetPadding:const EdgeInsets.all(14),
+      child:Padding(padding:const EdgeInsets.all(14),child:Column(
+        mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[Expanded(child:Text(widget.candidate.title,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
+            IconButton(onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close,color:Colors.white70))]),
+          const SizedBox(height:8),
+          AspectRatio(aspectRatio:16/9,child:ColoredBox(color:Colors.black,child:Center(
+            child:_loading ? const CircularProgressIndicator() :
+              _error!=null || player==null || !player.value.isInitialized
+                ? Column(mainAxisSize:MainAxisSize.min,children:[
+                    Text(_error??'تعذر تشغيل البث',style:const TextStyle(color:Colors.white),textAlign:TextAlign.center),
+                    TextButton.icon(onPressed:_start,icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة'))])
+                : Stack(fit:StackFit.expand,children:[
+                    VideoPlayer(player),
+                    Center(child:ValueListenableBuilder<VideoPlayerValue>(valueListenable:player,
+                      builder:(_,v,__)=>IconButton.filledTonal(iconSize:48,
+                        onPressed:()=>v.isPlaying?player.pause():player.play(),
+                        icon:Icon(v.isPlaying?Icons.pause:Icons.play_arrow)))),
+                    Align(alignment:Alignment.bottomCenter,child:VideoProgressIndicator(player,allowScrubbing:true)),
+                  ])))),
+          const SizedBox(height:8),
+          Text('\${widget.candidate.sourceName} • \${widget.candidate.group}',
+            style:const TextStyle(color:Colors.white70,fontSize:12)),
+        ])),
+    );
   }
 }
