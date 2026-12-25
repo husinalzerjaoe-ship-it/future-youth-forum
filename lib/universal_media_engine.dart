@@ -41,6 +41,7 @@ class UniversalMediaHubPage extends StatefulWidget {
 
 class _UniversalMediaHubPageState extends State<UniversalMediaHubPage> {
   static const _storageKey = 'alfredo_universal_media_sources_v1';
+  static const _itemsKey = 'alfredo_universal_media_items_v1';
   final List<MediaSourceEntry> _sources = [];
   final List<MediaStreamCandidate> _items = [];
   final _url = TextEditingController();
@@ -61,7 +62,17 @@ class _UniversalMediaHubPageState extends State<UniversalMediaHubPage> {
           _sources.addAll(decoded.whereType<Map>().map((e) => MediaSourceEntry.fromJson(Map<String,dynamic>.from(e))));
         }
       }
-      for (final source in _sources) { await _loadCachedPlaylist(source); }
+      final savedItems = prefs.getString(_itemsKey);
+      if (savedItems != null) {
+        final decodedItems = jsonDecode(savedItems);
+        if (decodedItems is List) {
+          _items.addAll(decodedItems.whereType<Map>().map((e) => MediaStreamCandidate(
+            title:e['title']?.toString() ?? 'عنصر', url:e['url']?.toString() ?? '',
+            group:e['group']?.toString() ?? 'عام', sourceName:e['sourceName']?.toString() ?? '',
+            sourceUrl:e['sourceUrl']?.toString() ?? '', logo:e['logo']?.toString() ?? ''))
+            .where((e) => e.url.isNotEmpty));
+        }
+      }
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
   }
@@ -69,6 +80,8 @@ class _UniversalMediaHubPageState extends State<UniversalMediaHubPage> {
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_storageKey, jsonEncode(_sources.map((e) => e.toJson()).toList()));
+    await prefs.setString(_itemsKey, jsonEncode(_items.map((e) => {'title':e.title,'url':e.url,
+      'group':e.group,'sourceName':e.sourceName,'sourceUrl':e.sourceUrl,'logo':e.logo}).toList()));
   }
 
   void _message(String value) {
