@@ -155,7 +155,6 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       ),
     );
   }
-  }
 }
 class RepositoryMoviePage extends StatelessWidget {
   const RepositoryMoviePage({super.key,required this.item});final RepoItem item;
