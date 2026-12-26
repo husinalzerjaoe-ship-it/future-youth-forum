@@ -24,13 +24,13 @@ class RepoChapter {
   final String title,url; final List<String> pages;
 }
 class RepoItem {
-  const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.chapters=const []});
-  final String title,poster,description,pageUrl,streamUrl; final RepositoryKind kind; final List<RepoChapter> chapters;
+  const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.streamApiUrl='',this.chapters=const []});
+  final String title,poster,description,pageUrl,streamUrl,streamApiUrl; final RepositoryKind kind; final List<RepoChapter> chapters;
   factory RepoItem.fromMap(Map<String,dynamic> m,RepositoryKind kind){
     final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
     final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
     if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const []));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
-    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),chapters:chapters);
+    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),chapters:chapters);
   }
 }
 class RepositoryStore {
@@ -144,6 +144,54 @@ class RepositoryStore {
     return out;
   }
 
+  static Future<List<RepoItem>> _fetchStremioCatalogs(String manifestBody, RepositorySource source) async {
+    final manifest=jsonDecode(manifestBody);
+    if(manifest is! Map || manifest['catalogs'] is! List) {
+      throw Exception('ملف الإضافة لا يحتوي قائمة كتالوجات Stremio.');
+    }
+    final manifestUri=Uri.parse(source.url);
+    final base=manifestUri.path.toLowerCase().endsWith('manifest.json')
+        ? manifestUri.resolve('.')
+        : manifestUri.resolve('manifest.json').resolve('.');
+    final catalogs=(manifest['catalogs'] as List).whereType<Map>().toList();
+    if(catalogs.isEmpty) throw Exception('الإضافة لا تحتوي كتالوجات.');
+    final requests=catalogs.map((catalog) async {
+      final type=(catalog['type']??'').toString();
+      final id=(catalog['id']??'').toString();
+      final catalogName=(catalog['name']??id).toString();
+      if((type!='movie' && type!='series') || id.isEmpty) return <RepoItem>[];
+      final endpoint=base.resolve('catalog/$type/$id.json').replace(queryParameters:{'skip':'0'});
+      try {
+        final response=await http.get(endpoint,headers:const {
+          'Accept':'application/json',
+          'User-Agent':'LoveVerse-Stremio/1.0'
+        }).timeout(const Duration(seconds:25));
+        if(response.statusCode<200||response.statusCode>=300) return <RepoItem>[];
+        final payload=jsonDecode(utf8.decode(response.bodyBytes,allowMalformed:true));
+        if(payload is! Map || payload['metas'] is! List) return <RepoItem>[];
+        return (payload['metas'] as List).whereType<Map>().map((raw) {
+          final m=Map<String,dynamic>.from(raw);
+          final metaId=(m['id']??'').toString();
+          final title=(m['name']??m['title']??'بدون عنوان').toString();
+          final metaUrl=base.resolve('meta/$type/$metaId.json').toString();
+          final streamUrl=base.resolve('stream/$type/$metaId.json').toString();
+          return RepoItem(
+            title:'$title • $catalogName',
+            kind:RepositoryKind.movies,
+            poster:(m['poster']??m['posterShape']??'').toString(),
+            description:(m['description']??m['year']??'').toString(),
+            pageUrl:metaUrl,
+            streamApiUrl:streamUrl,
+          );
+        }).toList();
+      } catch (_) { return <RepoItem>[]; }
+    }).toList();
+    final groups=await Future.wait(requests);
+    final out=groups.expand((x)=>x).toList();
+    if(out.isEmpty) throw Exception('تم التعرف على إضافة Stremio، لكن لم تُرجع كتالوجاتها عناوين. قد تحتاج الإضافة إعداد مزوّداتها أولاً.');
+    return out;
+  }
+
   static Future<List<RepoItem>> fetch(RepositorySource source) async {
     if(!_httpUrl(source.url)) throw Exception('رابط غير صالح');
     final r=await http.get(Uri.parse(source.url),headers:const {
@@ -165,6 +213,9 @@ class RepositoryStore {
     }
     dynamic data;
     try { data=jsonDecode(body); } catch (_) {}
+    if(data is Map && data['resources'] is List && data['catalogs'] is List) {
+      return _fetchStremioCatalogs(body,source);
+    }
     if(data is Map || data is List) {
       dynamic list=data;
       if(data is Map) {
@@ -322,10 +373,60 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     );
   }
 }
-class RepositoryMoviePage extends StatelessWidget {
-  const RepositoryMoviePage({super.key,required this.item});final RepoItem item;
-  void _play(BuildContext c,String url){if(_httpUrl(url))Navigator.push(c,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:item.title)));}
-  @override Widget build(BuildContext context){final url=item.streamUrl.isNotEmpty?item.streamUrl:item.pageUrl;return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(item.title)),body:ListView(padding:const EdgeInsets.all(16),children:[if(item.poster.startsWith('http'))Image.network(item.poster,height:210,fit:BoxFit.cover),Text(item.title,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),Text(item.description),...item.chapters.map((c)=>ListTile(title:Text(c.title),onTap:()=>_play(context,c.url))),if(_httpUrl(url))FilledButton.icon(onPressed:()=>_play(context,url),icon:const Icon(Icons.play_arrow),label:const Text('مشاهدة داخل التطبيق')),if(_httpUrl(url))OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:item.title,cinemaMode:true))),icon:const Icon(Icons.groups),label:const Text('مشاهدة متزامنة')),if(url.isEmpty)const Text('المستودع لم يوفّر رابط تشغيل لهذا العنوان.')])));}
+class RepositoryMoviePage extends StatefulWidget {
+  const RepositoryMoviePage({super.key,required this.item});
+  final RepoItem item;
+  @override State<RepositoryMoviePage> createState()=>_RepositoryMoviePageState();
+}
+class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
+  bool loading=false;
+  List<Map<String,dynamic>> streams=[];
+  String? error;
+  void _play(String url){if(_httpUrl(url))Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title)));}
+  Future<void> _loadStreams() async {
+    if(widget.item.streamApiUrl.isEmpty) return;
+    setState(()=>loading=true);
+    try {
+      final r=await http.get(Uri.parse(widget.item.streamApiUrl),headers:const {'Accept':'application/json','User-Agent':'LoveVerse-Stremio/1.0'}).timeout(const Duration(seconds:25));
+      if(r.statusCode<200||r.statusCode>=300) throw Exception('HTTP ${r.statusCode}');
+      final data=jsonDecode(utf8.decode(r.bodyBytes,allowMalformed:true));
+      final raw=data is Map ? data['streams'] : null;
+      if(raw is! List) throw Exception('الإضافة لم تُرجع قائمة روابط تشغيل.');
+      final found=raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).where((e)=>
+        _httpUrl((e['url']??e['externalUrl']??'').toString()) || (e['ytId']??'').toString().isNotEmpty
+      ).toList();
+      if(found.isEmpty) throw Exception('لم تُرجع الإضافة روابط تشغيل مباشرة متوافقة.');
+      if(mounted)setState(()=>streams=found);
+    } catch(e) { if(mounted)setState(()=>error=e.toString()); }
+    finally { if(mounted)setState(()=>loading=false); }
+  }
+  @override Widget build(BuildContext context) {
+    final item=widget.item;
+    final direct=item.streamUrl.isNotEmpty?item.streamUrl:item.pageUrl;
+    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
+      appBar:AppBar(title:Text(item.title)),
+      body:ListView(padding:const EdgeInsets.all(16),children:[
+        if(item.poster.startsWith('http'))Image.network(item.poster,height:210,fit:BoxFit.cover),
+        Text(item.title,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+        Text(item.description),
+        ...item.chapters.map((c)=>ListTile(title:Text(c.title),onTap:()=>_play(c.url))),
+        if(item.streamApiUrl.isNotEmpty) FilledButton.icon(
+          onPressed:loading?null:_loadStreams,
+          icon:loading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.play_arrow),
+          label:Text(loading?'جاري جلب روابط التشغيل':'جلب روابط التشغيل من الإضافة'),
+        ),
+        if(error!=null) Text(error!,style:const TextStyle(color:Colors.orangeAccent)),
+        ...streams.map((s) {
+          final url=(s['url']??s['externalUrl']??'').toString();
+          final label=(s['name']??s['title']??s['description']??'سيرفر تشغيل').toString();
+          return ListTile(title:Text(label),subtitle:Text((s['behaviorHints'] is Map?'رابط تشغيل من الإضافة':'')),trailing:const Icon(Icons.play_circle),onTap:()=>_play(url));
+        }),
+        if(_httpUrl(direct))FilledButton.icon(onPressed:()=>_play(direct),icon:const Icon(Icons.play_arrow),label:const Text('مشاهدة داخل التطبيق')),
+        if(_httpUrl(direct))OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:direct,initialName:item.title,cinemaMode:true))),icon:const Icon(Icons.groups),label:const Text('مشاهدة متزامنة')),
+        if(direct.isEmpty && item.streamApiUrl.isEmpty)const Text('المستودع لم يوفّر رابط تشغيل لهذا العنوان.')
+      ])
+    ));
+  }
 }
 class RepositoryMangaPage extends StatelessWidget {
   const RepositoryMangaPage({super.key,required this.item});final RepoItem item;
