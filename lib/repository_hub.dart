@@ -64,10 +64,10 @@ class RepositoryStore {
 
   static Future<List<String>> fetchChapterPages(String url) async {
     if(!_httpUrl(url)) return const [];
-    final response=await http.get(Uri.parse(url),headers:const {
+    final response=await http.get(Uri.parse(url),headers: {
       'Accept':'text/html,application/xhtml+xml,application/json,image/avif,image/webp,image/apng,*/*',
       'User-Agent':'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
-      'Referer':Uri.parse(url).origin+'/'
+      'Referer': Uri.parse(url).origin + '/'
     }).timeout(const Duration(seconds:25));
     if(response.statusCode<200||response.statusCode>=300) throw Exception('HTTP '+response.statusCode.toString());
     final body=utf8.decode(response.bodyBytes,allowMalformed:true);
@@ -93,7 +93,8 @@ class RepositoryStore {
       if(!_httpUrl(url) || url==source.url || label.isEmpty || !chapterWord.hasMatch(label) || !seen.add(url)) continue;
       chapters.add(RepoChapter(label,url));
     }
-    final chapterPage=RegExp(r'(chapter|chap|الفصل|فصل|/ch[-/]|/chapter[-/])',caseSensitive:false).hasMatch(source.url+' '+pageTitle);\n    if(images.length>=3 && (chapterPage || (chapters.isEmpty && !body.toLowerCase().contains('<a ')))) {
+    final chapterPage=RegExp(r'(chapter|chap|الفصل|فصل|/ch[-/]|/chapter[-/])',caseSensitive:false).hasMatch(source.url+' '+pageTitle);
+    if(images.length>=3 && (chapterPage || (chapters.isEmpty && !body.toLowerCase().contains('<a ')))) {
       return [RepoItem(title:pageTitle,kind:source.kind,pageUrl:source.url,
         chapters:[RepoChapter('الفصل الحالي',source.url,pages:images)])];
     }
