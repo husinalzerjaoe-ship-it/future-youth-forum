@@ -40,7 +40,7 @@ class RepositoryStore {
       .replaceAll(RegExp(r'<[^>]+>'), ' ')
       .replaceAll('&amp;', '&').replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'").replaceAll('&nbsp;', ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ').trim();
+      .replaceAll(RegExp(r'\s+'), ' ').trim();
 
   static String _absolute(String base, String value) {
     final v=value.trim();
@@ -50,8 +50,8 @@ class RepositoryStore {
 
   static List<String> _htmlImages(String body, String base) {
     final out=<String>{};
-    final tag=RegExp(r'<img\\b[^>]*>',caseSensitive:false);
-    final attrs=RegExp(r'''(?:src|data-src|data-original|data-lazy-src)\\s*=\\s*["']([^"']+)["']''',caseSensitive:false);
+    final tag=RegExp(r'<img\b[^>]*>',caseSensitive:false);
+    final attrs=RegExp(r'''(?:src|data-src|data-original|data-lazy-src)\s*=\s*["']([^"']+)["']''',caseSensitive:false);
     for(final m in tag.allMatches(body)) {
       final a=attrs.firstMatch(m.group(0)!);
       if(a==null) continue;
@@ -61,14 +61,27 @@ class RepositoryStore {
     return out.toList();
   }
 
+  static Future<List<String>> fetchChapterPages(String url) async {
+    if(!_httpUrl(url)) return const [];
+    final response=await http.get(Uri.parse(url),headers:const {
+      'Accept':'text/html,application/xhtml+xml,application/json,*/*',
+      'User-Agent':'LoveVerseReader/1.0'
+    }).timeout(const Duration(seconds:25));
+    if(response.statusCode<200||response.statusCode>=300) throw Exception('HTTP '+response.statusCode.toString());
+    final body=utf8.decode(response.bodyBytes,allowMalformed:true);
+    final pages=_htmlImages(body,url);
+    if(pages.isEmpty) throw Exception('لم أجد صور صفحات داخل رابط الفصل.');
+    return pages;
+  }
+
   static List<RepoItem> _parseHtml(String body, RepositorySource source) {
     final titleMatch=RegExp(r'<title[^>]*>(.*?)</title>',caseSensitive:false,dotAll:true).firstMatch(body);
     final pageTitle=titleMatch==null?'مانجا':_text(titleMatch.group(1)!);
     final images=_htmlImages(body,source.url);
     final chapters=<RepoChapter>[];
-    final anchor=RegExp(r'<a\\b([^>]*)>(.*?)</a>',caseSensitive:false,dotAll:true);
-    final href=RegExp(r'''href\\s*=\\s*["']([^"']+)["']''',caseSensitive:false);
-    final chapterWord=RegExp(r'(chapter|chap|الفصل|فصل|الحلقة|volume|vol\\.?|\\d{1,4})',caseSensitive:false);
+    final anchor=RegExp(r'<a\b([^>]*)>(.*?)</a>',caseSensitive:false,dotAll:true);
+    final href=RegExp(r'''href\s*=\s*["']([^"']+)["']''',caseSensitive:false);
+    final chapterWord=RegExp(r'(chapter|chap|الفصل|فصل|الحلقة|volume|vol\.?|\d{1,4})',caseSensitive:false);
     final seen=<String>{};
     for(final m in anchor.allMatches(body)) {
       final h=href.firstMatch(m.group(1)??'');
@@ -191,7 +204,7 @@ class RepositoryStore {
     if(body.startsWith('<') && (body.contains('<feed') || body.contains('<entry'))) {
       try { return _parseOpdsXml(body,source); } catch (_) {}
     }
-    if(body.startsWith('<') || RegExp(r'<(html|body|div|a|img)\\b',caseSensitive:false).hasMatch(body)) {
+    if(body.startsWith('<') || RegExp(r'<(html|body|div|a|img)\b',caseSensitive:false).hasMatch(body)) {
       return _parseHtml(body,source);
     }
     throw Exception('الصيغة غير مدعومة حالياً. الصيغ المدعومة: JSON الشائع، OPDS/Atom XML، صفحات HTML القابلة للاستخراج. ملفات الإضافات الثنائية أو المشفّرة تحتاج محوّلاً خاصاً.');
@@ -313,16 +326,48 @@ class RepositoryMoviePage extends StatelessWidget {
 }
 class RepositoryMangaPage extends StatelessWidget {
   const RepositoryMangaPage({super.key,required this.item});final RepoItem item;
-  @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(item.title)),body:ListView(padding:const EdgeInsets.all(16),children:[if(item.poster.startsWith('http'))Image.network(item.poster,height:180,fit:BoxFit.contain),Text(item.title,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),Text(item.description),if(item.chapters.isEmpty)const Text('المستودع لم يوفّر فصولاً قابلة للقراءة.'),...item.chapters.map((ch)=>ListTile(title:Text(ch.title),leading:const Icon(Icons.menu_book),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>MangaReaderPage(manga:item.title,chapter:ch)))))])));
+  Future<void> _loadChapters(BuildContext context) async {
+    try {
+      final source=RepositorySource(id:'detail',name:item.title,url:item.pageUrl,kind:RepositoryKind.manga);
+      final found=await RepositoryStore.fetch(source);
+      final detail=found.firstWhere((x)=>x.chapters.isNotEmpty,orElse:()=>found.first);
+      if(!context.mounted) return;
+      if(detail.chapters.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('الموقع لم يعرض روابط فصول قابلة للاستخراج.')));
+        return;
+      }
+      Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMangaPage(item:RepoItem(
+        title:item.title,kind:RepositoryKind.manga,poster:item.poster,description:item.description,
+        pageUrl:item.pageUrl,chapters:detail.chapters))));
+    } catch(e) {
+      if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر استخراج الفصول: '+e.toString())));
+    }
+  }
+  @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(item.title)),body:ListView(padding:const EdgeInsets.all(16),children:[
+    if(item.poster.startsWith('http'))Image.network(item.poster,height:180,fit:BoxFit.contain),
+    Text(item.title,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+    Text(item.description),
+    if(item.chapters.isEmpty && _httpUrl(item.pageUrl))
+      FilledButton.icon(onPressed:()=>_loadChapters(context),icon:const Icon(Icons.download),label:const Text('استخراج الفصول من صفحة المانجا')),
+    if(item.chapters.isEmpty && !_httpUrl(item.pageUrl)) const Text('هذا العنصر لا يحتوي رابط تفاصيل أو فصول.'),
+    ...item.chapters.map((ch)=>ListTile(title:Text(ch.title),leading:const Icon(Icons.menu_book),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>MangaReaderPage(manga:item.title,chapter:ch)))))
+  ])));
 }
 class MangaReaderPage extends StatefulWidget {
   const MangaReaderPage({super.key,required this.manga,required this.chapter});final String manga;final RepoChapter chapter;
   @override State<MangaReaderPage> createState()=>_MangaReaderPageState();
 }
 class _MangaReaderPageState extends State<MangaReaderPage> {
-  int page=0;String? room;
+  int page=0;String? room;List<String> pages=[];bool pagesLoading=false;
+  @override void initState(){super.initState();pages=pages;if(pages.isEmpty&&_httpUrl(widget.chapter.url))_loadPages();}
+  Future<void> _loadPages() async {
+    setState(()=>pagesLoading=true);
+    try { final result=await RepositoryStore.fetchChapterPages(widget.chapter.url);if(mounted)setState(()=>pages=result); }
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل صور الفصل: '+e.toString())));}
+    finally {if(mounted)setState(()=>pagesLoading=false);}
+  }
   Future<void> _create() async {
-    final pages=widget.chapter.pages;if(pages.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('الفصل لا يحتوي روابط صور مباشرة للمزامنة.')));return;}
+    final pages=pages;if(pages.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('الفصل لا يحتوي روابط صور مباشرة للمزامنة.')));return;}
     final uid=FirebaseAuth.instance.currentUser?.uid;if(uid==null)return;
     try{final code=(100000+DateTime.now().microsecondsSinceEpoch%900000).toString();final ref=await FirebaseFirestore.instance.collection('mangaReadRooms').add({'hostUid':uid,'roomCode':code,'mangaTitle':widget.manga,'chapterTitle':widget.chapter.title,'pageIndex':page,'pageCount':pages.length,'members':[uid],'active':true,'createdAt':FieldValue.serverTimestamp(),'updatedAt':FieldValue.serverTimestamp()});if(!mounted)return;setState(()=>room=ref.id);await Clipboard.setData(ClipboardData(text:code));ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('غرفة القراءة '+code+' جاهزة وتم نسخ الرمز.')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إنشاء الغرفة: '+e.toString())));}
   }
@@ -331,6 +376,6 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     if(ok!=true||code.text.trim().length!=6)return;
     try{final q=await FirebaseFirestore.instance.collection('mangaReadRooms').where('roomCode',isEqualTo:code.text.trim()).where('active',isEqualTo:true).limit(1).get();if(q.docs.isEmpty)throw Exception('لم يتم العثور على الغرفة');final d=q.docs.first,data=d.data();if(data['mangaTitle']!=widget.manga||data['chapterTitle']!=widget.chapter.title)throw Exception('الغرفة لفصل مختلف');await d.reference.update({'members':FieldValue.arrayUnion([FirebaseAuth.instance.currentUser!.uid])});if(mounted)setState((){room=d.id;page=(data['pageIndex'] as num?)?.toInt()??0;});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر الانضمام: '+e.toString())));}
   }
-  Future<void> _setPage(int n) async {final p=n.clamp(0,widget.chapter.pages.length-1).toInt();setState(()=>page=p);if(room!=null)await FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).update({'pageIndex':p,'updatedAt':FieldValue.serverTimestamp()});}
-  @override Widget build(BuildContext context){final pages=widget.chapter.pages;return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.chapter.title),actions:[if(room==null)IconButton(onPressed:_create,icon:const Icon(Icons.group_add)),if(room==null)IconButton(onPressed:_join,icon:const Icon(Icons.login))]),body:pages.isEmpty?const Center(child:Text('لا توجد صفحات صور مباشرة. صيغة الفصل المطلوبة pages: [روابط صور HTTPS].',textAlign:TextAlign.center)):Column(children:[if(room!=null)StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).snapshots(),builder:(c,s){final d=s.data?.data();if(d==null)return const SizedBox.shrink();final remote=(d['pageIndex'] as num?)?.toInt()??0;if(remote!=page&&remote>=0&&remote<pages.length){WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)setState(()=>page=remote);});}return Container(width:double.infinity,padding:const EdgeInsets.all(8),color:Colors.deepPurple.withValues(alpha:.3),child:Text('مزامنة مباشرة • '+((d['members'] as List?)?.length??1).toString()+' قارئ',textAlign:TextAlign.center));}),Expanded(child:InteractiveViewer(minScale:1,maxScale:4,child:Center(child:Image.network(pages[page],fit:BoxFit.contain,loadingBuilder:(_,child,p)=>p==null?child:const CircularProgressIndicator(),errorBuilder:(_,__,___)=>const Text('تعذر تحميل الصفحة'))))),Padding(padding:const EdgeInsets.all(12),child:Row(children:[IconButton(onPressed:page>0?()=>_setPage(page-1):null,icon:const Icon(Icons.chevron_right)),Expanded(child:Text('الصفحة '+(page+1).toString()+' من '+pages.length.toString(),textAlign:TextAlign.center)),IconButton(onPressed:page<pages.length-1?()=>_setPage(page+1):null,icon:const Icon(Icons.chevron_left))]))])));}
+  Future<void> _setPage(int n) async {final p=n.clamp(0,pages.length-1).toInt();setState(()=>page=p);if(room!=null)await FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).update({'pageIndex':p,'updatedAt':FieldValue.serverTimestamp()});}
+  @override Widget build(BuildContext context){final pages=pages;return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.chapter.title),actions:[if(room==null)IconButton(onPressed:_create,icon:const Icon(Icons.group_add)),if(room==null)IconButton(onPressed:_join,icon:const Icon(Icons.login))]),body:pages.isEmpty?const Center(child:Text('لا توجد صفحات صور مباشرة. صيغة الفصل المطلوبة pages: [روابط صور HTTPS].',textAlign:TextAlign.center)):Column(children:[if(room!=null)StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).snapshots(),builder:(c,s){final d=s.data?.data();if(d==null)return const SizedBox.shrink();final remote=(d['pageIndex'] as num?)?.toInt()??0;if(remote!=page&&remote>=0&&remote<pages.length){WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)setState(()=>page=remote);});}return Container(width:double.infinity,padding:const EdgeInsets.all(8),color:Colors.deepPurple.withValues(alpha:.3),child:Text('مزامنة مباشرة • '+((d['members'] as List?)?.length??1).toString()+' قارئ',textAlign:TextAlign.center));}),Expanded(child:InteractiveViewer(minScale:1,maxScale:4,child:Center(child:Image.network(pages[page],fit:BoxFit.contain,loadingBuilder:(_,child,p)=>p==null?child:const CircularProgressIndicator(),errorBuilder:(_,__,___)=>const Text('تعذر تحميل الصفحة'))))),Padding(padding:const EdgeInsets.all(12),child:Row(children:[IconButton(onPressed:page>0?()=>_setPage(page-1):null,icon:const Icon(Icons.chevron_right)),Expanded(child:Text('الصفحة '+(page+1).toString()+' من '+pages.length.toString(),textAlign:TextAlign.center)),IconButton(onPressed:page<pages.length-1?()=>_setPage(page+1):null,icon:const Icon(Icons.chevron_left))]))])));}
 }
