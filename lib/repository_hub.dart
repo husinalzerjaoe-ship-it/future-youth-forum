@@ -122,7 +122,7 @@ class RepositoryStore {
     final doc=xml.XmlDocument.parse(body);
     final out=<RepoItem>[];
     for(final entry in doc.findAllElements('entry')) {
-      String value(String name) => entry.findElements(name).map((e)=>e.innerText).firstOrNull ?? '';
+      String value(String name) { final nodes=entry.findElements(name); return nodes.isEmpty?'':nodes.first.innerText; }
       String link(String rel) {
         for(final e in entry.findElements('link')) {
           if(e.getAttribute('rel')==rel || (rel=='image' && (e.getAttribute('rel')??'').contains('image'))) {
