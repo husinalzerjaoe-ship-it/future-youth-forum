@@ -189,7 +189,7 @@ Future<void> deleteForumMedia(String publicUrl) async {
   if (marker < 0 || marker + 2 >= segments.length) throw ArgumentError('رابط الملف غير صالح.');
   final objectPath = segments.skip(marker + 1).join('/');
   final parts = objectPath.split('/');
-  final owner = parts.length >= 3 && parts.first == 'regional-chat' ? parts[2] : parts.length >= 2 ? parts[1] : '';
+  final owner = (parts.length >= 3 && (parts.first == 'regional-chat' || parts.first == 'video-rooms')) ? parts[2] : parts.length >= 2 ? parts[1] : '';
   if (owner != user.uid) throw StateError('يمكنك حذف ملفاتك أنت فقط.');
   await Supabase.instance.client.storage.from('forum-media').remove([objectPath]);
 }
