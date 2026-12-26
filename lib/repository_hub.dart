@@ -27,9 +27,10 @@ class RepoItem {
   const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.chapters=const []});
   final String title,poster,description,pageUrl,streamUrl; final RepositoryKind kind; final List<RepoChapter> chapters;
   factory RepoItem.fromMap(Map<String,dynamic> m,RepositoryKind kind){
-    final raw=m['chapters']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
-    if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls'];chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),(e['url']??e['link']??'').toString(),pages:p is List?p.map((x)=>x.toString()).where(_httpUrl).toList():const []));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
-    return RepoItem(title:(m['title']??m['name']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['image']??'').toString(),description:(m['description']??m['overview']??'').toString(),pageUrl:(m['pageUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),chapters:chapters);
+    final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
+    final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
+    if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const []));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
+    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),chapters:chapters);
   }
 }
 class RepositoryStore {
@@ -92,7 +93,7 @@ class RepositoryStore {
       if(!_httpUrl(url) || url==source.url || label.isEmpty || !chapterWord.hasMatch(label) || !seen.add(url)) continue;
       chapters.add(RepoChapter(label,url));
     }
-    if(images.length>=3) {
+    final chapterPage=RegExp(r'(chapter|chap|الفصل|فصل|/ch[-/]|/chapter[-/])',caseSensitive:false).hasMatch(source.url+' '+pageTitle);\n    if(images.length>=3 && (chapterPage || (chapters.isEmpty && !body.toLowerCase().contains('<a ')))) {
       return [RepoItem(title:pageTitle,kind:source.kind,pageUrl:source.url,
         chapters:[RepoChapter('الفصل الحالي',source.url,pages:images)])];
     }
