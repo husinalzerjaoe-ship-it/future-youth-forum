@@ -64,8 +64,9 @@ class RepositoryStore {
   static Future<List<String>> fetchChapterPages(String url) async {
     if(!_httpUrl(url)) return const [];
     final response=await http.get(Uri.parse(url),headers:const {
-      'Accept':'text/html,application/xhtml+xml,application/json,*/*',
-      'User-Agent':'LoveVerseReader/1.0'
+      'Accept':'text/html,application/xhtml+xml,application/json,image/avif,image/webp,image/apng,*/*',
+      'User-Agent':'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+      'Referer':Uri.parse(url).origin+'/'
     }).timeout(const Duration(seconds:25));
     if(response.statusCode<200||response.statusCode>=300) throw Exception('HTTP '+response.statusCode.toString());
     final body=utf8.decode(response.bodyBytes,allowMalformed:true);
@@ -217,7 +218,7 @@ class RepositoryHubPage extends StatelessWidget {
     _RepoCategory(kind:RepositoryKind.movies,title:'مستودعات الأفلام والمسلسلات',subtitle:'أفلام • مسلسلات • أنمي • قوائم M3U',icon:Icons.movie_filter,colors:const [Color(0xFF4A2E75),Color(0xFF171A36)]),
     const SizedBox(height:14),
     _RepoCategory(kind:RepositoryKind.manga,title:'مستودعات المانجا',subtitle:'مانجا • مانهوا • فصول • قارئ صفحات',icon:Icons.menu_book,colors:const [Color(0xFF174E58),Color(0xFF171A36)]),
-    const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('التوافق: JSON منظم وقوائم M3U للأفلام. مستودعات Cloudstream الثنائية والإضافات التي تشغّل كوداً خاصاً تحتاج محوّل توافق منفصل ولا تعمل تلقائياً.',style:TextStyle(color:Colors.white70))))
+    const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('التوافق التلقائي: JSON بصيغ متعددة، OPDS/Atom XML، وصفحات HTML التي تعرض روابط الفصول وصور الصفحات. المواقع التي تعتمد تطبيق JavaScript أو تسجيل دخول أو حماية خاصة قد تحتاج محوّلاً مخصصاً.',style:TextStyle(color:Colors.white70))))
   ])));
 }
 class _RepoCategory extends StatelessWidget {
