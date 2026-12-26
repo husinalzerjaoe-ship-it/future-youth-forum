@@ -28,6 +28,7 @@ on:
       - feature/v67-sticker-library
       - feature/v68-cinema-universe
       - feature/v69-balanced-complete-upgrade
+      - feature/repository-libraries-sync
     paths:
       - 'firestore.rules'
       - 'storage.rules'
@@ -69,7 +70,8 @@ jobs:
           test -f firebase.json
           test -f firestore.rules
 
-      # V27 is manual-dispatch only: pushing this branch never changes live rules.
+      # Run emulator tests before deploying Firestore rules from the selected feature branch.
+      # Supabase Storage is a separate service and is not deployed by this workflow.
       # The selected branch is checked out, emulator tests run, then Firestore rules and indexes deploy.
       # Firebase Storage has not been initialized for this project. Deploy Firestore
       # rules now; deploy storage.rules only after a bucket is provisioned.
