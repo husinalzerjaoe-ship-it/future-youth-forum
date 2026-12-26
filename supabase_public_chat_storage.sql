@@ -48,6 +48,10 @@ with check (
       (storage.foldername(name))[1] = 'regional-chat'
       and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
     )
+    or (
+      (storage.foldername(name))[1] = 'video-rooms'
+      and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
+    )
   )
 );
 
@@ -71,6 +75,10 @@ using (
       (storage.foldername(name))[1] = 'regional-chat'
       and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
     )
+    or (
+      (storage.foldername(name))[1] = 'video-rooms'
+      and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
+    )
   )
 )
 with check (
@@ -87,6 +95,10 @@ with check (
     )
     or (
       (storage.foldername(name))[1] = 'regional-chat'
+      and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
+    )
+    or (
+      (storage.foldername(name))[1] = 'video-rooms'
       and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
     )
   )
@@ -110,6 +122,10 @@ using (
     )
     or (
       (storage.foldername(name))[1] = 'regional-chat'
+      and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
+    )
+    or (
+      (storage.foldername(name))[1] = 'video-rooms'
       and (storage.foldername(name))[3] = (auth.jwt()->>'sub')
     )
   )
