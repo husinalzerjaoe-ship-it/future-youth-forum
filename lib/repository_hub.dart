@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:xml/xml.dart' as xml;
 import 'universal_media_player.dart';
 import 'watch_party.dart';
 
@@ -35,16 +36,165 @@ class RepositoryStore {
   static const key='loveverse_repositories_v1';
   static Future<List<RepositorySource>> load() async {final p=await SharedPreferences.getInstance();final out=<RepositorySource>[];for(final s in p.getStringList(key)??const <String>[]){try{final m=jsonDecode(s);if(m is Map)out.add(RepositorySource.fromMap(Map<String,dynamic>.from(m)));}catch(_){}}return out;}
   static Future<void> save(List<RepositorySource> values) async {final p=await SharedPreferences.getInstance();await p.setStringList(key,values.map((e)=>jsonEncode(e.toMap())).toList());}
+  static String _text(String input) => input
+      .replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll('&amp;', '&').replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'").replaceAll('&nbsp;', ' ')
+      .replaceAll(RegExp(r'\\s+'), ' ').trim();
+
+  static String _absolute(String base, String value) {
+    final v=value.trim();
+    if(v.isEmpty || v.startsWith('data:') || v.startsWith('javascript:')) return '';
+    try { return Uri.parse(base).resolve(v).toString(); } catch (_) { return ''; }
+  }
+
+  static List<String> _htmlImages(String body, String base) {
+    final out=<String>{};
+    final tag=RegExp(r'<img\\b[^>]*>',caseSensitive:false);
+    final attrs=RegExp(r'''(?:src|data-src|data-original|data-lazy-src)\\s*=\\s*["']([^"']+)["']''',caseSensitive:false);
+    for(final m in tag.allMatches(body)) {
+      final a=attrs.firstMatch(m.group(0)!);
+      if(a==null) continue;
+      final u=_absolute(base,a.group(1)!);
+      if(_httpUrl(u) && !u.toLowerCase().contains('logo')) out.add(u);
+    }
+    return out.toList();
+  }
+
+  static List<RepoItem> _parseHtml(String body, RepositorySource source) {
+    final titleMatch=RegExp(r'<title[^>]*>(.*?)</title>',caseSensitive:false,dotAll:true).firstMatch(body);
+    final pageTitle=titleMatch==null?'مانجا':_text(titleMatch.group(1)!);
+    final images=_htmlImages(body,source.url);
+    final chapters=<RepoChapter>[];
+    final anchor=RegExp(r'<a\\b([^>]*)>(.*?)</a>',caseSensitive:false,dotAll:true);
+    final href=RegExp(r'''href\\s*=\\s*["']([^"']+)["']''',caseSensitive:false);
+    final chapterWord=RegExp(r'(chapter|chap|الفصل|فصل|الحلقة|volume|vol\\.?|\\d{1,4})',caseSensitive:false);
+    final seen=<String>{};
+    for(final m in anchor.allMatches(body)) {
+      final h=href.firstMatch(m.group(1)??'');
+      if(h==null) continue;
+      final url=_absolute(source.url,h.group(1)!);
+      final label=_text(m.group(2)??'');
+      if(!_httpUrl(url) || url==source.url || label.isEmpty || !chapterWord.hasMatch(label) || !seen.add(url)) continue;
+      chapters.add(RepoChapter(label,url));
+    }
+    if(images.length>=3) {
+      return [RepoItem(title:pageTitle,kind:source.kind,pageUrl:source.url,
+        chapters:[RepoChapter('الفصل الحالي',source.url,pages:images)])];
+    }
+    if(chapters.isNotEmpty) {
+      return [RepoItem(title:pageTitle,kind:source.kind,pageUrl:source.url,chapters:chapters)];
+    }
+    // A listing page: expose linked manga cards with their cover and detail URL.
+    final out=<RepoItem>[];
+    for(final m in anchor.allMatches(body)) {
+      final h=href.firstMatch(m.group(1)??'');
+      if(h==null) continue;
+      final url=_absolute(source.url,h.group(1)!);
+      if(!_httpUrl(url) || url==source.url) continue;
+      final block=m.group(0)!;
+      final im=_htmlImages(block,source.url);
+      final label=_text(m.group(2)??'');
+      if(label.isEmpty && im.isEmpty) continue;
+      out.add(RepoItem(title:label.isEmpty?'مانجا':label,kind:source.kind,
+        poster:im.isEmpty?'':im.first,pageUrl:url));
+    }
+    if(out.isNotEmpty) return out;
+    throw Exception('تعذر فهم صفحة المستودع. جرّب رابط API أو رابط صفحة الفهرس/الفصل مباشرة.');
+  }
+
+  static List<RepoItem> _parseOpdsXml(String body, RepositorySource source) {
+    final doc=xml.XmlDocument.parse(body);
+    final out=<RepoItem>[];
+    for(final entry in doc.findAllElements('entry')) {
+      String value(String name) => entry.findElements(name).map((e)=>e.innerText).firstOrNull ?? '';
+      String link(String rel) {
+        for(final e in entry.findElements('link')) {
+          if(e.getAttribute('rel')==rel || (rel=='image' && (e.getAttribute('rel')??'').contains('image'))) {
+            final href=e.getAttribute('href')??'';
+            final absolute=_absolute(source.url,href);
+            if(absolute.isNotEmpty) return absolute;
+          }
+        }
+        return '';
+      }
+      final title=value('title');
+      final cover=link('http://opds-spec.org/image');
+      final acquisition=link('http://opds-spec.org/acquisition');
+      if(title.isNotEmpty) out.add(RepoItem(title:title,kind:source.kind,poster:cover,
+        pageUrl:acquisition,streamUrl:acquisition));
+    }
+    if(out.isEmpty) throw Exception('ملف XML ليس فهرس OPDS يحتوي عناوين.');
+    return out;
+  }
+
   static Future<List<RepoItem>> fetch(RepositorySource source) async {
-    if(!_httpUrl(source.url))throw Exception('رابط غير صالح');
-    final r=await http.get(Uri.parse(source.url),headers:const {'Accept':'application/json, application/x-mpegURL, text/plain, */*'}).timeout(const Duration(seconds:20));
-    if(r.statusCode<200||r.statusCode>=300)throw Exception('HTTP '+r.statusCode.toString());
-    final body=utf8.decode(r.bodyBytes,allowMalformed:true).trim();if(body.isEmpty)throw Exception('المستودع فارغ');
-    if(body.startsWith('#EXTM3U')){if(source.kind==RepositoryKind.manga)throw Exception('M3U لا يصلح للمانجا');final out=<RepoItem>[];var title='فيديو';for(final line in const LineSplitter().convert(body)){final s=line.trim();if(s.startsWith('#EXTINF:')){final n=s.lastIndexOf(',');if(n>=0)title=s.substring(n+1).trim();}else if(_httpUrl(s)&&!s.startsWith('#')){out.add(RepoItem(title:title,kind:source.kind,streamUrl:s));title='فيديو';}}return out;}
-    dynamic data;try{data=jsonDecode(body);}catch(_){throw Exception('الصيغة غير مدعومة. نحتاج JSON أو M3U. ملفات index.pb الثنائية تحتاج محوّل توافق مستقل.');}
-    dynamic list=data;if(data is Map){for(final k in ['items','movies','series','anime','manga','results','data','catalog']){if(data[k] is List){list=data[k];break;}}}
-    if(list is! List)throw Exception('ملف JSON لا يحتوي قائمة محتوى معروفة');
-    return list.whereType<Map>().map((e)=>RepoItem.fromMap(Map<String,dynamic>.from(e),source.kind)).toList();
+    if(!_httpUrl(source.url)) throw Exception('رابط غير صالح');
+    final r=await http.get(Uri.parse(source.url),headers:const {
+      'Accept':'application/json, application/opds+json, application/atom+xml, application/xml, text/html, text/plain, */*',
+      'User-Agent':'LoveVerseReader/1.0'
+    }).timeout(const Duration(seconds:25));
+    if(r.statusCode<200||r.statusCode>=300) throw Exception('HTTP '+r.statusCode.toString());
+    final body=utf8.decode(r.bodyBytes,allowMalformed:true).trim();
+    if(body.isEmpty) throw Exception('المستودع فارغ');
+    if(body.startsWith('#EXTM3U')) {
+      if(source.kind==RepositoryKind.manga) throw Exception('قوائم M3U للفيديو وليست مستودعات مانجا.');
+      final out=<RepoItem>[]; var title='فيديو';
+      for(final line in const LineSplitter().convert(body)) {
+        final v=line.trim();
+        if(v.startsWith('#EXTINF:')) { final n=v.lastIndexOf(','); if(n>=0) title=v.substring(n+1).trim(); }
+        else if(_httpUrl(v)&&!v.startsWith('#')) { out.add(RepoItem(title:title,kind:source.kind,streamUrl:v)); title='فيديو'; }
+      }
+      return out;
+    }
+    dynamic data;
+    try { data=jsonDecode(body); } catch (_) {}
+    if(data is Map || data is List) {
+      dynamic list=data;
+      if(data is Map) {
+        // Common generic JSON and OPDS 2.0 collection shapes.
+        for(final k in ['items','manga','comics','books','publications','entries','chapters','volumes','results','data','catalog','content']) {
+          if(data[k] is List) { list=data[k]; break; }
+          if(data[k] is Map) {
+            final nested=data[k] as Map;
+            for(final nk in ['items','manga','chapters','results','data','publications']) {
+              if(nested[nk] is List) { list=nested[nk]; break; }
+            }
+            if(list is List) break;
+          }
+        }
+      }
+      if(list is List) {
+        final out=<RepoItem>[];
+        for(final e in list) {
+          if(e is Map) {
+            final m=Map<String,dynamic>.from(e);
+            // OPDS 2 image/link objects.
+            final imgs=m['images'];
+            if(m['poster']==null && imgs is List && imgs.isNotEmpty && imgs.first is Map) {
+              m['poster']=(imgs.first as Map)['href']??'';
+            }
+            final links=m['links'];
+            if(m['chapters']==null && links is List) {
+              m['chapters']=links.whereType<Map>().where((x)=>
+                (x['rel']??'').toString().toLowerCase().contains('chapter') ||
+                (x['title']??'').toString().toLowerCase().contains('chapter')).map((x)=> {
+                  'title':x['title']??'فصل','url':_absolute(source.url,(x['href']??'').toString())
+                }).toList();
+            }
+            out.add(RepoItem.fromMap(m,source.kind));
+          }
+        }
+        if(out.isNotEmpty) return out;
+      }
+    }
+    if(body.startsWith('<') && (body.contains('<feed') || body.contains('<entry'))) {
+      try { return _parseOpdsXml(body,source); } catch (_) {}
+    }
+    if(body.startsWith('<') || RegExp(r'<(html|body|div|a|img)\\b',caseSensitive:false).hasMatch(body)) {
+      return _parseHtml(body,source);
+    }
+    throw Exception('الصيغة غير مدعومة حالياً. الصيغ المدعومة: JSON الشائع، OPDS/Atom XML، صفحات HTML القابلة للاستخراج. ملفات الإضافات الثنائية أو المشفّرة تحتاج محوّلاً خاصاً.');
   }
 }
 
