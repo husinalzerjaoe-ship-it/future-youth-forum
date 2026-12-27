@@ -337,6 +337,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   YoutubePlayerController? _youtube;
   WebViewController? _web;
   bool _webReady=false,_webVideoDetected=false,_webIsPlaying=false;
+  bool _webFullscreenActive=false;
   double _webPosition=0,_webDuration=0;
   Timer? _syncTimer;
   Timer? _playerControlsTimer;
@@ -559,7 +560,11 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             if(mounted)await _applyRemoteState(data);
           },
           onWebResourceError:(error){
-            if(mounted)setState(()=>_error='تعذر تحميل صفحة السيرفر: ${error.description}');
+            // Embedded pages commonly fail optional ads/trackers. Only a main-frame
+            // failure means the actual server page could not be displayed.
+            if(error.isForMainFrame==true && mounted) {
+              setState(()=>_error='تعذر تحميل صفحة السيرفر: ${error.description}');
+            }
           },
         ));
         _web=controller;
@@ -976,11 +981,31 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     } catch (_) { if (mounted) setState(() => _error = 'مصدر الفيديو لا يدعم تغيير السرعة أو تعذرت مزامنته.'); }
   }
   Future<void> _openFullscreen() async {
+    final isWeb = _room['sourceType']=='web' && _web!=null;
+    if(isWeb) {
+      try {
+        await _web!.runJavaScript(r"""
+          (function(){
+            try {
+              if(!document.getElementById('__loveverse_hide_comments')){
+                const style=document.createElement('style');
+                style.id='__loveverse_hide_comments';
+                style.textContent='#comments,ytd-comments,#secondary,#related,ytd-watch-next-secondary-results-renderer,.ytp-endscreen-content{display:none!important}html,body{background:#000!important}';
+                document.head.appendChild(style);
+              }
+            }catch(e){}
+          })();
+        """);
+      } catch (_) {}
+      if(mounted)setState(()=>_webFullscreenActive=true);
+    }
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _WatchPartyFullscreenPage(
-      youtube: _youtube, video: _video, isYoutube: _isYoutube,
+      youtube: _youtube, video: _video, web: isWeb ? _web : null,
+      isYoutube: _isYoutube, isWeb: isWeb,
       onSeek: _seekBy, onSeekTo: _seekToPosition, onToggle: _togglePlayback, onSpeed: _setPlaybackSpeed, speed: _playbackSpeed,
       qualities: _qualityOptions, selectedQuality: _selectedQuality, onQuality: _selectQuality,
     )));
+    if(isWeb && mounted)setState(()=>_webFullscreenActive=false);
   }
 
   Future<bool> _roomChatIsMuted() async {
@@ -1194,14 +1219,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                   child: Stack(fit: StackFit.expand, children: [
                     Container(color: Colors.black,
                       child: _room['sourceType']=='web' && _web!=null
-                        ? (defaultTargetPlatform == TargetPlatform.android
-                    ? WebViewWidget.fromPlatformCreationParams(
-                        params: AndroidWebViewWidgetCreationParams(
-                          controller: _web!.platform,
-                          displayWithHybridComposition: true,
-                        ),
-                      )
-                    : WebViewWidget(controller: _web!))
+                        ? (_webFullscreenActive
+                            ? const Center(child:CircularProgressIndicator())
+                            : WebViewWidget(controller:_web!))
                         : _youtube != null
                         ? Center(child: YoutubePlayer(controller: _youtube!, aspectRatio: 16 / 9))
                         : _video?.value.isInitialized == true
@@ -1220,7 +1240,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                           stops: [0, .45, 1],
                         )),
                         child: Stack(children: [
-                          if(_room['sourceType']!='web') Positioned(top: 6, left: 6, child: IconButton.filledTonal(
+                          Positioned(top: 6, left: 6, child: IconButton.filledTonal(
                             onPressed: _openFullscreen,
                             tooltip: 'ملء الشاشة',
                             icon: const Icon(Icons.fullscreen, size: 27),
@@ -1438,7 +1458,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 class _WatchPartyFullscreenPage extends StatefulWidget {
   final YoutubePlayerController? youtube;
   final VideoPlayerController? video;
+  final WebViewController? web;
   final bool isYoutube;
+  final bool isWeb;
   final Future<void> Function(int) onSeek;
   final Future<void> Function(Duration) onSeekTo;
   final Future<void> Function() onToggle;
@@ -1447,7 +1469,7 @@ class _WatchPartyFullscreenPage extends StatefulWidget {
   final List<Map<String, String>> qualities;
   final String selectedQuality;
   final Future<void> Function(Map<String, String>) onQuality;
-  const _WatchPartyFullscreenPage({required this.youtube, required this.video, required this.isYoutube, required this.onSeek, required this.onSeekTo, required this.onToggle, required this.onSpeed, required this.speed, required this.qualities, required this.selectedQuality, required this.onQuality});
+  const _WatchPartyFullscreenPage({required this.youtube, required this.video, required this.web, required this.isYoutube, required this.isWeb, required this.onSeek, required this.onSeekTo, required this.onToggle, required this.onSpeed, required this.speed, required this.qualities, required this.selectedQuality, required this.onQuality});
   @override State<_WatchPartyFullscreenPage> createState() => _WatchPartyFullscreenPageState();
 }
 class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
@@ -1463,7 +1485,7 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
   void _scheduleHide() {
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && (widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing)) setState(() => _controlsVisible = false);
+      if (mounted && (widget.isWeb || widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing)) setState(() => _controlsVisible = false);
     });
   }
   void _reveal() { if (!_controlsVisible && mounted) setState(() => _controlsVisible = true); _scheduleHide(); }
@@ -1482,7 +1504,9 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
       behavior: HitTestBehavior.opaque,
       onTap: _reveal,
       child: Stack(fit: StackFit.expand, children: [
-        Center(child: widget.isYoutube && widget.youtube != null
+        Center(child: widget.isWeb && widget.web != null
+          ? WebViewWidget(controller:widget.web!)
+          : widget.isYoutube && widget.youtube != null
           ? YoutubePlayer(controller: widget.youtube!, aspectRatio: 16/9)
           : widget.video?.value.isInitialized == true
             ? FittedBox(fit: BoxFit.contain, child: SizedBox(width: MediaQuery.of(context).size.height * widget.video!.value.aspectRatio, height: MediaQuery.of(context).size.height, child: VideoPlayer(widget.video!)))
@@ -1501,7 +1525,7 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
             padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
             decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter,end: Alignment.topCenter,colors:[Colors.black87,Colors.transparent])),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (!widget.isYoutube && widget.video?.value.isInitialized == true)
+              if (!widget.isYoutube && !widget.isWeb && widget.video?.value.isInitialized == true)
                 ValueListenableBuilder<VideoPlayerValue>(valueListenable: widget.video!, builder: (context,value,_) {
                   final duration=value.duration; final pos=value.position>duration?duration:value.position;
                   return Column(children: [
@@ -1510,7 +1534,7 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
                     Row(children:[Text(_time(pos),style:const TextStyle(color:Colors.white,fontSize:12)),const Spacer(),Text('-${_time(duration-pos)}',style:const TextStyle(color:Colors.white,fontSize:12))]),
                   ]);
                 }),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              if(!widget.isWeb) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconButton.filledTonal(onPressed: () => widget.onSeek(-30), icon: const Icon(Icons.replay_30)),
                 const SizedBox(width:18),
                 IconButton.filled(onPressed: () { widget.onToggle(); _scheduleHide(); }, icon: Icon(widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing ? Icons.pause : Icons.play_arrow), iconSize:32),
