@@ -8,10 +8,14 @@ class VlcMediaEnginePage extends StatefulWidget {
     super.key,
     required this.url,
     this.title = 'مشغل VLC',
+    this.referer = '',
+    this.userAgent = '',
   });
 
   final String url;
   final String title;
+  final String referer;
+  final String userAgent;
 
   @override
   State<VlcMediaEnginePage> createState() => _VlcMediaEnginePageState();
@@ -28,7 +32,15 @@ class _VlcMediaEnginePageState extends State<VlcMediaEnginePage> {
       widget.url,
       hwAcc: HwAcc.full,
       autoPlay: true,
-      options: VlcPlayerOptions(),
+      options: VlcPlayerOptions(
+        http: VlcHttpOptions([
+          if (widget.referer.trim().isNotEmpty)
+            VlcHttpOptions.httpReferrer(widget.referer.trim()),
+          if (widget.userAgent.trim().isNotEmpty)
+            VlcHttpOptions.httpUserAgent(widget.userAgent.trim()),
+          VlcHttpOptions.httpForwardCookies(true),
+        ]),
+      ),
     )..addListener(_refresh);
   }
 
@@ -320,7 +332,7 @@ class _VlcMediaEnginePageState extends State<VlcMediaEnginePage> {
                       ],
                     ),
                     const Text(
-                      'محرك بديل للروابط المباشرة فقط؛ بعض المصادر التي تتطلب Referer أو Cookies قد لا تعمل.',
+                      'محرك VLC للروابط المباشرة؛ تم تمرير Referer وUser-Agent عند توفرهما. قد تبقى بعض المصادر المحمية غير متاحة.',
                       style: TextStyle(color: Colors.white54, fontSize: 11),
                       textAlign: TextAlign.center,
                     ),
