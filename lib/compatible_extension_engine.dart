@@ -395,7 +395,4 @@ class StremioAddonManifest {
   /// accept safe identifiers instead of hard-coding movie/series only.
   static bool isSafeResourceSegment(String value) =>
       RegExp(r'^[A-Za-z0-9._:-]{1,128}$').hasMatch(value);
-
-}
-).hasMatch(value);
 }
