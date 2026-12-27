@@ -62,6 +62,123 @@ class _VlcMediaEnginePageState extends State<VlcMediaEnginePage> {
     await _controller.seekTo(bounded);
   }
 
+  Future<void> _showTrackPicker({required bool audio}) async {
+    try {
+      final tracks = audio
+          ? await _controller.getAudioTracks()
+          : await _controller.getSpuTracks();
+      if (!mounted) return;
+      if (tracks.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(audio ? 'لا توجد مسارات صوت إضافية.' : 'لا توجد ترجمات مدمجة.'),
+        ));
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheet) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  title: Text(audio ? 'اختيار المسار الصوتي' : 'اختيار الترجمة'),
+                ),
+                if (!audio)
+                  ListTile(
+                    leading: const Icon(Icons.subtitles_off),
+                    title: const Text('إيقاف الترجمة'),
+                    onTap: () async {
+                      await _controller.setSpuTrack(-1);
+                      if (sheet.mounted) Navigator.pop(sheet);
+                    },
+                  ),
+                ...tracks.entries.map((entry) => ListTile(
+                  leading: Icon(audio ? Icons.audiotrack : Icons.subtitles),
+                  title: Text(entry.value),
+                  onTap: () async {
+                    if (audio) {
+                      await _controller.setAudioTrack(entry.key);
+                    } else {
+                      await _controller.setSpuTrack(entry.key);
+                    }
+                    if (sheet.mounted) Navigator.pop(sheet);
+                  },
+                )),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تحميل المسارات: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _addNetworkSubtitle() async {
+    final input = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (dialog) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إضافة ترجمة من رابط'),
+          content: TextField(
+            controller: input,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              hintText: 'https://example.com/subtitle.srt',
+              labelText: 'رابط ملف الترجمة',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, input.text.trim()),
+              child: const Text('إضافة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    input.dispose();
+    if (url == null || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !const ['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('رابط الترجمة غير صالح.')),
+        );
+      }
+      return;
+    }
+    try {
+      await _controller.addSubtitleFromNetwork(uri.toString(), isSelected: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تمت إضافة الترجمة.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذرت إضافة الترجمة: $error')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = _controller.value;
@@ -181,6 +298,24 @@ class _VlcMediaEnginePageState extends State<VlcMediaEnginePage> {
                               style: const TextStyle(color: Colors.white),
                             ),
                           ),
+                        ),
+                        IconButton(
+                          tooltip: 'المسار الصوتي',
+                          color: Colors.white,
+                          onPressed: () => _showTrackPicker(audio: true),
+                          icon: const Icon(Icons.audiotrack),
+                        ),
+                        IconButton(
+                          tooltip: 'الترجمات',
+                          color: Colors.white,
+                          onPressed: () => _showTrackPicker(audio: false),
+                          icon: const Icon(Icons.subtitles),
+                        ),
+                        IconButton(
+                          tooltip: 'إضافة ترجمة من رابط',
+                          color: Colors.white,
+                          onPressed: _addNetworkSubtitle,
+                          icon: const Icon(Icons.add_to_queue),
                         ),
                       ],
                     ),
