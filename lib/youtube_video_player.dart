@@ -51,6 +51,8 @@ class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
   bool _loading = true;
   bool _failed = false;
   bool _isDirect = false;
+  int _retryKey = 0;
+  int _retryCount = 0;
 
   @override void initState() { super.initState(); _load(); }
 
@@ -170,7 +172,7 @@ class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
   @override Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(12),
     child: AspectRatio(aspectRatio: 16 / 9, child: Stack(fit: StackFit.expand, children: [
-      if (_youtube != null) YoutubePlayer(controller: _youtube!, aspectRatio: 16 / 9)
+      if (_youtube != null) YoutubePlayer(key: ValueKey('youtube-$_retryKey'), controller: _youtube!, aspectRatio: 16 / 9)
       else if (_direct != null && _isDirect)
         GestureDetector(
           onTap: () async {
@@ -192,10 +194,30 @@ class _YouTubeVideoPlayerState extends State<YouTubeVideoPlayer> {
           label: const Text('افتح الفيديو في YouTube', style: TextStyle(color: Colors.white)),
         ))),
       if (_loading) const ColoredBox(color: Colors.black45, child: Center(child: CircularProgressIndicator(color: Colors.white))),
-      if (_failed && !_loading) ColoredBox(color: Colors.black54, child: Center(child: TextButton.icon(
-        onPressed: _openExternal,
-        icon: const Icon(Icons.play_circle_fill, color: Colors.white),
-        label: const Text('هذا المقطع لا يسمح بالتضمين أو تعذر تحميله — افتحه في YouTube', style: TextStyle(color: Colors.white)),
+      if (_failed && !_loading) ColoredBox(color: Colors.black87, child: Center(child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.videocam_off_outlined, color: Colors.white70, size: 34),
+          const SizedBox(height: 8),
+          const Text('تعذر عرض صورة الفيديو على هذا الجهاز. جرّب إعادة التحميل أو افتحه خارج التطبيق.',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+          const SizedBox(height: 8),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+            FilledButton.icon(
+              onPressed: _retryCount >= 2 ? null : () {
+                setState(() { _retryCount++; _retryKey++; });
+                _load();
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('إعادة المحاولة'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _openExternal,
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('فتح YouTube'),
+            ),
+          ]),
+        ]),
       ))),
     ])),
   );
