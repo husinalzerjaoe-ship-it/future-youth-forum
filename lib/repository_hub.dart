@@ -254,7 +254,9 @@ class RepositoryStore {
     if(!_httpUrl(source.url)) throw Exception('رابط غير صالح');
     var fetchUri=Uri.parse(source.url);
     if(source.kind==RepositoryKind.manga && fetchUri.path.toLowerCase().endsWith('/index.pb')) {
-      fetchUri=fetchUri.replace(path:fetchUri.path.replaceFirst(RegExp(r'index\.pb
+      fetchUri=fetchUri.replace(path:fetchUri.path.replaceAll('/index.pb','/index.json'));
+    }
+    final r=await http.get(fetchUri,headers:const {
       'Accept':'application/json, application/opds+json, application/atom+xml, application/xml, text/html, text/plain, */*',
       'User-Agent':'LoveVerseReader/1.0'
     }).timeout(const Duration(seconds:25));
