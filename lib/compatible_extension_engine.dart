@@ -276,14 +276,13 @@ class Anime3rbAdapter {
     final anchors = RegExp(r'<a\b[^>]*>.*?</a>', caseSensitive: false, dotAll: true);
     for (final match in anchors.allMatches(html)) {
       final block = match.group(0)!;
+      if (!block.toLowerCase().contains('video-data')) continue;
       final openTag = RegExp(r'^<a\b[^>]*>', caseSensitive: false)
           .firstMatch(block)?.group(0) ?? '';
       final url = _absolute(base, _attr(openTag, 'href') ?? '');
       if (url.isEmpty || !seen.add(url)) continue;
-      final videoData = RegExp(r'<[^>]*class=["\x27][^"\x27]*video-data[^"\x27]*["\x27][^>]*>(.*?)</[^>]+>',
-          caseSensitive: false, dotAll: true).firstMatch(block)?.group(1) ?? block;
-      final parts = RegExp(r'<(?:span|p|div)\b[^>]*>(.*?)</(?:span|p|div)>',
-          caseSensitive: false, dotAll: true).allMatches(videoData)
+      final parts = RegExp(r'<(?:span|p)\b[^>]*>(.*?)</(?:span|p)>',
+          caseSensitive: false, dotAll: true).allMatches(block)
           .map((m) => _clean(m.group(1) ?? '')).where((x) => x.isNotEmpty).toList();
       final text = _clean(block);
       final numberText = parts.isNotEmpty ? parts.first : text;
@@ -292,7 +291,6 @@ class Anime3rbAdapter {
       final imgTag = RegExp(r'<img\b[^>]*>', caseSensitive: false)
           .firstMatch(block)?.group(0) ?? '';
       final poster = _absolute(base, _attr(imgTag, 'src') ?? _attr(imgTag, 'data-src') ?? '');
-      if (!RegExp(r'الحلقة|episode|ep|\d', caseSensitive: false).hasMatch(text)) continue;
       out.add(Anime3rbEpisode(title: title, url: url, number: number, poster: poster));
     }
     return out;
