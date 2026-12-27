@@ -623,6 +623,10 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         } else {
           if (_youtube!.value.playerState == PlayerState.playing) _youtube!.pauseVideo();
         }
+      } else if(data['sourceType']=='web'&&_webReady){
+        if((_webPosition-target).abs()>1.5)await _webCommand('seek',target);
+        if(data['status']=='playing'&&!_webIsPlaying)await _webCommand('play');
+        if(data['status']!='playing'&&_webIsPlaying)await _webCommand('pause');
       } else if (_video?.value.isInitialized == true) {
         final current = _video!.value.position.inMilliseconds / 1000;
         if ((current - target).abs() > 1.5) await _video!.seekTo(Duration(milliseconds: (target * 1000).round()));
@@ -633,6 +637,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       if ((remoteSpeed - _playbackSpeed).abs() > 0.01) {
         if (data['sourceType'] == 'youtube' && _youtube != null) {
           _youtube!.setPlaybackRate(remoteSpeed);
+        } else if(data['sourceType']=='web'&&_webReady){
+          await _webCommand('rate',remoteSpeed);
         } else if (_video?.value.isInitialized == true) {
           await _video!.setPlaybackSpeed(remoteSpeed);
         }
@@ -648,6 +654,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
   Future<double> _currentPosition() async {
     if (_isYoutube && _youtube != null) return _youtube!.currentTime;
+    if(_room['sourceType']=='web'&&_webReady)return _webPosition;
     if (_video?.value.isInitialized == true) return _video!.value.position.inMilliseconds / 1000;
     return (_room['positionSeconds'] as num?)?.toDouble() ?? 0;
   }
@@ -689,6 +696,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       if (_isYoutube && _youtube != null) {
         _youtube!.playVideo();
         _youtube!.pauseVideo();
+      } else if(_room['sourceType']=='web'&&_webReady){
+        await _webCommand('play');await Future<void>.delayed(const Duration(milliseconds:250));await _webCommand('pause');
       } else if (_video?.value.isInitialized == true) {
         await _video!.play();
         await _video!.pause();
@@ -710,6 +719,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         _youtube!.playVideo();
         await _publish('playing');
       }
+    } else if(_room['sourceType']=='web'&&_webReady&&_webVideoDetected){
+      if(_webIsPlaying){await _webCommand('pause');await _publish('paused');}
+      else{await _webCommand('play');await _publish('playing');}
     } else if (_video?.value.isInitialized == true) {
       if (_video!.value.isPlaying) {
         await _video!.pause();
@@ -727,7 +739,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     final next = (current + seconds).clamp(0, 864000).toDouble();
     if (_isYoutube && _youtube != null) {
       _youtube!.seekTo(seconds: next, allowSeekAhead: true);
-    } else if (_video?.value.isInitialized == true) {
+    } else if(_room['sourceType']=='web'&&_webReady){await _webCommand('seek',next);}
+    else if (_video?.value.isInitialized == true) {
       await _video!.seekTo(Duration(seconds: next.round()));
     }
     await _publish(_room['status'] == 'playing' ? 'playing' : 'paused');
@@ -767,7 +780,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     if (raw == null) return;
     final uri = Uri.parse(raw);
     final id = YoutubePlayerController.convertUrlToId(raw);
-    final type = id != null ? 'youtube' : _isDirectVideoUrl(uri) ? 'direct' : 'web';
+    final type = id != null ? 'youtube' : (_isDirectVideoUrl(uri)||UniversalMediaLink.classify(raw)==MediaLinkKind.direct) ? 'direct' : 'web';
     try {
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
         'url': raw, 'masterUrl': raw, 'selectedQuality': 'تلقائي', 'sourceType': type, 'videoId': id,
@@ -848,6 +861,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _setPlaybackSpeed(double speed) async {
     try {
       if (_isYoutube && _youtube != null) { _youtube!.setPlaybackRate(speed); }
+      else if(_room['sourceType']=='web'&&_webReady){await _webCommand('rate',speed);}
       else if (_video?.value.isInitialized == true) { await _video!.setPlaybackSpeed(speed); }
       if (mounted) setState(() => _playbackSpeed = speed);
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
@@ -1002,6 +1016,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   void dispose() {
     _syncTimer?.cancel();
     _playerControlsTimer?.cancel();
+    _web=null;
     WidgetsBinding.instance.removeObserver(this);
     _roomSub?.cancel();
     _chatText.dispose();
