@@ -1276,9 +1276,10 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
       final found=raw is List?raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).where((e)=>_httpUrl(_resolvedStreamUrl(e))).toList():<Map<String,dynamic>>[];
       if(found.isEmpty)throw Exception('لم يعثر المستودع على رابط تشغيل لهذه الحلقة.');
       if(!mounted)return;
-      final chosen=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[ListTile(title:Text(episode.title),subtitle:const Text('اختَر سيرفر الحلقة')),...found.map((v){final u=_resolvedStreamUrl(v);return ListTile(leading:const Icon(Icons.play_circle_outline),title:Text((v['name']??v['title']??v['description']??'سيرفر تشغيل').toString()),onTap:()=>Navigator.pop(c,u));})]))));
+      final chosen=await showModalBottomSheet<Map<String,dynamic>>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[ListTile(title:Text(episode.title),subtitle:const Text('اختَر سيرفر الحلقة')),...found.map((v){return ListTile(leading:const Icon(Icons.play_circle_outline),title:Text((v['name']??v['title']??v['description']??'سيرفر تشغيل').toString()),onTap:()=>Navigator.pop(c,v));})]))));
       if(chosen!=null&&mounted){
-        final canSync=_syncable(chosen);
+        final chosenUrl=_resolvedStreamUrl(chosen);
+        final canSync=_syncable(chosenUrl);
         final mode=await showModalBottomSheet<String>(
           context:context,showDragHandle:true,
           builder:(c)=>Directionality(textDirection:TextDirection.rtl,
@@ -1290,17 +1291,17 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
         if(!mounted||mode==null)return;
         if(mode=='sync'){
           Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(
-            initialUrl:chosen,initialName:'${widget.item.title} • ${episode.title}',
+            initialUrl:chosenUrl,initialName:'${widget.item.title} • ${episode.title}',
             cinemaMode:true,
-            forceDirect:UniversalMediaLink.classify(chosen)==MediaLinkKind.direct)));
+            forceDirect:UniversalMediaLink.classify(chosenUrl)==MediaLinkKind.direct)));
         }else{
-          _play(chosen);
+          _play(chosenUrl,headers:StremioStreamHeaders.fromStream(chosen));
         }
       }
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تشغيل الحلقة: $e')));}
     finally{if(mounted)setState(()=>loading=false);}
   }
-  Future<void> _play(String url,{String referer='',String userAgent=''}) async {
+  Future<void> _play(String url,{String referer='',String userAgent='',Map<String,String> headers=const {}}) async {
     if(!_httpUrl(url))return;
     final mode=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Wrap(children:[
       const ListTile(title:Text('اختَر طريقة التشغيل')),
@@ -1310,7 +1311,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
     ]))));
     if(!mounted||mode==null)return;
     if(mode=='external'){await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);return;}
-    Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server',initialReferer:referer,initialUserAgent:userAgent,allowAlternateEngine:true)));
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server',initialReferer:referer,initialUserAgent:userAgent,initialHeaders:headers,allowAlternateEngine:true)));
   }
   bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||(_httpUrl(url)&&UniversalMediaLink.classify(url)!=MediaLinkKind.invalid);
   String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';final primary=(s['url']??'').toString().trim(),external=(s['externalUrl']??'').toString().trim();if(_httpUrl(primary))return primary;if(_httpUrl(external))return external;return primary.isNotEmpty?primary:external;}

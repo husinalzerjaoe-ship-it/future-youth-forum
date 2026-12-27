@@ -134,6 +134,28 @@ void main() {
       expect(streams.single.quality, 1080);
     });
 
+    test('extracts Stremio request headers from behavior hints and headers', () {
+      final headers = StremioStreamHeaders.fromStream({
+        'headers': {'User-Agent': 'Provider UA', 'X-Provider': 'alpha'},
+        'behaviorHints': {
+          'proxyHeaders': {
+            'request': {
+              'Referer': 'https://provider.example/',
+              'Cookie': 'session=abc',
+              'Host': 'evil.example',
+              'X-Bad': 'line\\nbreak',
+            },
+          },
+        },
+      });
+      expect(headers['User-Agent'], 'Provider UA');
+      expect(headers['Referer'], 'https://provider.example/');
+      expect(headers['Cookie'], 'session=abc');
+      expect(headers['X-Provider'], 'alpha');
+      expect(headers.containsKey('Host'), isFalse);
+      expect(headers.containsKey('X-Bad'), isFalse);
+    });
+
     test('parses Stremio catalog resources in string and object forms', () {
       final addon = StremioAddonManifest.parse({
         'id': 'org.example.addon',

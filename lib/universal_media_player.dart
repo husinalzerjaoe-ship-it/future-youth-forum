@@ -63,7 +63,8 @@ class UniversalMediaPlayerPage extends StatefulWidget {
     this.forceWeb = false,
     this.initialReferer = '',
     this.initialUserAgent = '',
-    this.allowAlternateEngine = false,
+    this.allowAlternateEngine = true,
+    this.initialHeaders = const <String, String>{},
   });
   final String initialUrl;
   final String title;
@@ -71,6 +72,7 @@ class UniversalMediaPlayerPage extends StatefulWidget {
   final String initialReferer;
   final String initialUserAgent;
   final bool allowAlternateEngine;
+  final Map<String, String> initialHeaders;
 
   @override
   State<UniversalMediaPlayerPage> createState() =>
@@ -113,11 +115,14 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     super.dispose();
   }
 
-  Map<String, String> get _headers => UniversalMediaLink.headers(
-        referer: _referer.text,
-        userAgent: _userAgent.text,
-        cookie: _cookie.text,
-      );
+  Map<String, String> get _headers => <String, String>{
+        ...widget.initialHeaders,
+        ...UniversalMediaLink.headers(
+          referer: _referer.text,
+          userAgent: _userAgent.text,
+          cookie: _cookie.text,
+        ),
+      };
 
   Future<MediaLinkKind> _detectKind(Uri uri) async {
     final initial = UniversalMediaLink.classify(uri.toString());
