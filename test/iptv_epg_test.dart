@@ -29,4 +29,21 @@ void main(){
     final items = IptvEpgParser.parse(xml);
     expect(items.map((item) => item.title).toList(), ['Earlier', 'Later']);
   });
+
+  test('rejects zero-length programmes and returns empty for malformed XML', () {
+    const xml = '<tv>'
+        '<programme channel="bad" start="20261117180000 +0000" stop="20261117180000 +0000"><title>Zero</title></programme>'
+        '<programme channel="good" start="20261117180000 +0000" stop="20261117190000 +0000"><title>Valid</title></programme>'
+        '</tv>';
+    expect(IptvEpgParser.parse(xml).map((item) => item.title), ['Valid']);
+    expect(IptvEpgParser.parse('<tv><programme>'), isEmpty);
+  });
+
+  test('does not return another channel as the current programme', () {
+    final now = DateTime.utc(2026, 11, 17, 15, 30);
+    const xml = '<tv>'
+        '<programme channel="other" start="20261117150000 +0000" stop="20261117160000 +0000"><title>Other</title></programme>'
+        '</tv>';
+    expect(IptvEpgParser.current(IptvEpgParser.parse(xml), 'news', now), isNull);
+  });
 }
