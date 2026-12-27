@@ -15,6 +15,8 @@ import 'package:video_player/video_player.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_player/youtube_player.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'universal_media_player.dart';
 import 'media_upload_service.dart';
 import 'jitsi_backup_calls.dart';
 
@@ -100,7 +102,7 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
     final path = uri.path.toLowerCase();
     final isDirect = path.endsWith('.mp4') || path.endsWith('.m3u8') ||
         path.endsWith('.m4v') || path.endsWith('.mov') || path.endsWith('.webm');
-    final sourceType = videoId != null ? 'youtube' : (widget.forceDirect || isDirect) ? 'direct' : 'web';
+    final sourceType = videoId != null ? 'youtube' : (widget.forceDirect || isDirect || UniversalMediaLink.classify(raw)==MediaLinkKind.direct) ? 'direct' : 'web';
     if (_passwordProtected && _roomPassword.text.trim().length < 4) {
       setState(() => _error = 'كلمة المرور لازم تكون 4 أحرف على الأقل.');
       return;
@@ -311,6 +313,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   StreamSubscription<YoutubePlayerValue>? _ytSub;
   VideoPlayerController? _video;
   YoutubePlayerController? _youtube;
+  WebViewController? _web;
+  bool _webReady=false,_webVideoDetected=false,_webIsPlaying=false;
+  double _webPosition=0,_webDuration=0;
   Timer? _syncTimer;
   Timer? _playerControlsTimer;
   bool _showPlayerControls = true;
@@ -447,7 +452,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     await _ytSub?.cancel();
     _youtube?.close();
     await _video?.dispose();
-    _youtube = null; _video = null;
+    _youtube = null; _video = null; _web=null; _webReady=false; _webVideoDetected=false; _webIsPlaying=false; _webPosition=0; _webDuration=0;
     final url = data['url'] as String? ?? '';
     _loadedUrl = url;
     _selectedQuality = (data['selectedQuality'] ?? 'تلقائي').toString();
@@ -457,7 +462,44 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     if (data['sourceType'] == 'direct' && master.toLowerCase().contains('.m3u8')) {
       _qualityOptions = await _discoverHlsQualities(master);
     }
-    if (data['sourceType'] == 'web') { if (mounted) setState(() => _error = null); return; }
+    if (data['sourceType'] == 'web') {
+      try {
+        final controller=WebViewController();
+        await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+        await controller.addJavaScriptChannel('LoveVerseSync',onMessageReceived:(message){
+          try{
+            final payload=jsonDecode(message.message);
+            if(payload is! Map)return;
+            final detected=payload['ready']==true;
+            final position=(payload['position'] as num?)?.toDouble()??0;
+            final duration=(payload['duration'] as num?)?.toDouble()??0;
+            final playing=payload['playing']==true;
+            final changed=playing!=_webIsPlaying;
+            final shouldRefresh=detected!=_webVideoDetected||changed||(_webPosition-position).abs()>1;
+            _webVideoDetected=detected;_webIsPlaying=playing;_webPosition=position;_webDuration=duration;
+            if(shouldRefresh&&mounted)setState((){});
+            if(changed&&_isHost&&!_applyingRemote)_publish(playing?'playing':'paused');
+          }catch(_){}
+        });
+        await controller.setNavigationDelegate(NavigationDelegate(
+          onPageFinished:(url)async{
+            if(!mounted)return;
+            setState(()=>_webReady=true);
+            await _installWebVideoBridge();
+            if(mounted)await _applyRemoteState(data);
+          },
+          onWebResourceError:(error){
+            if(mounted)setState(()=>_error='تعذر تحميل صفحة السيرفر: ${error.description}');
+          },
+        ));
+        _web=controller;
+        await controller.loadRequest(Uri.parse(url));
+        if(mounted)setState(()=>_error=null);
+      }catch(error){
+        if(mounted)setState(()=>_error='تعذر فتح محوّل الموقع: $error');
+      }
+      return;
+    }
     try {
       if (data['sourceType'] == 'youtube') {
         final id = data['videoId'] as String? ?? YoutubePlayerController.convertUrlToId(url);
@@ -516,6 +558,48 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     } catch (_) {
       if (mounted) setState(() => _error = data['sourceType'] == 'youtube' ? 'تعذر تضمين هذا المقطع. قد يكون خاصاً أو مقيّداً أو أن صاحبه منع التشغيل داخل التطبيقات.' : 'تعذر تشغيل رابط الفيديو المباشر. تأكد من صلاحية الرابط واتصال الإنترنت.');
     }
+  }
+
+  Future<void> _installWebVideoBridge() async {
+    final controller=_web;if(controller==null)return;
+    const script=r"""
+(function(){
+ try{
+  if(window.__loveVerseSyncTimer)clearInterval(window.__loveVerseSyncTimer);
+  const pick=function(){
+   let videos=Array.from(document.querySelectorAll('video'));
+   videos=videos.filter(v=>v.readyState>=1||v.currentSrc||v.src);
+   videos.sort((a,b)=>(b.videoWidth*b.videoHeight)-(a.videoWidth*a.videoHeight));
+   return videos[0]||null;
+  };
+  window.__loveVerseSyncCommand=function(command,value){
+   const v=pick();if(!v)return false;
+   try{
+    if(command==='seek')v.currentTime=Math.max(0,Number(value)||0);
+    else if(command==='play'){const p=v.play();if(p&&p.catch)p.catch(function(){});}
+    else if(command==='pause')v.pause();
+    else if(command==='rate')v.playbackRate=Number(value)||1;
+    return true;
+   }catch(e){return false;}
+  };
+  const send=function(){
+   const v=pick();
+   LoveVerseSync.postMessage(JSON.stringify({
+    ready:!!v,position:v?(Number(v.currentTime)||0):0,
+    duration:v&&Number.isFinite(v.duration)?v.duration:0,
+    playing:!!v&&!v.paused&&!v.ended
+   }));
+  };
+  window.__loveVerseSyncTimer=setInterval(send,1000);send();
+ }catch(e){}
+})();
+""";
+    try{await controller.runJavaScript(script);}catch(_){}
+  }
+
+  Future<void> _webCommand(String command,[double value=0]) async {
+    if(!_webReady||_web==null)return;
+    try{await _web!.runJavaScript("window.__loveVerseSyncCommand&&window.__loveVerseSyncCommand('$command',\${value.toString()});");}catch(_){}
   }
 
   double _targetPosition(Map<String, dynamic> data) {
