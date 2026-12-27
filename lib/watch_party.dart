@@ -486,6 +486,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             if(!mounted)return;
             setState(()=>_webReady=true);
             await _installWebVideoBridge();
+            _syncTimer??=Timer.periodic(const Duration(seconds:4),(_)=>_publishCurrentPosition());
             if(mounted)await _applyRemoteState(data);
           },
           onWebResourceError:(error){
@@ -1121,7 +1122,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                           )),
                           if (_room['sourceType']=='web'&&_webVideoDetected)
                             Positioned(left:12,right:12,bottom:8,child:Column(mainAxisSize:MainAxisSize.min,children:[
-                              Slider(value:_webDuration>0?_webPosition.clamp(0,_webDuration):0,min:0,max:_webDuration>0?_webDuration:1,onChanged:_webDuration>0?(v)=>_webCommand('seek',v):null,onChangeEnd:(v)=>_publish(_room['status']=='playing'?'playing':'paused')),
+                              Slider(value:_webDuration>0?_webPosition.clamp(0,_webDuration).toDouble():0,min:0,max:_webDuration>0?_webDuration:1,onChanged:_webDuration>0?(v)=>_webCommand('seek',v):null,onChangeEnd:(v)=>_publish(_room['status']=='playing'?'playing':'paused')),
                               IconButton.filledTonal(onPressed:_togglePlayback,icon:Icon(_webIsPlaying?Icons.pause_rounded:Icons.play_arrow_rounded)),
                             ])),
                           if (_video?.value.isInitialized == true)
