@@ -320,6 +320,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Timer? _playerControlsTimer;
   bool _showPlayerControls = true;
   String? _loadedUrl;
+  String? _loadedResolvedUrl;
   String? _error;
   bool _applyingRemote = false;
   bool _busy = false;
@@ -395,7 +396,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         return;
       }
       final updated = snap.data()!;
-      final changed = updated['url'] != _loadedUrl;
+      final changed = updated['url'] != _loadedUrl || (updated['resolvedStreamUrl'] ?? '') != (_loadedResolvedUrl ?? '');
       if (mounted) setState(() { _room = updated; _error = null; });
       if (changed) { _setupPlayer(updated); } else { _applyRemoteState(updated); }
     }, onError: (_) {
@@ -421,7 +422,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         if (mounted) setState(() => _error = 'الغرفة مغلقة.');
         return;
       }
-      final changed = latest['url'] != _loadedUrl;
+      final changed = latest['url'] != _loadedUrl || (latest['resolvedStreamUrl'] ?? '') != (_loadedResolvedUrl ?? '');
       if (mounted) setState(() { _room = latest; _error = null; });
       if (changed) { await _setupPlayer(latest); } else { await _applyRemoteState(latest); }
       _attachRoomListener();
@@ -455,12 +456,44 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     _youtube = null; _video = null; _web=null; _webReady=false; _webVideoDetected=false; _webIsPlaying=false; _webPosition=0; _webDuration=0;
     final url = data['url'] as String? ?? '';
     _loadedUrl = url;
+    final resolvedStreamUrl = (data['resolvedStreamUrl'] ?? '').toString().trim();
+    _loadedResolvedUrl = resolvedStreamUrl;
     _selectedQuality = (data['selectedQuality'] ?? 'تلقائي').toString();
     _playbackSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
     _qualityOptions = <Map<String, String>>[];
     final master = (data['masterUrl'] ?? url).toString();
     if (data['sourceType'] == 'direct' && master.toLowerCase().contains('.m3u8')) {
       _qualityOptions = await _discoverHlsQualities(master);
+    }
+    if (data['sourceType'] == 'web' && resolvedStreamUrl.startsWith('http')) {
+      // Prefer Flutter's native video surface when the page exposes a normal
+      // HTTP(S) media URL. This avoids the common Android WebView black-frame
+      // issue where audio plays but the embedded video surface stays black.
+      try {
+        final mediaUri=Uri.tryParse(resolvedStreamUrl);
+        if(mediaUri!=null&&mediaUri.hasAuthority&&
+          (mediaUri.scheme=='http'||mediaUri.scheme=='https')) {
+          final referer=(data['streamReferer']??url).toString();
+          final native=VideoPlayerController.networkUrl(mediaUri,
+            httpHeaders:referer.isNotEmpty?{'Referer':referer}:const {});
+          _video=native;
+          await native.initialize().timeout(const Duration(seconds:35));
+          await native.setLooping(false);
+          final speed=(data['playbackSpeed'] as num?)?.toDouble()??1.0;
+          await native.setPlaybackSpeed(speed);
+          _playbackSpeed=speed;
+          if(!mounted)return;
+          setState(()=>_error=null);
+          await _applyRemoteState(data);
+          _syncTimer=Timer.periodic(const Duration(seconds:4),(_)=>_publishCurrentPosition());
+          return;
+        }
+      } catch (_) {
+        await _video?.dispose();
+        _video=null;
+        // The native engine could not access this URL (for example it needs
+        // page cookies); fall through to the embedded WebView engine.
+      }
     }
     if (data['sourceType'] == 'web') {
       try {
@@ -477,6 +510,17 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             final changed=playing!=_webIsPlaying;
             final shouldRefresh=detected!=_webVideoDetected||changed||(_webPosition-position).abs()>1;
             _webVideoDetected=detected;_webIsPlaying=playing;_webPosition=position;_webDuration=duration;
+            final extracted=(payload['src']??'').toString().trim();
+            final parsed=Uri.tryParse(extracted);
+            if(_isHost&&parsed!=null&&parsed.hasAuthority&&
+              (parsed.scheme=='http'||parsed.scheme=='https')&&
+              extracted!=_loadedResolvedUrl){
+              _loadedResolvedUrl=extracted;
+              _watchDb.collection('watchRooms').doc(widget.roomId).update({
+                'resolvedStreamUrl':extracted,
+                'streamReferer':(payload['page']??url).toString(),
+              }).catchError((_) {});
+            }
             if(shouldRefresh&&mounted)setState((){});
             if(changed&&_isHost&&!_applyingRemote)_publish(playing?'playing':'paused');
           }catch(_){}
@@ -590,7 +634,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
    LoveVerseSync.postMessage(JSON.stringify({
     ready:!!v,position:v?(Number(v.currentTime)||0):0,
     duration:v&&Number.isFinite(v.duration)?v.duration:0,
-    playing:!!v&&!v.paused&&!v.ended
+    playing:!!v&&!v.paused&&!v.ended,
+    src:v?(v.currentSrc||v.src||''):'',page:location.href
    }));
   };
   window.__loveVerseSyncTimer=setInterval(send,1000);send();
