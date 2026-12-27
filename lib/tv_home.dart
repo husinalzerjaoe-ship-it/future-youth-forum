@@ -8,6 +8,7 @@ import 'match_center.dart';
 import 'cinema_v68.dart';
 import 'iptv_center.dart';
 import 'tv_diagnostics.dart';
+import 'repository_hub.dart';
 
 const _bg = Color(0xFF070611);
 const _purple = Color(0xFF783BFA);
@@ -33,6 +34,8 @@ class LoveVerseTvHomePage extends StatelessWidget {
           const Color(0xFF9B35F5), cinema),
       _TvDestination('مركز الألعاب', 'ألعاب وتحديات متنوعة', Icons.sports_esports_rounded,
           const Color(0xFF8136D9), const GameCenterPage()),
+      _TvDestination('مستودعات الأفلام', 'مصادر أفلامك وتشغيل مباشر بدون مزامنة', Icons.video_library_rounded,
+          const Color(0xFF6842A8), const RepositoryHubPage(tvMode: true)),
       _TvDestination('عالم كرة القدم', 'مصادر رسمية ونتائج ومصادرك الخاصة', Icons.sports_soccer_rounded,
           const Color(0xFF16834A), const TvFootballCenterPage()),
       _TvDestination('التلفزيون و IPTV', 'قنواتك وقوائم M3U وM3U8', Icons.live_tv_rounded,
@@ -71,6 +74,8 @@ class LoveVerseTvHomePage extends StatelessWidget {
                         onTap: () => _open(context, cinema)),
                       _SideItem(icon: Icons.sports_esports_rounded, title: 'الألعاب',
                         onTap: () => _open(context, const GameCenterPage())),
+                      _SideItem(icon: Icons.video_library_rounded, title: 'مستودعات الأفلام',
+                        onTap: () => _open(context, const RepositoryHubPage(tvMode: true))),
                       _SideItem(icon: Icons.sports_soccer_rounded, title: 'عالم كرة القدم',
                         onTap: () => _open(context, const TvFootballCenterPage())),
                       _SideItem(icon: Icons.live_tv_rounded, title: 'التلفزيون و IPTV',
