@@ -844,6 +844,38 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     final uri = Uri.tryParse(_room['url'] as String? ?? '');
     if (uri != null && uri.hasScheme) await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
+
+  Future<void> _openRoomWebsiteInside() async {
+    final raw=(_room['url']??'').toString().trim();
+    final uri=Uri.tryParse(raw);
+    if(uri==null||!uri.hasAuthority||!['http','https'].contains(uri.scheme))return;
+    try{
+      _syncTimer?.cancel();
+      await _video?.dispose();
+      _video=null;
+      _youtube?.close();
+      _youtube=null;
+      _isYoutube=false;
+      final controller=WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0xFF080808))
+        ..setNavigationDelegate(NavigationDelegate(
+          onPageStarted:(_){if(mounted)setState(()=>_error=null);},
+          onWebResourceError:(e){
+            if(mounted)setState(()=>_error='تعذر فتح صفحة السيرفر: ${e.description}');
+          },
+        ));
+      _web=controller;
+      _webReady=false;
+      if(mounted)setState((){
+        _room={..._room,'sourceType':'web'};
+        _error=null;
+      });
+      await controller.loadRequest(uri);
+    }catch(e){
+      if(mounted)setState(()=>_error='تعذر فتح صفحة السيرفر داخل التطبيق: $e');
+    }
+  }
   Future<List<Map<String, String>>> _discoverHlsQualities(String rawUrl) async {
     try {
       final uri = Uri.parse(rawUrl);
@@ -1116,16 +1148,11 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(_error!),
-              TextButton.icon(onPressed: _recoverRoomConnection, icon: const Icon(Icons.refresh), label: const Text('إعادة الاتصال')),
-              if (_isYoutube && (_room['url'] as String? ?? '').isNotEmpty)
-                Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
-                  onPressed: () async {
-                    final uri = Uri.tryParse(_room['url'] as String? ?? '');
-                    if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  },
-                  icon: const Icon(Icons.open_in_new),
-                  label: const Text('فتح المقطع في تطبيق YouTube'),
-                )),
+              Wrap(spacing:8,runSpacing:6,children:[
+                OutlinedButton.icon(onPressed:_recoverRoomConnection,icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة')),
+                OutlinedButton.icon(onPressed:_openRoomWebsiteInside,icon:const Icon(Icons.web),label:const Text('جرّب فتحه داخل صفحة السيرفر')),
+                OutlinedButton.icon(onPressed:_openRoomWebsite,icon:const Icon(Icons.open_in_new),label:Text(_isYoutube?'فتح في تطبيق YouTube':'فتح في متصفح خارجي')),
+              ]),
             ],
           )),
         ),
