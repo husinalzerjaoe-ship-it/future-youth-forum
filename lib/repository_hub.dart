@@ -746,7 +746,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
         if(!mounted||mode==null)return;
         if(mode=='sync'){
           Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(
-            initialUrl:chosen,initialName:'${item.title} • ${episode.title}',
+            initialUrl:chosen,initialName:'${widget.item.title} • ${episode.title}',
             cinemaMode:true,
             forceDirect:UniversalMediaLink.classify(chosen)==MediaLinkKind.direct)));
         }else{
