@@ -237,7 +237,7 @@ class Anime3rbAdapter {
 
   static String? _attr(String tag, String name) {
     final pattern = RegExp(
-      '(?:^|\s)${RegExp.escape(name)}\s*=\s*["\x27]([^"\x27]*)["\x27]',
+      '(?:^|\\s)${RegExp.escape(name)}\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]',
       caseSensitive: false,
     );
     return pattern.firstMatch(tag)?.group(1);
