@@ -474,6 +474,12 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   String _query='';
   String _sourceQuery='';
   final Map<String,DateTime> _lastChecked=<String,DateTime>{};
+  final Set<String> _favorites=<String>{};
+  final Set<String> _watchlist=<String>{};
+  final Map<String,int> _ratings=<String,int>{};
+  final List<String> _searchHistory=<String>[];
+  String _sortMode='source';
+  bool _favoritesOnly=false;
   Timer? _searchDebounce;
   final Set<String> _refreshingSources=<String>{};
   String _category='الكل';
@@ -481,7 +487,50 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   bool loading=true,_loadingMore=false;
   String get title=>widget.kind==RepositoryKind.movies?'مستودعات الأفلام والمسلسلات':'مستودعات المانجا';
 
-  @override void initState(){super.initState();_scroll.addListener(_onScroll);_loadHidden();_load();}
+  @override void initState(){super.initState();_scroll.addListener(_onScroll);_loadHidden();_loadPersonalLibrary();_load();}
+  Future<void> _loadPersonalLibrary() async {
+    final p=await SharedPreferences.getInstance();
+    if(!mounted)return;
+    setState((){
+      _favorites.addAll(p.getStringList('loveverse_repo_favorites_v1')??const <String>[]);
+      _watchlist.addAll(p.getStringList('loveverse_repo_watchlist_v1')??const <String>[]);
+      _searchHistory.addAll(p.getStringList('loveverse_repo_search_history_v1')??const <String>[]);
+      final raw=p.getString('loveverse_repo_ratings_v1');
+      if(raw!=null){try{final m=jsonDecode(raw);if(m is Map){for(final e in m.entries){final n=e.value;if(n is num)_ratings[e.key]=n.toInt();}}}catch(_){}}
+    });
+  }
+  Future<void> _persistPersonalLibrary() async {
+    final p=await SharedPreferences.getInstance();
+    await p.setStringList('loveverse_repo_favorites_v1',_favorites.toList());
+    await p.setStringList('loveverse_repo_watchlist_v1',_watchlist.toList());
+    await p.setStringList('loveverse_repo_search_history_v1',_searchHistory.take(30).toList());
+    await p.setString('loveverse_repo_ratings_v1',jsonEncode(_ratings));
+  }
+  Future<void> _togglePersonal(Set<String> target,String key,String storage) async {
+    setState(()=>target.contains(key)?target.remove(key):target.add(key));
+    await _persistPersonalLibrary();
+  }
+  Future<void> _recordSearch(String value) async {
+    final v=value.trim();if(v.length<2)return;
+    _searchHistory.remove(v);_searchHistory.insert(0,v);
+    await _persistPersonalLibrary();
+  }
+  Future<void> _showPersonalLibrary() async {
+    final fav=_favorites.toList(),later=_watchlist.toList(),history=_searchHistory.toList();
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(sheet)=>Directionality(
+      textDirection:TextDirection.rtl,child:SafeArea(child:Padding(padding:const EdgeInsets.all(16),child:Column(
+        mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('مكتبتي الشخصية',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),
+          Text('المفضلة: ${fav.length} • شاهد لاحقاً: ${later.length} • عمليات البحث: ${history.length}'),
+          const Divider(),
+          const Text('آخر عمليات البحث',style:TextStyle(fontWeight:FontWeight.bold)),
+          if(history.isEmpty)const Text('لا يوجد سجل بحث بعد'),
+          ...history.take(8).map((q)=>ListTile(dense:true,leading:const Icon(Icons.history),title:Text(q),onTap:(){Navigator.pop(sheet);_search.text=q;setState(()=>_query=q);})),
+          Align(alignment:Alignment.centerLeft,child:TextButton(onPressed:()async{_searchHistory.clear();await _persistPersonalLibrary();if(sheet.mounted)Navigator.pop(sheet);if(mounted)setState((){});},child:const Text('مسح سجل البحث'))),
+        ],
+      )))));
+  }
   Future<void> _loadHidden() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>_hiddenItems.addAll(p.getStringList('loveverse_hidden_repo_items_v1')??const <String>[])); }
   String _itemKey(RepoItem e)=>'${e.title}|${e.pageUrl}|${e.streamUrl}|${e.streamApiUrl}';
   Future<void> _hideItem(RepoItem e) async { _hiddenItems.add(_itemKey(e)); final p=await SharedPreferences.getInstance(); await p.setStringList('loveverse_hidden_repo_items_v1',_hiddenItems.toList()); if(mounted)setState((){}); }
@@ -673,6 +722,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
           IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
+          IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
           IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
         ]),
         floatingActionButton:FloatingActionButton.extended(
@@ -700,14 +750,23 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                   ]))),
                   TextField(onChanged:(value)=>setState(()=>_sourceQuery=value.trim()),decoration:const InputDecoration(prefixIcon:Icon(Icons.dns_outlined),hintText:'ابحث باسم المستودع أو رابطه')),
                   const SizedBox(height:8),
-                  TextField(controller:_search,onChanged:(value){_searchDebounce?.cancel();_searchDebounce=Timer(const Duration(milliseconds:250),(){if(mounted)setState(()=>_query=value.trim().toLowerCase());});},decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث عن فيلم أو مسلسل أو أنمي')),
-                  if(widget.kind==RepositoryKind.movies)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Wrap(spacing:6,children:categories.map((c)=>ChoiceChip(label:Text(c),selected:_category==c,onSelected:(_)=>setState(()=>_category=c))).toList())),
+                  TextField(controller:_search,onChanged:(value){_searchDebounce?.cancel();_searchDebounce=Timer(const Duration(milliseconds:250),(){if(mounted){setState(()=>_query=value.trim().toLowerCase());_recordSearch(value);}});},decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث عن فيلم أو مسلسل أو أنمي')),
+                  if(widget.kind==RepositoryKind.movies)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Wrap(spacing:6,runSpacing:5,children:categories.map((c)=>ChoiceChip(label:Text(c),selected:_category==c,onSelected:(_)=>setState(()=>_category=c))).toList())),
+                  Wrap(spacing:8,runSpacing:6,children:[
+                    FilterChip(label:const Text('المفضلة فقط'),selected:_favoritesOnly,onSelected:(v)=>setState(()=>_favoritesOnly=v),avatar:const Icon(Icons.favorite,size:16)),
+                    ChoiceChip(label:const Text('ترتيب المستودعات'),selected:_sortMode=='source',onSelected:(_)=>setState(()=>_sortMode='source')),
+                    ChoiceChip(label:const Text('الأعلى تقييماً'),selected:_sortMode=='rating',onSelected:(_)=>setState(()=>_sortMode='rating')),
+                    ChoiceChip(label:const Text('أبجدياً'),selected:_sortMode=='alpha',onSelected:(_)=>setState(()=>_sortMode='alpha')),
+                  ]),
                   if(errors.containsKey('shared'))Padding(
                     padding:const EdgeInsets.all(8),child:Text(errors['shared']!,style:const TextStyle(color:Colors.orangeAccent))),
                   ...filteredSources.map((source){
                     final list=items[source.id]??const <RepoItem>[];
                     final visible=(_visibleCounts[source.id]??20).clamp(0,list.length);
-                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&_repoCategoryMatches(e,_category)).take(visible).toList(growable:false);
+                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&_repoCategoryMatches(e,_category)&&(!_favoritesOnly||_favorites.contains(_itemKey(e)))).toList();
+                    if(_sortMode=='rating')queryItems.sort((a,b)=>(_ratings[_itemKey(b)]??0).compareTo(_ratings[_itemKey(a)]??0));
+                    if(_sortMode=='alpha')queryItems.sort((a,b)=>a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+                    final displayItems=queryItems.take(visible).toList(growable:false);
                     final mangaItems=list.where((e)=>_repoMatches(e,query)).take(visible).toList(growable:false);
                     final error=errors[source.id];
                     return Card(
@@ -732,19 +791,38 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                             GridView.builder(
                               shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
                               padding:const EdgeInsets.fromLTRB(10,4,10,14),
-                              itemCount:queryItems.length,
+                              itemCount:displayItems.length,
                               gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount:2,childAspectRatio:.57,crossAxisSpacing:12,mainAxisSpacing:14),
                               itemBuilder:(context,index){
-                                final item=queryItems[index];
+                                final item=displayItems[index];
+                                final key=_itemKey(item);
                                 return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(
-                                  onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:item,tvMode:widget.tvMode))),
+                                  onTap:()async{
+                                    await showModalBottomSheet<void>(context:context,showDragHandle:true,builder:(sheet)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Wrap(children:[
+                                      ListTile(title:Text(item.title,style:const TextStyle(fontWeight:FontWeight.bold))),
+                                      ListTile(leading:Icon(_favorites.contains(key)?Icons.favorite:Icons.favorite_border),title:Text(_favorites.contains(key)?'إزالة من المفضلة':'إضافة للمفضلة'),onTap:(){Navigator.pop(sheet);_togglePersonal(_favorites,key,'favorites');}),
+                                      ListTile(leading:Icon(_watchlist.contains(key)?Icons.bookmark:Icons.bookmark_add_outlined),title:Text(_watchlist.contains(key)?'إزالة من شاهد لاحقاً':'إضافة إلى شاهد لاحقاً'),onTap:(){Navigator.pop(sheet);_togglePersonal(_watchlist,key,'watchlist');}),
+                                      ListTile(leading:const Icon(Icons.star_rate),title:const Text('قيّم هذا العمل'),subtitle:Row(children:List.generate(5,(i)=>IconButton(onPressed:(){setState(()=>_ratings[key]=i+1);_persistPersonalLibrary();Navigator.pop(sheet);},icon:Icon(Icons.star,color:i<(_ratings[key]??0)?Colors.amber:Colors.white38))))),
+                                      ListTile(leading:const Icon(Icons.info_outline),title:const Text('التفاصيل والتشغيل'),onTap:(){Navigator.pop(sheet);Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:item,tvMode:widget.tvMode)));}),
+                                    ]))));
+                                  },
                                   child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                                     Expanded(child:Stack(fit:StackFit.expand,children:[
                                       item.poster.startsWith('http')
                                         ? Image.network(item.poster,cacheWidth:480,fit:BoxFit.cover,
                                             errorBuilder:(_,__,___)=>const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent)))
                                         : const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent)),
+                                      Positioned(top:6,left:6,child:Material(color:Colors.black87,shape:const CircleBorder(),child:IconButton(
+                                        visualDensity:VisualDensity.compact,iconSize:19,
+                                        onPressed:()=>_togglePersonal(_favorites,key,'favorites'),
+                                        icon:Icon(_favorites.contains(key)?Icons.favorite:Icons.favorite_border,color:_favorites.contains(key)?Colors.pinkAccent:Colors.white),
+                                      ))),
+                                      Positioned(top:6,right:6,child:Material(color:Colors.black87,shape:const CircleBorder(),child:IconButton(
+                                        visualDensity:VisualDensity.compact,iconSize:19,
+                                        onPressed:()=>_togglePersonal(_watchlist,key,'watchlist'),
+                                        icon:Icon(_watchlist.contains(key)?Icons.bookmark:Icons.bookmark_add_outlined,color:_watchlist.contains(key)?Colors.amber:Colors.white),
+                                      ))),
                                       Positioned(bottom:8,left:8,child:Container(
                                         padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(30)),
                                         child:const Icon(Icons.play_arrow,color:Colors.white,size:20))),
@@ -752,6 +830,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                                     Padding(padding:const EdgeInsets.fromLTRB(9,8,9,10),child:Column(
                                       crossAxisAlignment:CrossAxisAlignment.start,children:[
                                         Row(children:[Expanded(child:Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:14))),PopupMenuButton<String>(tooltip:'إدارة العنوان',onSelected:(v){if(v=='hide')_hideItem(item);},itemBuilder:(_)=>const [PopupMenuItem(value:'hide',child:Text('إخفاء هذا العنوان من مكتبتي'))])]),
+                                        if((_ratings[key]??0)>0)Padding(padding:const EdgeInsets.only(top:3),child:Text('تقييمك: ${'★'*(_ratings[key]??0)}',style:const TextStyle(color:Colors.amber,fontSize:11))),
                                         if(item.description.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),
                                           child:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white60))),
                                       ])),
