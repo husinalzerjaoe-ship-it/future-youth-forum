@@ -15,12 +15,12 @@ enum RepositoryKind { movies, manga }
 const _repoAccent = Color(0xFFB68CFF);
 bool _httpUrl(String s) { final u=Uri.tryParse(s.trim()); return u!=null && (u.scheme=='http'||u.scheme=='https') && u.host.isNotEmpty; }
 String _normalizeRepoSearch(String value) => value.toLowerCase()
-    .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670\\u0640]'), '')
+    .replaceAll(RegExp('[ًٌٍَُِّْٰـ]'), '')
     .replaceAll(RegExp(r'[أإآ]'), 'ا').replaceAll('ى','ي').replaceAll('ة','ه');
 bool _repoMatches(RepoItem item,String query) {
   if(query.isEmpty)return true;
   final haystack=_normalizeRepoSearch('${item.title} ${item.description} ${item.category}');
-  return _normalizeRepoSearch(query).split(RegExp(r'\\s+')).where((x)=>x.isNotEmpty).every(haystack.contains);
+  return _normalizeRepoSearch(query).split(RegExp(r'\s+')).where((x)=>x.isNotEmpty).every(haystack.contains);
 }
 String _inferRepoCategory(String value) {
   final v=value.toLowerCase();
