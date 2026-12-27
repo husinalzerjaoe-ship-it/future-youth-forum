@@ -415,15 +415,19 @@ class RepositoryStore {
       final type=(catalog['type']??'').toString();
       final id=(catalog['id']??'').toString();
       final catalogName=(catalog['name']??id).toString();
-      // HentaiStream declares its catalog type as `hentai` (not `movie`/`series`).
-      // Keep the provider's native type in every catalog/meta/stream URL.
-      if(!const {'movie','series','hentai'}.contains(type) || id.isEmpty) return <RepoItem>[];
+      // Add-ons may expose provider-defined types such as anime, tv, channel,
+      // or hentai. Preserve the native type, but constrain both path segments
+      // so a malformed manifest cannot inject URL path components.
+      if(!StremioAddonManifest.isSafeResourceSegment(type) ||
+          !StremioAddonManifest.isSafeResourceSegment(id)) return <RepoItem>[];
       final extra=(catalog['extra'] is List?(catalog['extra'] as List).whereType<Map>().map((e)=>(e['name']??'').toString()).toSet():<String>{});
       final pathParts=<String>[];
       if(searchQuery.trim().isNotEmpty&&extra.contains('search')) pathParts.add('search=${Uri.encodeComponent(searchQuery.trim())}');
       if(skip>0&&extra.contains('skip')) pathParts.add('skip=$skip');
       final suffix=pathParts.isEmpty?'':'/'+pathParts.join('/');
-      final endpoint=base.resolve('catalog/$type/$id$suffix.json');
+      final safeType=Uri.encodeComponent(type);
+      final safeId=Uri.encodeComponent(id);
+      final endpoint=base.resolve('catalog/$safeType/$safeId$suffix.json');
       try {
         final response=await http.get(endpoint,headers:const {
           'Accept':'application/json',
@@ -446,8 +450,10 @@ class RepositoryStore {
           final episodeType=(m['type']??'').toString().toLowerCase()=='episode';
           final isEpisode=groupKey.isNotEmpty&&(season.isNotEmpty||episode.isNotEmpty||episodeType);
           final title=isEpisode&&groupTitle.isNotEmpty?groupTitle:rawTitle;
-          final metaUrl=base.resolve('meta/$type/$metaId.json').toString();
-          final streamUrl=base.resolve('stream/$type/$metaId.json').toString();
+          if(!StremioAddonManifest.isSafeResourceSegment(metaId)) return null;
+          final safeMetaId=Uri.encodeComponent(metaId);
+          final metaUrl=base.resolve('meta/$safeType/$safeMetaId.json').toString();
+          final streamUrl=base.resolve('stream/$safeType/$safeMetaId.json').toString();
           final genres=(m['genres'] is List?(m['genres'] as List).join(' '):(m['genres']??'').toString());
           final language=(m['language']??m['lang']??'').toString();
           final country=(m['country'] is List?(m['country'] as List).join(' '):(m['country']??'').toString());
@@ -466,7 +472,7 @@ class RepositoryStore {
             seriesGroupId:isEpisode?groupKey:'',
             episodeLabel:isEpisode?episodeLabel:'',
           );
-        }).toList();
+        }).whereType<RepoItem>().toList();
       } catch (_) { return <RepoItem>[]; }
     }).toList();
     final groups=await Future.wait(requests);
