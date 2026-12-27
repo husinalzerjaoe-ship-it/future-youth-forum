@@ -133,6 +133,64 @@ class _VlcMediaEnginePageState extends State<VlcMediaEnginePage> {
     }
   }
 
+  Future<void> _addNetworkAudio() async {
+    final input = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (dialog) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إضافة مسار صوت من رابط'),
+          content: TextField(
+            controller: input,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              hintText: 'https://example.com/audio.m4a',
+              labelText: 'رابط ملف الصوت',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, input.text.trim()),
+              child: const Text('إضافة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    input.dispose();
+    if (url == null || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !const ['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('رابط المسار الصوتي غير صالح.')),
+        );
+      }
+      return;
+    }
+    try {
+      await _controller.addAudioFromNetwork(uri.toString(), isSelected: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تمت إضافة المسار الصوتي.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذرت إضافة المسار الصوتي: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _addNetworkSubtitle() async {
     final input = TextEditingController();
     final url = await showDialog<String>(
@@ -328,6 +386,12 @@ class _VlcMediaEnginePageState extends State<VlcMediaEnginePage> {
                           color: Colors.white,
                           onPressed: _addNetworkSubtitle,
                           icon: const Icon(Icons.add_to_queue),
+                        ),
+                        IconButton(
+                          tooltip: 'إضافة مسار صوت من رابط',
+                          color: Colors.white,
+                          onPressed: _addNetworkAudio,
+                          icon: const Icon(Icons.library_music),
                         ),
                       ],
                     ),
