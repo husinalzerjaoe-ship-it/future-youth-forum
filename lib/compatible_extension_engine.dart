@@ -221,11 +221,11 @@ class Anime3rbAdapter {
       .replaceAll('&#39;', "'")
       .replaceAll('&quot;', '"')
       .replaceAll('&nbsp;', ' ')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
   static String _absolute(Uri base, String raw) {
-    final value = raw.trim().replaceAll(r'\\/', '/').replaceAll('&amp;', '&');
+    final value = raw.trim().replaceAll(r'\/', '/').replaceAll('&amp;', '&');
     if (value.isEmpty) return '';
     final parsed = Uri.tryParse(value);
     if (parsed == null) return '';
@@ -237,7 +237,7 @@ class Anime3rbAdapter {
 
   static String? _attr(String tag, String name) {
     final pattern = RegExp(
-      '(?:^|\\s)${RegExp.escape(name)}\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]',
+      '(?:^|\s)${RegExp.escape(name)}\s*=\s*["\x27]([^"\x27]*)["\x27]',
       caseSensitive: false,
     );
     return pattern.firstMatch(tag)?.group(1);
@@ -246,23 +246,23 @@ class Anime3rbAdapter {
   static List<Anime3rbTitle> parseHome(String html, Uri base) {
     final out = <Anime3rbTitle>[];
     final seen = <String>{};
-    final anchors = RegExp(r'<a\\b[^>]*>.*?</a>', caseSensitive: false, dotAll: true);
+    final anchors = RegExp(r'<a\b[^>]*>.*?</a>', caseSensitive: false, dotAll: true);
     for (final match in anchors.allMatches(html)) {
       final block = match.group(0)!;
-      final openTag = RegExp(r'^<a\\b[^>]*>', caseSensitive: false)
+      final openTag = RegExp(r'^<a\b[^>]*>', caseSensitive: false)
           .firstMatch(block)?.group(0) ?? '';
       final classes = (_attr(openTag, 'class') ?? '').toLowerCase();
-      if (!classes.split(RegExp(r'\\s+')).contains('video-card')) continue;
+      if (!classes.split(RegExp(r'\s+')).contains('video-card')) continue;
       final url = _absolute(base, _attr(openTag, 'href') ?? '');
       if (url.isEmpty || !seen.add(url)) continue;
-      final titleTag = RegExp(r'<h3\\b[^>]*>(.*?)</h3>', caseSensitive: false, dotAll: true)
+      final titleTag = RegExp(r'<h3\b[^>]*>(.*?)</h3>', caseSensitive: false, dotAll: true)
           .firstMatch(block)?.group(1) ?? '';
       final title = _clean(titleTag);
       if (title.isEmpty) continue;
-      final imgTag = RegExp(r'<img\\b[^>]*>', caseSensitive: false)
+      final imgTag = RegExp(r'<img\b[^>]*>', caseSensitive: false)
           .firstMatch(block)?.group(0) ?? '';
       final poster = _absolute(base, _attr(imgTag, 'src') ?? _attr(imgTag, 'data-src') ?? '');
-      final episodeTag = RegExp(r'<p\\b[^>]*class=["\\x27][^"\\x27]*number[^"\\x27]*["\\x27][^>]*>(.*?)</p>',
+      final episodeTag = RegExp(r'<p\b[^>]*class=["\x27][^"\x27]*number[^"\x27]*["\x27][^>]*>(.*?)</p>',
           caseSensitive: false, dotAll: true).firstMatch(block)?.group(1) ?? '';
       out.add(Anime3rbTitle(title: title, url: url, poster: poster,
           latestEpisode: _clean(episodeTag)));
@@ -273,40 +273,35 @@ class Anime3rbAdapter {
   static List<Anime3rbEpisode> parseEpisodes(String html, Uri base) {
     final out = <Anime3rbEpisode>[];
     final seen = <String>{};
-    final anchors = RegExp(r'<a\\b[^>]*>.*?</a>', caseSensitive: false, dotAll: true);
+    final anchors = RegExp(r'<a\b[^>]*>.*?</a>', caseSensitive: false, dotAll: true);
     for (final match in anchors.allMatches(html)) {
       final block = match.group(0)!;
-      final openTag = RegExp(r'^<a\\b[^>]*>', caseSensitive: false)
+      final openTag = RegExp(r'^<a\b[^>]*>', caseSensitive: false)
           .firstMatch(block)?.group(0) ?? '';
-      final classes = (_attr(openTag, 'class') ?? '').toLowerCase();
-      if (!classes.split(RegExp(r'\\s+')).contains('')) {
-        // Episode cards are identified by their containing video-list class
-        // in the surrounding document; the URL/title checks below are strict.
-      }
       final url = _absolute(base, _attr(openTag, 'href') ?? '');
       if (url.isEmpty || !seen.add(url)) continue;
-      final videoData = RegExp(r'<[^>]*class=["\\x27][^"\\x27]*video-data[^"\\x27]*["\\x27][^>]*>(.*?)</[^>]+>',
+      final videoData = RegExp(r'<[^>]*class=["\x27][^"\x27]*video-data[^"\x27]*["\x27][^>]*>(.*?)</[^>]+>',
           caseSensitive: false, dotAll: true).firstMatch(block)?.group(1) ?? block;
-      final parts = RegExp(r'<(?:span|p|div)\\b[^>]*>(.*?)</(?:span|p|div)>',
+      final parts = RegExp(r'<(?:span|p|div)\b[^>]*>(.*?)</(?:span|p|div)>',
           caseSensitive: false, dotAll: true).allMatches(videoData)
           .map((m) => _clean(m.group(1) ?? '')).where((x) => x.isNotEmpty).toList();
       final text = _clean(block);
       final numberText = parts.isNotEmpty ? parts.first : text;
       final number = int.tryParse(numberText.replaceAll(RegExp(r'[^0-9]'), ''));
       final title = parts.length > 1 ? parts[1] : (numberText.isNotEmpty ? numberText : 'حلقة');
-      final imgTag = RegExp(r'<img\\b[^>]*>', caseSensitive: false)
+      final imgTag = RegExp(r'<img\b[^>]*>', caseSensitive: false)
           .firstMatch(block)?.group(0) ?? '';
       final poster = _absolute(base, _attr(imgTag, 'src') ?? _attr(imgTag, 'data-src') ?? '');
-      if (!RegExp(r'الحلقة|episode|ep|\\d', caseSensitive: false).hasMatch(text)) continue;
+      if (!RegExp(r'الحلقة|episode|ep|\d', caseSensitive: false).hasMatch(text)) continue;
       out.add(Anime3rbEpisode(title: title, url: url, number: number, poster: poster));
     }
     return out;
   }
 
   static String? parsePlayerUrl(String episodeHtml, Uri base) {
-    final normalized = episodeHtml.replaceAll(r'\\/', '/').replaceAll(r'\\u0026', '&').replaceAll('&amp;', '&');
+    final normalized = episodeHtml.replaceAll(r'\/', '/').replaceAll(r'\u0026', '&').replaceAll('&amp;', '&');
     final match = RegExp(
-      r'https?://video\\.vid3rb\\.com/player/[^"\\x27\\s<>]+',
+      r'https?://video\.vid3rb\.com/player/[^"\x27\s<>]+',
       caseSensitive: false,
     ).firstMatch(normalized);
     if (match == null) return null;
@@ -318,9 +313,9 @@ class Anime3rbAdapter {
   }
 
   static List<Anime3rbStream> parsePlayerSources(String playerHtml, Uri base) {
-    final normalized = playerHtml.replaceAll(r'\\u0026', '&').replaceAll('&amp;', '&');
+    final normalized = playerHtml.replaceAll(r'\u0026', '&').replaceAll('&amp;', '&');
     final match = RegExp(
-      r'video_sources\\s*=\\s*(\\[.*?\\])\\s*;',
+      r'video_sources\s*=\s*(\[.*?\])\s*;',
       caseSensitive: false,
       dotAll: true,
     ).firstMatch(normalized);
