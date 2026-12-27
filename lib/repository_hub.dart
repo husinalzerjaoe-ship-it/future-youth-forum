@@ -167,14 +167,20 @@ Map<String,dynamic> normalizeOpds2Publication(Map<String,dynamic> input, Uri bas
       m['poster']=image;
     }
   }
-  if(m['chapters']==null && m['readingOrder']==null) {
-    final reading= m['readingOrder'] is List ? m['readingOrder'] as List : <dynamic>[];
-    final chapterLinks=links.where((x)=>relOf(x).contains('chapter') ||
-      (x['title']??'').toString().toLowerCase().contains('chapter')).toList();
-    if(chapterLinks.isNotEmpty) {
-      m['chapters']=chapterLinks.map((x)=>{'title':x['title']??'فصل','url':hrefOf(x)}).toList();
+  if(m['chapters']==null) {
+    final reading=m['readingOrder'] is List ? m['readingOrder'] as List : <dynamic>[];
+    if(reading.isNotEmpty) {
+      m['chapters']=reading.whereType<Map>().map((x)=> {
+        'title':x['title']??x['name']??'فصل',
+        'url':hrefOf(x),
+      }).where((x)=>(x['url']??'').toString().isNotEmpty).toList();
+    } else {
+      final chapterLinks=links.where((x)=>relOf(x).contains('chapter') ||
+        (x['title']??'').toString().toLowerCase().contains('chapter')).toList();
+      if(chapterLinks.isNotEmpty) {
+        m['chapters']=chapterLinks.map((x)=>{'title':x['title']??'فصل','url':hrefOf(x)}).toList();
+      }
     }
-    if(reading.isNotEmpty)m['readingOrder']=reading;
   }
   if((m['pageUrl']??m['url']??m['link'])==null) {
     for(final link in links) {
