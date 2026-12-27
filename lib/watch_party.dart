@@ -1079,8 +1079,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             ],
           )),
         ),
-        if (_room['sourceType'] == 'web') Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [const Icon(Icons.public, size: 42), const Text('موقع مشاهدة خارجي'), const SizedBox(height: 8), const Text('افتحوا الموقع على أجهزتكم. بعض المواقع لا تسمح بالمزامنة داخل التطبيقات.'), FilledButton.icon(onPressed: _openRoomWebsite, icon: const Icon(Icons.open_in_browser), label: const Text('فتح الموقع'))]))),
-        if (_room['sourceType'] != 'web')
+        if (_room['sourceType'] == 'web' && _web != null) Card(child: Padding(padding: const EdgeInsets.all(10), child: Row(children:[Icon(_webVideoDetected?Icons.sync:Icons.public,color:_webVideoDetected?Colors.greenAccent:Colors.orangeAccent),const SizedBox(width:8),Expanded(child:Text(_webVideoDetected?'تم العثور على مشغّل فيديو HTML5 — المزامنة مفعّلة.':'نبحث عن مشغّل HTML5 داخل الموقع. إذا كان الفيديو داخل iframe محمي فقد لا يمكن التحكم به.'))]))),
+        if (_room['sourceType'] != 'web' || _web != null)
           LayoutBuilder(builder: (context, constraints) {
             final playerHeight = (MediaQuery.of(context).size.width * .68)
                 .clamp(300.0, MediaQuery.of(context).size.height * .52).toDouble();
@@ -1094,7 +1094,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                   borderRadius: BorderRadius.circular(16),
                   child: Stack(fit: StackFit.expand, children: [
                     Container(color: Colors.black,
-                      child: _youtube != null
+                      child: _room['sourceType']=='web' && _web!=null
+                        ? WebViewWidget(controller:_web!)
+                        : _youtube != null
                         ? Center(child: YoutubePlayer(controller: _youtube!, aspectRatio: 16 / 9))
                         : _video?.value.isInitialized == true
                           ? FittedBox(fit: BoxFit.contain, child: SizedBox(
@@ -1112,11 +1114,16 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                           stops: [0, .45, 1],
                         )),
                         child: Stack(children: [
-                          Positioned(top: 6, left: 6, child: IconButton.filledTonal(
+                          if(_room['sourceType']!='web') Positioned(top: 6, left: 6, child: IconButton.filledTonal(
                             onPressed: _openFullscreen,
                             tooltip: 'ملء الشاشة',
                             icon: const Icon(Icons.fullscreen, size: 27),
                           )),
+                          if (_room['sourceType']=='web'&&_webVideoDetected)
+                            Positioned(left:12,right:12,bottom:8,child:Column(mainAxisSize:MainAxisSize.min,children:[
+                              Slider(value:_webDuration>0?_webPosition.clamp(0,_webDuration):0,min:0,max:_webDuration>0?_webDuration:1,onChanged:_webDuration>0?(v)=>_webCommand('seek',v):null,onChangeEnd:(v)=>_publish(_room['status']=='playing'?'playing':'paused')),
+                              IconButton.filledTonal(onPressed:_togglePlayback,icon:Icon(_webIsPlaying?Icons.pause_rounded:Icons.play_arrow_rounded)),
+                            ])),
                           if (_video?.value.isInitialized == true)
                             Positioned(left: 12, right: 12, bottom: 8,
                               child: ValueListenableBuilder<VideoPlayerValue>(
@@ -1158,7 +1165,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                             ),
                         ]),
                       )),
-                    if (!_isHost && !_viewerPlaybackUnlocked && (_youtube != null || _video?.value.isInitialized == true))
+                    if (!_isHost && !_viewerPlaybackUnlocked && (_youtube != null || _video?.value.isInitialized == true || (_room['sourceType']=='web'&&_webReady&&_webVideoDetected)))
                       Positioned.fill(child: Material(
                         color: Colors.black54,
                         child: Center(child: FilledButton.icon(
