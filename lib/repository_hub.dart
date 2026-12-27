@@ -385,7 +385,7 @@ class RepositoryHubPage extends StatelessWidget {
     _RepoCategory(tvMode:tvMode,kind:RepositoryKind.movies,title:'مستودعات الأفلام والمسلسلات',subtitle:'أفلام • مسلسلات • أنمي • قوائم M3U',icon:Icons.movie_filter,colors:const [Color(0xFF4A2E75),Color(0xFF171A36)]),
     if(!tvMode) const SizedBox(height:14),
     if(!tvMode) _RepoCategory(tvMode:tvMode,kind:RepositoryKind.manga,title:'مستودعات المانجا',subtitle:'مانجا • مانهوا • فصول • قارئ صفحات',icon:Icons.menu_book,colors:const [Color(0xFF174E58),Color(0xFF171A36)]),
-    const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('التوافق التلقائي: JSON بصيغ متعددة، OPDS/Atom XML، وصفحات HTML التي تعرض روابط الفصول وصور الصفحات. المواقع التي تعتمد تطبيق JavaScript أو تسجيل دخول أو حماية خاصة قد تحتاج محوّلاً مخصصاً.',style:TextStyle(color:Colors.white70))))
+    const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('يدعم JSON وOPDS وHTML، وفهارس Harbor، وKeiyoushi عبر نسخة JSON من الفهرس الثنائي. تُعرض مواقع المزوّدات داخل التطبيق مع استخراج صفحات HTML المتاحة؛ الإضافات الثنائية التي تتطلب تشغيل APK/JAR أو محرك JavaScript خاص لا تُنفّذ كإضافات أصلية.',style:TextStyle(color:Colors.white70))))
   ])));
 }
 class _RepoCategory extends StatelessWidget {
@@ -504,7 +504,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         title:const Text('إضافة مستودع مشترك'),
         content:Column(mainAxisSize:MainAxisSize.min,children:[
           TextField(controller:name,decoration:const InputDecoration(labelText:'اسم المستودع')),
-          TextField(controller:url,decoration:const InputDecoration(labelText:'رابط JSON أو M3U أو صفحة فهرس'),keyboardType:TextInputType.url),
+          TextField(controller:url,decoration:const InputDecoration(labelText:'رابط JSON أو M3U أو Harbor أو فهرس مانجا'),keyboardType:TextInputType.url),
         ]),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),
