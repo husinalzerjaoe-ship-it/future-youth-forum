@@ -394,6 +394,7 @@ class StremioAddonManifest {
   /// path components. The format permits provider-defined media types, so
   /// accept safe identifiers instead of hard-coding movie/series only.
   static bool isSafeResourceSegment(String value) =>
-      RegExp(r'^[A-Za-z0-9_-]{1,64}
+      RegExp(r'^[A-Za-z0-9._:-]{1,128}
+}
 ).hasMatch(value);
 }
