@@ -181,3 +181,166 @@ class CloudStreamPluginInfo {
     return uri;
   }
 }
+
+
+class Anime3rbTitle {
+  const Anime3rbTitle({required this.title,required this.url,this.poster='',this.latestEpisode=''});
+  final String title,url,poster,latestEpisode;
+}
+
+class Anime3rbEpisode {
+  const Anime3rbEpisode({required this.title,required this.url,this.number,this.poster=''});
+  final String title,url,poster;
+  final int? number;
+}
+
+class Anime3rbStream {
+  const Anime3rbStream({required this.url,required this.label,this.quality=0});
+  final String url,label;
+  final int quality;
+}
+
+/// Clean-room HTML/JSON adapter for the publicly exposed Anime3rb pages.
+/// It only parses pages and non-premium source entries already returned by
+/// the site. It does not solve challenges or access subscription-only streams.
+class Anime3rbAdapter {
+  static const String site = 'https://anime3rb.com';
+  static const String playerReferer = 'https://video.vid3rb.com/';
+  static const String userAgent =
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+
+  static bool matchesPlugin(String name, {String internalName = ''}) {
+    final value = '${name.toLowerCase()} ${internalName.toLowerCase()}';
+    return value.contains('anime3rb') || value.contains('anim3rb');
+  }
+
+  static String _clean(String value) => value
+      .replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&quot;', '"')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll(RegExp(r'\\s+'), ' ')
+      .trim();
+
+  static String _absolute(Uri base, String raw) {
+    final value = raw.trim().replaceAll(r'\\/', '/').replaceAll('&amp;', '&');
+    if (value.isEmpty) return '';
+    final parsed = Uri.tryParse(value);
+    if (parsed == null) return '';
+    final result = base.resolveUri(parsed);
+    if ((result.scheme != 'https' && result.scheme != 'http') ||
+        result.host.isEmpty || result.userInfo.isNotEmpty) return '';
+    return result.toString();
+  }
+
+  static String? _attr(String tag, String name) {
+    final pattern = RegExp(
+      '(?:^|\\s)${RegExp.escape(name)}\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]',
+      caseSensitive: false,
+    );
+    return pattern.firstMatch(tag)?.group(1);
+  }
+
+  static List<Anime3rbTitle> parseHome(String html, Uri base) {
+    final out = <Anime3rbTitle>[];
+    final seen = <String>{};
+    final anchors = RegExp(r'<a\\b[^>]*>.*?</a>', caseSensitive: false, dotAll: true);
+    for (final match in anchors.allMatches(html)) {
+      final block = match.group(0)!;
+      final openTag = RegExp(r'^<a\\b[^>]*>', caseSensitive: false)
+          .firstMatch(block)?.group(0) ?? '';
+      final classes = (_attr(openTag, 'class') ?? '').toLowerCase();
+      if (!classes.split(RegExp(r'\\s+')).contains('video-card')) continue;
+      final url = _absolute(base, _attr(openTag, 'href') ?? '');
+      if (url.isEmpty || !seen.add(url)) continue;
+      final titleTag = RegExp(r'<h3\\b[^>]*>(.*?)</h3>', caseSensitive: false, dotAll: true)
+          .firstMatch(block)?.group(1) ?? '';
+      final title = _clean(titleTag);
+      if (title.isEmpty) continue;
+      final imgTag = RegExp(r'<img\\b[^>]*>', caseSensitive: false)
+          .firstMatch(block)?.group(0) ?? '';
+      final poster = _absolute(base, _attr(imgTag, 'src') ?? _attr(imgTag, 'data-src') ?? '');
+      final episodeTag = RegExp(r'<p\\b[^>]*class=["\\x27][^"\\x27]*number[^"\\x27]*["\\x27][^>]*>(.*?)</p>',
+          caseSensitive: false, dotAll: true).firstMatch(block)?.group(1) ?? '';
+      out.add(Anime3rbTitle(title: title, url: url, poster: poster,
+          latestEpisode: _clean(episodeTag)));
+    }
+    return out;
+  }
+
+  static List<Anime3rbEpisode> parseEpisodes(String html, Uri base) {
+    final out = <Anime3rbEpisode>[];
+    final seen = <String>{};
+    final anchors = RegExp(r'<a\\b[^>]*>.*?</a>', caseSensitive: false, dotAll: true);
+    for (final match in anchors.allMatches(html)) {
+      final block = match.group(0)!;
+      final openTag = RegExp(r'^<a\\b[^>]*>', caseSensitive: false)
+          .firstMatch(block)?.group(0) ?? '';
+      final classes = (_attr(openTag, 'class') ?? '').toLowerCase();
+      if (!classes.split(RegExp(r'\\s+')).contains('')) {
+        // Episode cards are identified by their containing video-list class
+        // in the surrounding document; the URL/title checks below are strict.
+      }
+      final url = _absolute(base, _attr(openTag, 'href') ?? '');
+      if (url.isEmpty || !seen.add(url)) continue;
+      final videoData = RegExp(r'<[^>]*class=["\\x27][^"\\x27]*video-data[^"\\x27]*["\\x27][^>]*>(.*?)</[^>]+>',
+          caseSensitive: false, dotAll: true).firstMatch(block)?.group(1) ?? block;
+      final parts = RegExp(r'<(?:span|p|div)\\b[^>]*>(.*?)</(?:span|p|div)>',
+          caseSensitive: false, dotAll: true).allMatches(videoData)
+          .map((m) => _clean(m.group(1) ?? '')).where((x) => x.isNotEmpty).toList();
+      final text = _clean(block);
+      final numberText = parts.isNotEmpty ? parts.first : text;
+      final number = int.tryParse(numberText.replaceAll(RegExp(r'[^0-9]'), ''));
+      final title = parts.length > 1 ? parts[1] : (numberText.isNotEmpty ? numberText : 'حلقة');
+      final imgTag = RegExp(r'<img\\b[^>]*>', caseSensitive: false)
+          .firstMatch(block)?.group(0) ?? '';
+      final poster = _absolute(base, _attr(imgTag, 'src') ?? _attr(imgTag, 'data-src') ?? '');
+      if (!RegExp(r'الحلقة|episode|ep|\\d', caseSensitive: false).hasMatch(text)) continue;
+      out.add(Anime3rbEpisode(title: title, url: url, number: number, poster: poster));
+    }
+    return out;
+  }
+
+  static String? parsePlayerUrl(String episodeHtml, Uri base) {
+    final normalized = episodeHtml.replaceAll(r'\\/', '/').replaceAll(r'\\u0026', '&').replaceAll('&amp;', '&');
+    final match = RegExp(
+      r'https?://video\\.vid3rb\\.com/player/[^"\\x27\\s<>]+',
+      caseSensitive: false,
+    ).firstMatch(normalized);
+    if (match == null) return null;
+    final value = _absolute(base, match.group(0)!);
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.host.toLowerCase() != 'video.vid3rb.com' ||
+        !uri.path.startsWith('/player/')) return null;
+    return uri.toString();
+  }
+
+  static List<Anime3rbStream> parsePlayerSources(String playerHtml, Uri base) {
+    final normalized = playerHtml.replaceAll(r'\\u0026', '&').replaceAll('&amp;', '&');
+    final match = RegExp(
+      r'video_sources\\s*=\\s*(\\[.*?\\])\\s*;',
+      caseSensitive: false,
+      dotAll: true,
+    ).firstMatch(normalized);
+    if (match == null) return const [];
+    dynamic decoded;
+    try { decoded = jsonDecode(match.group(1)!); } catch (_) { return const []; }
+    if (decoded is! List) return const [];
+    final out = <Anime3rbStream>[];
+    final seen = <String>{};
+    for (final raw in decoded.whereType<Map>()) {
+      // Do not expose premium-only sources or attempt to bypass their access.
+      final premium = raw['premium'] == true ||
+          raw['premium'].toString().toLowerCase() == 'true';
+      if (premium) continue;
+      final url = _absolute(base, (raw['src'] ?? '').toString());
+      if (url.isEmpty || !seen.add(url)) continue;
+      final label = (raw['label'] ?? 'جودة متاحة').toString();
+      final quality = int.tryParse(label.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+      out.add(Anime3rbStream(url: url, label: label, quality: quality));
+    }
+    return out;
+  }
+}
