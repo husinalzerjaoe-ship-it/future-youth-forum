@@ -345,7 +345,9 @@ class RepositoryStore {
       final type=(catalog['type']??'').toString();
       final id=(catalog['id']??'').toString();
       final catalogName=(catalog['name']??id).toString();
-      if((type!='movie' && type!='series') || id.isEmpty) return <RepoItem>[];
+      // HentaiStream declares its catalog type as `hentai` (not `movie`/`series`).
+      // Keep the provider's native type in every catalog/meta/stream URL.
+      if(!const {'movie','series','hentai'}.contains(type) || id.isEmpty) return <RepoItem>[];
       final extra=(catalog['extra'] is List?(catalog['extra'] as List).whereType<Map>().map((e)=>(e['name']??'').toString()).toSet():<String>{});
       final pathParts=<String>[];
       if(searchQuery.trim().isNotEmpty&&extra.contains('search')) pathParts.add('search=${Uri.encodeComponent(searchQuery.trim())}');
