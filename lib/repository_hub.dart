@@ -117,7 +117,7 @@ class RepoItem {
   final String title,poster,description,pageUrl,streamUrl,streamApiUrl,category,mediaType,language,tags,seriesGroupId,episodeLabel; final RepositoryKind kind; final List<RepoChapter> chapters;
   factory RepoItem.fromMap(Map<String,dynamic> m,RepositoryKind kind){
     final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
-    final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
+    final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']??m['readingOrder']; final chapters=<RepoChapter>[];
     if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const [],streamApiUrl:(e['streamApiUrl']??e['stream_api_url']??'').toString()));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
     String textValue(dynamic v)=>v is List?v.join(' '):(v??'').toString();
     final genreText=textValue(m['genres']??meta['genres']??m['genre']??m['tags']??'');
@@ -565,19 +565,33 @@ class RepositoryStore {
         for(final e in (list is List ? list.take(2000) : const [])) {
           if(e is Map) {
             final m=Map<String,dynamic>.from(e);
-            // OPDS 2 image/link objects.
-            final imgs=m['images'];
-            if(m['poster']==null && imgs is List && imgs.isNotEmpty && imgs.first is Map) {
-              m['poster']=(imgs.first as Map)['href']??'';
+            // OPDS 2.0 publication metadata, images, acquisition links and reading order.
+            final metadata=m['metadata'] is Map ? Map<String,dynamic>.from(m['metadata'] as Map) : <String,dynamic>{};
+            final imgs=m['images'] is List ? m['images'] as List : const [];
+            final links=m['links'] is List ? (m['links'] as List).whereType<Map>().toList() : <Map>[];
+            String linkHref(Map link) => _absolute(source.url,(link['href']??link['url']??'').toString());
+            String relOf(Map link) => (link['rel'] is List ? (link['rel'] as List).join(' ') : (link['rel']??'')).toString().toLowerCase();
+            if((m['poster']??m['cover']??metadata['cover'])==null) {
+              dynamic image;
+              if(imgs.isNotEmpty) image=imgs.first;
+              image ??= links.cast<Map?>().firstWhere((x)=>x!=null && (relOf(x).contains('cover') || relOf(x).contains('image') || relOf(x).contains('thumbnail')),orElse:()=>null);
+              if(image is Map) m['poster']=linkHref(image).isNotEmpty?linkHref(image):(image['href']??image['url']??'');
+              else if(image is String) m['poster']=image;
             }
-            final links=m['links'];
-            if(m['chapters']==null && links is List) {
-              m['chapters']=links.whereType<Map>().where((x)=>
-                (x['rel']??'').toString().toLowerCase().contains('chapter') ||
-                (x['title']??'').toString().toLowerCase().contains('chapter')).map((x)=> {
-                  'title':x['title']??'فصل','url':_absolute(source.url,(x['href']??'').toString())
-                }).toList();
+            if(m['chapters']==null && m['readingOrder']==null && links.isNotEmpty) {
+              final chapterLinks=links.where((x)=>relOf(x).contains('chapter') || (x['title']??'').toString().toLowerCase().contains('chapter')).toList();
+              if(chapterLinks.isNotEmpty) m['chapters']=chapterLinks.map((x)=> {
+                'title':x['title']??'فصل','url':linkHref(x)
+              }).toList();
             }
+            if((m['pageUrl']??m['url']??m['link'])==null) {
+              final detail=links.cast<Map?>().firstWhere((x)=>x!=null && (relOf(x).contains('self') || relOf(x).contains('alternate')),orElse:()=>null);
+              if(detail!=null) m['pageUrl']=linkHref(detail);
+            }
+            if((m['description']??metadata['description'])==null && metadata['subtitle']!=null) {
+              m['description']=metadata['subtitle'];
+            }
+            if(m['language']==null && metadata['language']!=null) m['language']=metadata['language'];
             out.add(RepoItem.fromMap(m,source.kind));
           }
         }
