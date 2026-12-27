@@ -109,7 +109,7 @@ void main() {
 
     test('extracts player URL and excludes premium sources', () {
       final episode = Anime3rbAdapter.parsePlayerUrl(
-        r'<iframe src="https:\\/\\/video.vid3rb.com\\/player\\/abc?x=1&amp;y=2"></iframe>',
+        r'<iframe src="https:\/\/video.vid3rb.com\/player\/abc?x=1&amp;y=2"></iframe>',
         Uri.parse('https://anime3rb.com/watch/1'),
       );
       expect(episode, 'https://video.vid3rb.com/player/abc?x=1&y=2');
