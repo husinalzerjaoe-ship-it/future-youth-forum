@@ -144,7 +144,7 @@ class RepositoryStore {
     return out;
   }
 
-  static Future<List<RepoItem>> _fetchStremioCatalogs(String manifestBody, RepositorySource source) async {
+  static Future<List<RepoItem>> _fetchStremioCatalogs(String manifestBody, RepositorySource source,{int skip=0}) async {
     final manifest=jsonDecode(manifestBody);
     if(manifest is! Map || manifest['catalogs'] is! List) {
       throw Exception('ملف الإضافة لا يحتوي قائمة كتالوجات Stremio.');
@@ -160,7 +160,7 @@ class RepositoryStore {
       final id=(catalog['id']??'').toString();
       final catalogName=(catalog['name']??id).toString();
       if((type!='movie' && type!='series') || id.isEmpty) return <RepoItem>[];
-      final endpoint=base.resolve('catalog/$type/$id.json').replace(queryParameters:{'skip':'0'});
+      final endpoint=base.resolve('catalog/$type/$id.json').replace(queryParameters:{'skip':skip.toString()});
       try {
         final response=await http.get(endpoint,headers:const {
           'Accept':'application/json',
@@ -192,7 +192,7 @@ class RepositoryStore {
     return out;
   }
 
-  static Future<List<RepoItem>> fetch(RepositorySource source) async {
+  static Future<List<RepoItem>> fetch(RepositorySource source,{int skip=0}) async {
     if(!_httpUrl(source.url)) throw Exception('رابط غير صالح');
     final r=await http.get(Uri.parse(source.url),headers:const {
       'Accept':'application/json, application/opds+json, application/atom+xml, application/xml, text/html, text/plain, */*',
@@ -214,7 +214,7 @@ class RepositoryStore {
     dynamic data;
     try { data=jsonDecode(body); } catch (_) {}
     if(data is Map && data['resources'] is List && data['catalogs'] is List) {
-      return _fetchStremioCatalogs(body,source);
+      return _fetchStremioCatalogs(body,source,skip:skip);
     }
     if(data is Map || data is List) {
       dynamic list=data;
@@ -305,9 +305,18 @@ class RepositoryCategoryPage extends StatefulWidget {
   @override State<RepositoryCategoryPage> createState()=>_RepositoryCategoryPageState();
 }
 class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
-  List<RepositorySource> sources=[];final Map<String,List<RepoItem>> items={};final Map<String,String> errors={};bool loading=true;
+  List<RepositorySource> sources=[];final Map<String,List<RepoItem>> items={};final Map<String,String> errors={};final Map<String,int> _nextSkip={};final ScrollController _scroll=ScrollController();bool loading=true,_loadingMore=false;
   String get title=>widget.kind==RepositoryKind.movies?'مستودعات الأفلام والمسلسلات':'مستودعات المانجا';
-  @override void initState(){super.initState();_load();}
+  @override void initState(){super.initState();_scroll.addListener(_onScroll);_load();}
+  @override void dispose(){_scroll.dispose();super.dispose();}
+  void _onScroll(){if(!_loadingMore&&_scroll.hasClients&&_scroll.position.maxScrollExtent-_scroll.position.pixels<520){_loadMore();}}
+  Future<void> _loadMore() async {
+    if(_loadingMore)return;
+    final pending=sources.where((s)=>_nextSkip.containsKey(s.id)).toList();
+    if(pending.isEmpty)return;
+    _loadingMore=true;if(mounted)setState((){});
+    try{for(final source in pending){final skip=_nextSkip[source.id]??20;final more=await RepositoryStore.fetch(source,skip:skip);if(!mounted)return;if(more.isEmpty){_nextSkip.remove(source.id);}else{final old=items[source.id]??const <RepoItem>[];final seen=old.map((e)=>'${e.title}|${e.poster}|${e.streamApiUrl}').toSet();final unique=more.where((e)=>seen.add('${e.title}|${e.poster}|${e.streamApiUrl}')).toList();setState(()=>items[source.id]=[...old,...unique]);_nextSkip[source.id]=skip+20;}}}catch(_){}finally{_loadingMore=false;if(mounted)setState((){});}
+  }
   Future<void> _load() async {final all=await RepositoryStore.load();sources=all.where((e)=>e.kind==widget.kind).toList();if(mounted)setState(()=>loading=false);for(final s in sources){_refresh(s);}}
   Future<void> _save() async {final all=await RepositoryStore.load();await RepositoryStore.save([...all.where((e)=>e.kind!=widget.kind),...sources]);}
   Future<void> _add() async {
@@ -316,7 +325,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     if(ok!=true)return;if(name.text.trim().isEmpty||!_httpUrl(url.text)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أدخل اسماً ورابط HTTP صحيحاً')));return;}
     final s=RepositorySource(id:DateTime.now().microsecondsSinceEpoch.toString(),name:name.text.trim(),url:url.text.trim(),kind:widget.kind);setState(()=>sources=[...sources,s]);await _save();await _refresh(s);
   }
-  Future<void> _refresh(RepositorySource s) async {try{final result=await RepositoryStore.fetch(s);if(mounted)setState((){items[s.id]=result;errors.remove(s.id);});}catch(e){if(mounted)setState(()=>errors[s.id]=e.toString());}}
+  Future<void> _refresh(RepositorySource s) async {try{final result=await RepositoryStore.fetch(s);if(mounted)setState((){items[s.id]=result;errors.remove(s.id);if(result.any((x)=>x.streamApiUrl.isNotEmpty))_nextSkip[s.id]=20;else _nextSkip.remove(s.id);});}catch(e){if(mounted)setState(()=>errors[s.id]=e.toString());}}
   Future<void> _delete(RepositorySource s) async {setState(()=>sources.removeWhere((x)=>x.id==s.id));await _save();}
   @override
   Widget build(BuildContext context) {
@@ -335,6 +344,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
             : sources.isEmpty
                 ? const Center(child: Text('ما ضفت أي مستودع بعد'))
                 : ListView(
+                    controller:_scroll,
                     padding: const EdgeInsets.all(12),
                     children: sources.map((source) {
                       final list = items[source.id] ?? const <RepoItem>[];
@@ -353,17 +363,35 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                               padding: const EdgeInsets.all(10),
                               child: Text(error, style: const TextStyle(color: Colors.orangeAccent)),
                             ),
-                            ...list.map((item) => ListTile(
-                              leading: item.poster.startsWith('http')
-                                  ? Image.network(item.poster, width: 45, height: 60, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image))
-                                  : const Icon(Icons.image),
-                              title: Text(item.title),
-                              subtitle: Text(item.description, maxLines: 2, overflow: TextOverflow.ellipsis),
-                              trailing: Icon(item.kind == RepositoryKind.manga ? Icons.menu_book : Icons.play_circle, color: _repoAccent),
-                              onTap: () => Navigator.push(context, MaterialPageRoute(
-                                builder: (_) => item.kind == RepositoryKind.manga ? RepositoryMangaPage(item: item) : RepositoryMoviePage(item: item),
+                            if(widget.kind==RepositoryKind.movies)
+                              GridView.builder(
+                                shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+                                padding:const EdgeInsets.fromLTRB(10,4,10,14),
+                                itemCount:list.length,
+                                gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.57,crossAxisSpacing:12,mainAxisSpacing:14),
+                                itemBuilder:(context,index){
+                                  final item=list[index];
+                                  return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(
+                                    onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:item))),
+                                    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                                      Expanded(child:Stack(fit:StackFit.expand,children:[
+                                        item.poster.startsWith('http')?Image.network(item.poster,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent))):const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent)),
+                                        Positioned(bottom:8,left:8,child:Container(padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(30)),child:const Icon(Icons.play_arrow,color:Colors.white,size:20))),
+                                      ])),
+                                      Padding(padding:const EdgeInsets.fromLTRB(9,8,9,10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                                        Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:14)),
+                                        if(item.description.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),child:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white60))),
+                                      ])),
+                                    ]),
+                                  ));
+                                },
+                              )
+                            else
+                              ...list.map((item) => ListTile(
+                                leading:item.poster.startsWith('http')?Image.network(item.poster,width:55,height:72,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book)):const Icon(Icons.menu_book),
+                                title:Text(item.title),subtitle:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis),
+                                onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMangaPage(item:item))),
                               )),
-                            )),
                           ],
                         ),
                       );
@@ -383,6 +411,8 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
   List<Map<String,dynamic>> streams=[];
   String? error;
   void _play(String url){if(_httpUrl(url))Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title)));}
+  bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||UniversalMediaLink.classify(url)==MediaLinkKind.direct;
+  String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';return (s['url']??s['externalUrl']??'').toString();}
   Future<void> _loadStreams() async {
     if(widget.item.streamApiUrl.isEmpty) return;
     setState(()=>loading=true);
@@ -393,7 +423,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
       final raw=data is Map ? data['streams'] : null;
       if(raw is! List) throw Exception('الإضافة لم تُرجع قائمة روابط تشغيل.');
       final found=raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).where((e)=>
-        _httpUrl((e['url']??e['externalUrl']??'').toString()) || (e['ytId']??'').toString().isNotEmpty
+        _httpUrl(_resolvedStreamUrl(e))
       ).toList();
       if(found.isEmpty) throw Exception('لم تُرجع الإضافة روابط تشغيل مباشرة متوافقة.');
       if(mounted)setState(()=>streams=found);
@@ -402,7 +432,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
   }
   @override Widget build(BuildContext context) {
     final item=widget.item;
-    final direct=item.streamUrl.isNotEmpty?item.streamUrl:item.pageUrl;
+    final direct=item.streamUrl;
     return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:Text(item.title)),
       body:ListView(padding:const EdgeInsets.all(16),children:[
@@ -417,13 +447,21 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
         ),
         if(error!=null) Text(error!,style:const TextStyle(color:Colors.orangeAccent)),
         ...streams.map((s) {
-          final url=(s['url']??s['externalUrl']??'').toString();
+          final url=_resolvedStreamUrl(s),yt=(s['ytId']??'').toString();
           final label=(s['name']??s['title']??s['description']??'سيرفر تشغيل').toString();
-          return ListTile(title:Text(label),subtitle:Text((s['behaviorHints'] is Map?'رابط تشغيل من الإضافة':'')),trailing:const Icon(Icons.play_circle),onTap:()=>_play(url));
+          final syncable=_syncable(url,ytId:yt);
+          return Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:6),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            ListTile(title:Text(label),subtitle:Text(syncable?'رابط متوافق مع المشاهدة المتزامنة':'صفحة سيرفر — تشغيل داخل التطبيق فقط، والمزامنة غير مضمونة'),leading:const Icon(Icons.dns,color:_repoAccent)),
+            Row(children:[
+              Expanded(child:FilledButton.icon(onPressed:()=>_play(url),icon:const Icon(Icons.play_arrow),label:const Text('تشغيل'))),
+              if(syncable)const SizedBox(width:8),
+              if(syncable)Expanded(child:OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:item.title,cinemaMode:true,forceDirect:yt.isEmpty))),icon:const Icon(Icons.groups),label:const Text('غرفة متزامنة'))),
+            ]),
+          ])));
         }),
         if(_httpUrl(direct))FilledButton.icon(onPressed:()=>_play(direct),icon:const Icon(Icons.play_arrow),label:const Text('مشاهدة داخل التطبيق')),
-        if(_httpUrl(direct))OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:direct,initialName:item.title,cinemaMode:true))),icon:const Icon(Icons.groups),label:const Text('مشاهدة متزامنة')),
-        if(direct.isEmpty && item.streamApiUrl.isEmpty)const Text('المستودع لم يوفّر رابط تشغيل لهذا العنوان.')
+        if(_httpUrl(direct)&&_syncable(direct))OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:direct,initialName:item.title,cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('مشاهدة متزامنة')),
+        if(direct.isEmpty && item.streamApiUrl.isEmpty)const Text('المستودع لم يوفّر رابط فيديو مباشر لهذا العنوان. افتح تفاصيل العمل أو اختر مزوّداً من روابط التشغيل.')
       ])
     ));
   }
