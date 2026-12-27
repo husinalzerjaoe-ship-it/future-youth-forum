@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'match_center.dart';
+import 'football_news.dart';
 import 'universal_media_player.dart';
 
 class TvFootballCenterPage extends StatefulWidget {
@@ -219,8 +220,12 @@ class _TvFootballCenterPageState extends State<TvFootballCenterPage> {
                 SizedBox(height: 6),
                 Text('نتائج ومواعيد ومصادر رسمية ومصادرك الخاصة', style: TextStyle(color: Colors.white70, fontSize: 14)),
               ])),
-              FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MatchCenterPage())),
-                icon: const Icon(Icons.scoreboard), label: const Text('النتائج')),
+              Wrap(spacing: 8, children: [
+                FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MatchCenterPage())),
+                  icon: const Icon(Icons.scoreboard), label: const Text('النتائج')),
+                OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FootballNewsPage())),
+                  icon: const Icon(Icons.article_outlined), label: const Text('أخبار الكرة')),
+              ]),
             ])),
           _heading('المصادر الرسمية', 'افتح الخدمة الرسمية وتحقق من حقوق البث والاشتراك'),
           SizedBox(height: 170, child: ListView(scrollDirection: Axis.horizontal,
