@@ -150,6 +150,11 @@ void main() {
       expect(addon.supportsResource('stream'), isTrue);
       expect(addon.catalogs, hasLength(2));
       expect(addon.catalogs.first['id'], 'popular');
+      expect(StremioAddonManifest.isSafeResourceSegment('hentai'), isTrue);
+      expect(StremioAddonManifest.isSafeResourceSegment('anime-tv_2'), isTrue);
+      expect(StremioAddonManifest.isSafeResourceSegment('../movie'), isFalse);
+      expect(StremioAddonManifest.isSafeResourceSegment('movie/extra'), isFalse);
+      expect(StremioAddonManifest.isSafeResourceSegment(''), isFalse);
     });
 
     test('rejects malformed Stremio manifests without catalog resources', () {
