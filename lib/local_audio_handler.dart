@@ -21,6 +21,14 @@ class LocalAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
         bufferedPosition: _player.bufferedPosition,
         speed: _player.speed,
         queueIndex: _player.currentIndex,
+        repeatMode: switch (_player.loopMode) {
+          LoopMode.off => AudioServiceRepeatMode.none,
+          LoopMode.one => AudioServiceRepeatMode.one,
+          LoopMode.all => AudioServiceRepeatMode.all,
+        },
+        shuffleMode: _player.shuffleModeEnabled
+            ? AudioServiceShuffleMode.all
+            : AudioServiceShuffleMode.none,
       ));
     });
     _player.currentIndexStream.listen((index) {
@@ -119,6 +127,31 @@ class LocalAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler 
     } else if (_player.position > const Duration(seconds: 3)) {
       await _player.seek(Duration.zero);
     }
+  }
+
+  /// Keep repeat and shuffle controls available to notification, lock-screen,
+  /// headset and Android Auto clients through the AudioService contract.
+  @override Future<void> setRepeatMode(AudioServiceRepeatMode mode) async {
+    final loopMode = switch (mode) {
+      AudioServiceRepeatMode.one => LoopMode.one,
+      AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => LoopMode.all,
+      _ => LoopMode.off,
+    };
+    await _player.setLoopMode(loopMode);
+  }
+
+  @override Future<void> setShuffleMode(AudioServiceShuffleMode mode) async {
+    await _player.setShuffleModeEnabled(
+      mode == AudioServiceShuffleMode.all ||
+      mode == AudioServiceShuffleMode.group,
+    );
+  }
+
+  @override Future<void> setSpeed(double speed) async {
+    if (!speed.isFinite || speed < 0.5 || speed > 2.0) {
+      throw ArgumentError.value(speed, 'speed', 'يجب أن تكون السرعة بين 0.5x و2x');
+    }
+    await _player.setSpeed(speed);
   }
 }
 
