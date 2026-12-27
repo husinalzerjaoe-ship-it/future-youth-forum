@@ -1575,8 +1575,8 @@ class PostsPage extends StatelessWidget {
                 decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF102B24), Color(0xFF176B4A), Color(0xFF171936)])),
                 child: ListTile(
                   leading: const CircleAvatar(backgroundColor: Color(0x33FFFFFF), child: Icon(Icons.sports_soccer_rounded, color: Color(0xFFFFD66B), size: 28)),
-                  title: const Text('مركز الكرة المباشر', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
-                  subtitle: const Text('مباريات • قنوات ناقلة • معلّقون • مشغل سريع وغرف متزامنة', style: TextStyle(color: Colors.white70)),
+                  title: const Text('عالم الرياضة • قنوات وأخبار', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+                  subtitle: const Text('beIN SPORTS والقنوات الرسمية • مصادرك الخاصة • أخبار ونتائج ومباريات', style: TextStyle(color: Colors.white70)),
                   trailing: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FootballLiveCenterPage())),
                 ),
