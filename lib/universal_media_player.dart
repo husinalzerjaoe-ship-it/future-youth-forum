@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 /// URL classification shared by the cinema UI and tests.
 enum MediaLinkKind { direct, webPage, invalid }
@@ -246,7 +247,14 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
             if (_busy) const LinearProgressIndicator(),
             Expanded(
               child: _webMode && _web != null
-                  ? WebViewWidget(controller: _web!)
+                  ? (defaultTargetPlatform == TargetPlatform.android
+                    ? WebViewWidget.fromPlatformCreationParams(
+                        params: AndroidWebViewWidgetCreationParams(
+                          controller: _web!.platform,
+                          displayWithHybridComposition: true,
+                        ),
+                      )
+                    : WebViewWidget(controller: _web!))
                   : _video?.value.isInitialized == true
                       ? Center(
                           child: AspectRatio(
