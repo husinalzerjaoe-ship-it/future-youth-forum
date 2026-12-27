@@ -42,5 +42,40 @@ void main() {
       expect(items, hasLength(2));
       expect(items.first['title'], 'Film A');
     });
+
+    test('parses CloudStream repo.json and resolves plugin list URLs', () {
+      final manifest = CloudStreamRepositoryManifest.parse({
+        'name': '3rabi عربي',
+        'manifestVersion': 1,
+        'pluginLists': ['../builds/plugins.json'],
+      }, Uri.parse('https://example.org/repo/repo.json'));
+      expect(manifest, isNotNull);
+      expect(manifest!.name, '3rabi عربي');
+      expect(manifest.pluginLists.single.toString(),
+          'https://example.org/builds/plugins.json');
+    });
+
+    test('parses CloudStream plugin metadata and filters disabled plugins at use time', () {
+      final plugins = CloudStreamPluginInfo.parseList([
+        {
+          'name': 'Anime3rb',
+          'internalName': 'Anim3rb',
+          'url': 'builds/Anim3rb.cs3',
+          'status': 1,
+          'version': 2,
+          'language': 'ar',
+          'tvTypes': ['Anime', 'TvSeries'],
+          'fileHash': 'sha256-test',
+        },
+        {'name': 'Disabled', 'url': 'disabled.cs3', 'status': 0},
+        {'name': 'Unsafe', 'url': 'javascript:alert(1)', 'status': 1},
+      ], Uri.parse('https://example.org/repo/plugins.json'));
+      expect(plugins, hasLength(2));
+      expect(plugins.first.name, 'Anime3rb');
+      expect(plugins.first.url,
+          'https://example.org/repo/builds/Anim3rb.cs3');
+      expect(plugins.first.isEnabled, isTrue);
+      expect(plugins.last.isEnabled, isFalse);
+    });
   });
 }
