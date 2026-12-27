@@ -12,14 +12,14 @@ class CompatibleProviderCatalog {
     return (value['providers'] as List)
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
-        .where((e) => _validHttp(e['catalogUrl']?.toString() ?? ''))
+        .where((e) => _validCatalogReference(e['catalogUrl']?.toString() ?? ''))
         .toList(growable: false);
   }
 
   static Uri? catalogUri(Uri manifestUri, Map<String, dynamic> provider) {
     final raw = (provider['catalogUrl'] ?? '').toString();
-    if (!_validHttp(raw)) return null;
-    final resolved = manifestUri.resolve(raw);
+    if (!_validCatalogReference(raw)) return null;
+    final resolved = manifestUri.resolve(raw.trim());
     if (!_validHttp(resolved.toString())) return null;
     return resolved;
   }
@@ -35,6 +35,17 @@ class CompatibleProviderCatalog {
         .map((e) => Map<String, dynamic>.from(e))
         .where((e) => (e['title'] ?? e['name'] ?? '').toString().trim().isNotEmpty)
         .toList(growable: false);
+  }
+
+  static bool _validCatalogReference(String value) {
+    final raw = value.trim();
+    if (raw.isEmpty) return false;
+    final uri = Uri.tryParse(raw);
+    if (uri == null) return false;
+    // Absolute URLs must be HTTP(S); relative paths are resolved against the
+    // trusted manifest URL and validated after resolution.
+    if (uri.hasScheme) return _validHttp(raw);
+    return true;
   }
 
   static bool _validHttp(String value) {
