@@ -35,6 +35,8 @@ class _FootballLiveCenterPageState extends State<FootballLiveCenterPage> {
   };
   static const channels = <_Channel>[
     _Channel('beIN SPORTS', 'https://www.beinsports.com/ar-mena', 'الموقع الرسمي • تحقق من اشتراك وحقوق العراق'),
+    _Channel('TOD', 'https://www.tod.tv/', 'منصة البث الرياضي الرسمية • قد تتطلب اشتراكاً'),
+    _Channel('1001', 'https://1001.tv/', 'منصة عراقية • تحقق من الباقات وحقوق البث'),
     _Channel('SSC الرياضية', 'https://ssc.tv', 'الموقع الرسمي للقنوات الرياضية'),
     _Channel('أبوظبي الرياضية', 'https://www.adsports.ae', 'الموقع الرسمي للقناة'),
     _Channel('دبي الرياضية', 'https://www.dubaisports.ae', 'الموقع الرسمي للقناة'),
