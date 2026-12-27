@@ -546,6 +546,37 @@ service cloud.firestore {
       }
     }
 
+    // Shared repository links: every signed-in member can discover and read
+    // them; the member who added a link can edit/remove it, and the founder can moderate.
+    match /repositorySources/{sourceId} {
+      allow read: if request.auth != null && accountNotBanned();
+      allow create: if request.auth != null && accountNotBanned()
+        && request.resource.data.keys().hasOnly(['id','name','url','kind','ownerUid','createdAt','updatedAt'])
+        && request.resource.data.id == sourceId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('https?://.*')
+        && request.resource.data.url.size() <= 2048
+        && request.resource.data.kind in ['movies','manga']
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if request.auth != null && accountNotBanned()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','url','updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('https?://.*')
+        && request.resource.data.url.size() <= 2048
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if request.auth != null && accountNotBanned()
+        && (resource.data.ownerUid == request.auth.uid || isFounder());
+    }
+
     match /watchRooms/{roomId} {
       // Rooms created by older app versions have no visibility/invitedUids fields;
       // treat those legacy rooms as public so the existing group player keeps working.
@@ -599,14 +630,21 @@ service cloud.firestore {
           ||
           (resource.data.hostUid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'positionSeconds', 'updatedAt', 'active', 'url', 'sourceType', 'videoId', 'controlUid', 'masterUrl', 'selectedQuality', 'playbackSpeed'])
+              .hasOnly(['status', 'positionSeconds', 'updatedAt', 'active', 'url', 'sourceType', 'videoId', 'controlUid', 'masterUrl', 'selectedQuality', 'playbackSpeed', 'resolvedStreamUrl', 'streamReferer'])
             && (!('playbackSpeed' in request.resource.data)
               || (request.resource.data.playbackSpeed is number
                 && request.resource.data.playbackSpeed >= 0.5
                 && request.resource.data.playbackSpeed <= 2.0))
             && (!('selectedQuality' in request.resource.data)
               || (request.resource.data.selectedQuality is string
-                && request.resource.data.selectedQuality.size() <= 40)))
+                && request.resource.data.selectedQuality.size() <= 40))
+            && (!('resolvedStreamUrl' in request.resource.data)
+              || (request.resource.data.resolvedStreamUrl is string
+                && request.resource.data.resolvedStreamUrl.size() <= 2048
+                && request.resource.data.resolvedStreamUrl.matches('https?://.*')))
+            && (!('streamReferer' in request.resource.data)
+              || (request.resource.data.streamReferer is string
+                && request.resource.data.streamReferer.size() <= 2048)))
           ||
           (canAccessRoom()
             && accountNotBanned()
