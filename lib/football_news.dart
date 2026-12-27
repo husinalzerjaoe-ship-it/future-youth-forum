@@ -44,22 +44,81 @@ class _FootballNewsPageState extends State<FootballNewsPage> {
     super.dispose();
   }
 
+  // Public publisher RSS feeds supplement search headlines. Full articles stay on their original sites.
+  static const _publisherFeeds = <int, List<({String name, String url})>>{
+    0: [
+      (name: 'BBC Sport', url: 'https://feeds.bbci.co.uk/sport/football/rss.xml'),
+      (name: 'The Guardian', url: 'https://www.theguardian.com/football/rss'),
+    ],
+    1: [
+      (name: 'The Guardian • الانتقالات', url: 'https://www.theguardian.com/football/transfer-window/rss'),
+    ],
+    3: [
+      (name: 'BBC Sport • أوروبا', url: 'https://feeds.bbci.co.uk/sport/football/european/rss.xml'),
+      (name: 'The Guardian', url: 'https://www.theguardian.com/football/rss'),
+    ],
+    5: [
+      (name: 'BBC Sport', url: 'https://feeds.bbci.co.uk/sport/football/rss.xml'),
+    ],
+  };
+
   Future<List<_FootballNewsItem>> _loadNews(int tab) async {
     final transferLabels = ['بحث: صفقات رسمية', 'بحث: صفقات مكتملة', 'بحث: مفاوضات', 'بحث: شائعات'];
-    final results = await Future.wait(List.generate(_feedQueries[tab].length, (index) {
+    final jobs = <Future<List<_FootballNewsItem>>>[];
+    jobs.addAll(List.generate(_feedQueries[tab].length, (index) {
       final label = tab == 1 ? transferLabels[index] : _footballTabs[tab];
       return _readFeed(_feedQueries[tab][index], label);
     }));
+    for (final feed in _publisherFeeds[tab] ?? const <({String name, String url})>[]) {
+      jobs.add(_readPublisherFeed(feed.url, feed.name, _footballTabs[tab]));
+    }
+    final results = await Future.wait(jobs);
     final seen = <String>{};
     final news = <_FootballNewsItem>[];
     for (final batch in results) {
       for (final item in batch) {
-        final key = item.title.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+        final key = item.url.toLowerCase().trim().isNotEmpty
+            ? item.url.toLowerCase().trim()
+            : item.title.toLowerCase().replaceAll(RegExp(r'\\s+'), ' ').trim();
         if (key.isNotEmpty && seen.add(key)) news.add(item);
       }
     }
     news.sort((a, b) => _publishedMillis(b.published).compareTo(_publishedMillis(a.published)));
-    return news.take(45).toList();
+    return news.take(60).toList();
+  }
+
+  Future<List<_FootballNewsItem>> _readPublisherFeed(String feedUrl, String source, String category) async {
+    try {
+      final response = await http.get(Uri.parse(feedUrl), headers: const {
+        'User-Agent': 'FutureYouthForum/1.0 (Android; RSS reader)',
+        'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
+      }).timeout(const Duration(seconds: 16));
+      if (response.statusCode != 200) return const [];
+      final document = XmlDocument.parse(utf8.decode(response.bodyBytes, allowMalformed: true));
+      return document.findAllElements('item').map((item) {
+        String value(String tag) {
+          final nodes = item.findElements(tag);
+          return nodes.isEmpty ? '' : nodes.first.innerText.trim();
+        }
+        final title = value('title');
+        final link = value('link');
+        if (title.isEmpty || !link.startsWith('http')) return null;
+        var imageUrl = '';
+        for (final node in item.descendants.whereType<XmlElement>()) {
+          final tag = node.name.qualified.toLowerCase();
+          if (tag.endsWith('thumbnail') || tag.endsWith('content') || tag == 'enclosure') {
+            final candidate = node.getAttribute('url') ?? node.getAttribute('href') ?? '';
+            if (candidate.startsWith('https://')) { imageUrl = candidate; break; }
+          }
+        }
+        return _FootballNewsItem(title: title, url: link, source: source,
+          published: value('pubDate'), category: category, imageUrl: imageUrl);
+      }).whereType<_FootballNewsItem>().toList();
+    } on TimeoutException {
+      return const [];
+    } catch (_) {
+      return const [];
+    }
   }
 
   int _publishedMillis(String value) {
