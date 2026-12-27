@@ -42,7 +42,7 @@ class RepoItem {
     final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
     final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
     if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const []));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
-    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString().trim().isNotEmpty?(m['category']??m['genre']??m['type']??m['group']??m['catalog']).toString():_inferRepoCategory((m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString())),chapters:chapters);
+    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:_inferRepoCategory((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString()+' '+(m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString()),chapters:chapters);
   }
 }
 class RepositoryStore {
@@ -235,7 +235,7 @@ class RepositoryStore {
           return RepoItem(
             title:title,
             kind:RepositoryKind.movies,
-            category:(catalogName+' '+type).toLowerCase().contains('anime')?'أنمي':(catalogName+' '+type).toLowerCase().contains('series')?'مسلسلات':'أفلام',
+            category:_inferRepoCategory(catalogName+' '+type+' '+(m['genres']??'').toString()+' '+(m['year']??'').toString()),
             poster:(m['poster']??m['posterShape']??'').toString(),
             description:(m['description']??m['year']??'').toString(),
             pageUrl:metaUrl,
