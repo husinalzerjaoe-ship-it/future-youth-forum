@@ -15,7 +15,7 @@ const _repoAccent = Color(0xFFB68CFF);
 bool _httpUrl(String s) { final u=Uri.tryParse(s.trim()); return u!=null && (u.scheme=='http'||u.scheme=='https') && u.host.isNotEmpty; }
 
 class RepositorySource {
-  const RepositorySource({required this.id,required this.name,required this.url,required this.kind});
+  const RepositorySource({required this.id,required this.name,required this.url,required this.kind,this.ownerUid=''});
   final String id,name,url; final RepositoryKind kind; final String ownerUid;
   Map<String,dynamic> toMap()=>{'id':id,'name':name,'url':url,'kind':kind.name,'ownerUid':ownerUid};
   factory RepositorySource.fromMap(Map<String,dynamic> m)=>RepositorySource(id:(m['id']??'').toString(),name:(m['name']??'مستودع').toString(),url:(m['url']??'').toString(),kind:m['kind']=='manga'?RepositoryKind.manga:RepositoryKind.movies,ownerUid:(m['ownerUid']??'').toString());
@@ -419,7 +419,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         if(mounted)setState(()=>errors['shared']='تعذر تحميل المستودعات المشتركة: $error');
       });
     }catch(error){
-      if(mounted)setState(()=>{loading=false,errors['shared']='تعذر الاتصال بالمستودعات المشتركة: $error'});
+      if(mounted)setState((){loading=false;errors['shared']='تعذر الاتصال بالمستودعات المشتركة: $error';});
     }
   }
 
