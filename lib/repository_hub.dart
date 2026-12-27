@@ -315,7 +315,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     final pending=sources.where((s)=>_nextSkip.containsKey(s.id)).toList();
     if(pending.isEmpty)return;
     _loadingMore=true;if(mounted)setState((){});
-    try{for(final source in pending){final skip=_nextSkip[source.id]??20;final more=await RepositoryStore.fetch(source,skip:skip);if(!mounted)return;if(more.isEmpty){_nextSkip.remove(source.id);}else{final old=items[source.id]??const <RepoItem>[];final seen=old.map((e)=>'${e.title}|${e.poster}|${e.streamApiUrl}').toSet();final unique=more.where((e)=>seen.add('${e.title}|${e.poster}|${e.streamApiUrl}')).toList();setState(()=>items[source.id]=[...old,...unique]);_nextSkip[source.id]=skip+20;}}}catch(_){}finally{_loadingMore=false;if(mounted)setState((){});}
+    try{for(final source in pending){final skip=_nextSkip[source.id]??20;final more=await RepositoryStore.fetch(source,skip:skip);if(!mounted)return;if(more.isEmpty){_nextSkip.remove(source.id);}else{final old=items[source.id]??const <RepoItem>[];final seen=old.map((e)=>'${e.title}|${e.poster}|${e.streamApiUrl}').toSet();final unique=more.where((e)=>seen.add('${e.title}|${e.poster}|${e.streamApiUrl}')).toList();if(unique.isEmpty){_nextSkip.remove(source.id);}else{setState(()=>items[source.id]=[...old,...unique]);_nextSkip[source.id]=skip+20;}}}}catch(_){}finally{_loadingMore=false;if(mounted)setState((){});}
   }
   Future<void> _load() async {final all=await RepositoryStore.load();sources=all.where((e)=>e.kind==widget.kind).toList();if(mounted)setState(()=>loading=false);for(final s in sources){_refresh(s);}}
   Future<void> _save() async {final all=await RepositoryStore.load();await RepositoryStore.save([...all.where((e)=>e.kind!=widget.kind),...sources]);}
