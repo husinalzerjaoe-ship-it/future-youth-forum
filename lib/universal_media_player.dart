@@ -263,7 +263,12 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     final uri = UniversalMediaLink.parse(_url.text);
     if (uri == null || UniversalMediaLink.classify(uri.toString()) != MediaLinkKind.direct) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => VlcMediaEnginePage(url: uri.toString(), title: widget.title),
+      builder: (_) => VlcMediaEnginePage(
+        url: uri.toString(),
+        title: widget.title,
+        referer: _referer.text.trim(),
+        userAgent: _userAgent.text.trim(),
+      ),
     ));
   }
 
