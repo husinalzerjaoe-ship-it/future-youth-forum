@@ -206,11 +206,7 @@ class RepositoryStore {
       RepositorySource(id:'builtin_mangadex',name:'MangaDex — كتالوج مانجا عالمي',url:'https://api.mangadex.org/manga',kind:RepositoryKind.manga),
     ];
     return const <RepositorySource>[
-      RepositorySource(id:'builtin_internet_archive',name:'Internet Archive — أفلام أرشيفية',url:'https://archive.org/advancedsearch.php',kind:RepositoryKind.movies),
-      RepositorySource(id:'builtin_3arabi_cloudstream',name:'3arabi CloudStream — فهرس الإضافات',url:'https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json',kind:RepositoryKind.movies),
-      RepositorySource(id:'builtin_cloudstream_extensions',name:'CloudStream Official Extensions — فهرس',url:'https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json',kind:RepositoryKind.movies),
-      RepositorySource(id:'builtin_arabian_addons',name:'Arabian Addons — Stremio',url:'https://arabian.yamado.workers.dev/manifest.json',kind:RepositoryKind.movies),
-      RepositorySource(id:'builtin_arabian_sources',name:'Arabian Sources — Stremio',url:'https://arabian.yamado.workers.dev/sources/manifest.json',kind:RepositoryKind.movies),
+      RepositorySource(id:'builtin_arabian_addons',name:'Arabian Addons',url:'https://arabian.yamado.workers.dev/manifest.json',kind:RepositoryKind.movies),
     ];
   }
   static CollectionReference<Map<String,dynamic>> get _shared =>
@@ -1052,9 +1048,12 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       await _sourceSub?.cancel();
       _sourceSub=RepositoryStore.watch(widget.kind).listen((snapshot){
         final shared=snapshot.docs.map((d)=>RepositorySource.fromMap(d.data())).toList();
+        // Movies intentionally use the single Arabian Addons catalog.
+        // Ignore older shared movie sources so they cannot mix or stall the listing.
         final next=<RepositorySource>[
           ...builtIns,
-          ...shared.where((source)=>!builtIns.any((builtin)=>builtin.url==source.url)),
+          ...shared.where((source)=>widget.kind!=RepositoryKind.movies &&
+              !builtIns.any((builtin)=>builtin.url==source.url)),
         ]..sort((a,b)=>a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         final previousIds=sources.map((s)=>s.id).toSet();
         if(mounted)setState(()=>sources=next);
