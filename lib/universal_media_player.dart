@@ -177,7 +177,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       final response = await http.get(uri, headers: _headers)
           .timeout(const Duration(seconds: 12));
       if (response.statusCode < 200 || response.statusCode >= 300) return uri;
-      final lines = response.body.split(RegExp(r'\\r?\\n'));
+      final lines = response.body.split(RegExp(r'\r?\n'));
       final variants = <MapEntry<String, Uri>>[];
       for (var i = 0; i < lines.length; i++) {
         final line = lines[i].trim();
@@ -186,9 +186,9 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
         final next = lines.skip(i + 1).map((x) => x.trim())
             .firstWhere((x) => x.isNotEmpty && !x.startsWith('#'), orElse: () => '');
         if (next.isEmpty) continue;
-        final resolution = RegExp(r'RESOLUTION=\\d+x(\\d+)', caseSensitive: false)
+        final resolution = RegExp(r'RESOLUTION=\d+x(\d+)', caseSensitive: false)
             .firstMatch(info)?.group(1);
-        final bandwidth = RegExp(r'BANDWIDTH=(\\d+)', caseSensitive: false)
+        final bandwidth = RegExp(r'BANDWIDTH=(\d+)', caseSensitive: false)
             .firstMatch(info)?.group(1);
         final label = resolution != null ? '${resolution}p' :
             bandwidth != null ? '${(int.parse(bandwidth) / 1000).round()} kbps' : 'جودة متاحة';
