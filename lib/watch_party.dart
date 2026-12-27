@@ -39,6 +39,7 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
   bool _creating = false;
   bool _privateRoom = false;
   bool _passwordProtected = false;
+  String _playerMode = 'auto';
   final Set<String> _invitedUids = <String>{};
   String? _error;
   String get _uid => FirebaseAuth.instance.currentUser!.uid;
@@ -125,6 +126,7 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
         'masterUrl': raw,
         'selectedQuality': 'تلقائي',
         'sourceType': sourceType,
+        'playerMode': _playerMode,
         if (videoId != null) 'videoId': videoId,
         'hostUid': _uid,
         'visibility': _privateRoom ? 'private' : 'public',
@@ -187,6 +189,24 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم الغرفة', border: OutlineInputBorder())),
             const SizedBox(height: 10),
             TextField(controller: _url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'رابط يوتيوب أو فيديو تملكه/مصرّح بمشاركته', hintText: 'https://', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: _playerMode,
+              decoration: const InputDecoration(
+                labelText: 'اختَر مشغّل الغرفة',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.video_settings_rounded),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'auto', child: Text('تلقائي — الأنسب للرابط')),
+                DropdownMenuItem(value: 'native', child: Text('المشغّل الاعتيادي داخل التطبيق')),
+                DropdownMenuItem(value: 'server', child: Text('مشغّل صفحة السيرفر داخل التطبيق')),
+              ],
+              onChanged: (value) => setState(() => _playerMode = value ?? 'auto'),
+            ),
+            const SizedBox(height: 4),
+            const Text('اختيار صفحة السيرفر يفتح الموقع نفسه داخل الغرفة. الاختيار الاعتيادي يستخدم مشغّل الفيديو المباشر عندما يتوفر رابط فيديو صالح.',
+              style: TextStyle(fontSize: 11, color: Colors.grey)),
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero, value: _privateRoom,
@@ -467,7 +487,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     if (data['sourceType'] == 'direct' && master.toLowerCase().contains('.m3u8')) {
       _qualityOptions = await _discoverHlsQualities(master);
     }
-    if (data['sourceType'] == 'web' && resolvedStreamUrl.startsWith('http')) {
+    final playerMode = (data['playerMode'] ?? 'auto').toString();
+    if (data['sourceType'] == 'web' && playerMode != 'server' && resolvedStreamUrl.startsWith('http')) {
       // Prefer Flutter's native video surface when the page exposes a normal
       // HTTP(S) media URL. This avoids the common Android WebView black-frame
       // issue where audio plays but the embedded video surface stays black.
@@ -834,7 +855,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     try {
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
         'url': raw, 'masterUrl': raw, 'selectedQuality': 'تلقائي', 'sourceType': type, 'videoId': id,
-        'status': 'paused', 'positionSeconds': 0,
+        'status': 'paused', 'positionSeconds': 0, 'playerMode': 'auto',
         'updatedAt': FieldValue.serverTimestamp(), 'controlUid': _uid,
       });
       if (mounted) setState(() => _error = null);
@@ -855,7 +876,6 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       _video=null;
       _youtube?.close();
       _youtube=null;
-      _isYoutube=false;
       final controller=WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(const Color(0xFF080808))
