@@ -666,9 +666,55 @@ class RepositoryMoviePage extends StatefulWidget {
   @override State<RepositoryMoviePage> createState()=>_RepositoryMoviePageState();
 }
 class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
-  bool loading=false;
+  bool loading=false,episodesLoading=false;
   List<Map<String,dynamic>> streams=[];
+  List<RepoChapter> episodes=[];
   String? error;
+  @override void initState(){super.initState();if(widget.item.streamApiUrl.isNotEmpty&&widget.item.pageUrl.isNotEmpty)_loadEpisodes();}
+  Future<void> _loadEpisodes() async {
+    if(episodesLoading||widget.item.pageUrl.isEmpty)return;
+    setState(()=>episodesLoading=true);
+    try{
+      final r=await http.get(Uri.parse(widget.item.pageUrl),headers:const {'Accept':'application/json','User-Agent':'LoveVerse-Stremio/1.0'}).timeout(const Duration(seconds:18));
+      if(r.statusCode<200||r.statusCode>=300)throw Exception('HTTP ${r.statusCode}');
+      final data=jsonDecode(utf8.decode(r.bodyBytes,allowMalformed:true));
+      final meta=data is Map?(data['meta'] is Map?data['meta']:data):null;
+      final raw=meta is Map?(meta['videos']??meta['episodes']):null;
+      if(raw is List){
+        final base=Uri.parse(widget.item.streamApiUrl);
+        final found=<RepoChapter>[];
+        for(final e in raw.whereType<Map>()){
+          final id=(e['id']??'').toString();if(id.isEmpty)continue;
+          final label=(e['title']??e['name']??'').toString();
+          final season=(e['season']??'').toString(),number=(e['episode']??'').toString();
+          final title=label.isNotEmpty?label:'${season.isEmpty?'':'الموسم $season • '}الحلقة $number';
+          final slash=base.path.lastIndexOf('/');
+          final endpoint=base.replace(path:'${base.path.substring(0,slash+1)}${Uri.encodeComponent(id)}.json').toString();
+          found.add(RepoChapter(title,endpoint,streamApiUrl:endpoint));
+        }
+        found.sort((a,b)=>a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        if(mounted)setState(()=>episodes=found);
+      }
+    }catch(e){if(mounted)setState(()=>error='تعذر تحميل قائمة الحلقات: $e');}
+    finally{if(mounted)setState(()=>episodesLoading=false);}
+  }
+  Future<void> _playEpisode(RepoChapter episode) async {
+    final endpoint=episode.streamApiUrl.isNotEmpty?episode.streamApiUrl:episode.url;
+    if(!_httpUrl(endpoint))return;
+    try{
+      setState(()=>loading=true);
+      final r=await http.get(Uri.parse(endpoint),headers:const {'Accept':'application/json','User-Agent':'LoveVerse-Stremio/1.0'}).timeout(const Duration(seconds:20));
+      if(r.statusCode<200||r.statusCode>=300)throw Exception('HTTP ${r.statusCode}');
+      final data=jsonDecode(utf8.decode(r.bodyBytes,allowMalformed:true));
+      final raw=data is Map?data['streams']:null;
+      final found=raw is List?raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).where((e)=>_httpUrl(_resolvedStreamUrl(e))).toList():<Map<String,dynamic>>[];
+      if(found.isEmpty)throw Exception('لم يعثر المستودع على رابط تشغيل لهذه الحلقة.');
+      if(!mounted)return;
+      final chosen=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[ListTile(title:Text(episode.title),subtitle:const Text('اختَر سيرفر الحلقة')),...found.map((v){final u=_resolvedStreamUrl(v);return ListTile(leading:const Icon(Icons.play_circle_outline),title:Text((v['name']??v['title']??v['description']??'سيرفر تشغيل').toString()),onTap:()=>Navigator.pop(c,u));})]))));
+      if(chosen!=null&&mounted)_play(chosen);
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تشغيل الحلقة: $e')));}
+    finally{if(mounted)setState(()=>loading=false);}
+  }
   Future<void> _play(String url) async {
     if(!_httpUrl(url))return;
     final mode=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Wrap(children:[
@@ -709,7 +755,10 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
         if(item.poster.startsWith('http'))Image.network(item.poster,height:210,fit:BoxFit.cover),
         Text(item.title,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
         Text(item.description),
-        ...item.chapters.map((c)=>ListTile(title:Text(c.title),onTap:()=>_play(c.url))),
+        if(episodesLoading)const Padding(padding:EdgeInsets.all(16),child:Center(child:CircularProgressIndicator())),
+        if(episodes.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text('الحلقات (${episodes.length})',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
+        ...episodes.map((episode)=>Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_repoAccent),title:Text(episode.title),subtitle:const Text('تشغيل الحلقة'),trailing:const Icon(Icons.chevron_left),onTap:()=>_playEpisode(episode)))),
+        ...item.chapters.map((c)=>ListTile(title:Text(c.title),onTap:()=>c.streamApiUrl.isNotEmpty?_playEpisode(c):_play(c.url))),
         if(item.streamApiUrl.isNotEmpty) FilledButton.icon(
           onPressed:loading?null:_loadStreams,
           icon:loading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.play_arrow),
