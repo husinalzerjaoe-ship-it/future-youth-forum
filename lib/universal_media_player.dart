@@ -57,9 +57,11 @@ class UniversalMediaPlayerPage extends StatefulWidget {
     super.key,
     this.initialUrl = '',
     this.title = 'المشغّل الشامل',
+    this.forceWeb = false,
   });
   final String initialUrl;
   final String title;
+  final bool forceWeb;
 
   @override
   State<UniversalMediaPlayerPage> createState() =>
@@ -137,7 +139,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       _error = null;
       _web = null;
     });
-    _webMode = await _detectKind(uri) == MediaLinkKind.webPage;
+    _webMode = widget.forceWeb || await _detectKind(uri) == MediaLinkKind.webPage;
     if (!mounted) return;
     if (_webMode) {
       _openWeb(uri);
