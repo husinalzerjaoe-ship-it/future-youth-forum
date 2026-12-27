@@ -26,7 +26,7 @@ class _VlcMediaEnginePageState extends State<VlcMediaEnginePage> {
     super.initState();
     _controller = VlcPlayerController.network(
       widget.url,
-      hwAcc: HwAcc.FULL,
+      hwAcc: HwAcc.full,
       autoPlay: true,
       options: VlcPlayerOptions(),
     )..addListener(_refresh);
