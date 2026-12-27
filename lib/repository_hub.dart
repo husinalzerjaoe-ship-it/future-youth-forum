@@ -853,5 +853,123 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     try{final q=await FirebaseFirestore.instance.collection('mangaReadRooms').where('roomCode',isEqualTo:code.text.trim()).where('active',isEqualTo:true).limit(1).get();if(q.docs.isEmpty)throw Exception('لم يتم العثور على الغرفة');final d=q.docs.first,data=d.data();if(data['mangaTitle']!=widget.manga||data['chapterTitle']!=widget.chapter.title)throw Exception('الغرفة لفصل مختلف');await d.reference.update({'members':FieldValue.arrayUnion([FirebaseAuth.instance.currentUser!.uid])});if(mounted)setState((){room=d.id;page=(data['pageIndex'] as num?)?.toInt()??0;});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر الانضمام: '+e.toString())));}
   }
   Future<void> _setPage(int n) async {final p=n.clamp(0,pages.length-1).toInt();setState(()=>page=p);if(room!=null)await FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).update({'pageIndex':p,'updatedAt':FieldValue.serverTimestamp()});}
-  @override Widget build(BuildContext context){return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.chapter.title),actions:[if(room==null)IconButton(onPressed:_create,icon:const Icon(Icons.group_add)),if(room==null)IconButton(onPressed:_join,icon:const Icon(Icons.login))]),body:pages.isEmpty?Center(child:pagesLoading?const CircularProgressIndicator():const Text('لا توجد صفحات صور قابلة للقراءة في هذا الفصل.',textAlign:TextAlign.center)):Column(children:[if(room!=null)StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).snapshots(),builder:(c,s){final d=s.data?.data();if(d==null)return const SizedBox.shrink();final remote=(d['pageIndex'] as num?)?.toInt()??0;if(remote!=page&&remote>=0&&remote<pages.length){WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)setState(()=>page=remote);});}return Container(width:double.infinity,padding:const EdgeInsets.all(8),color:Colors.deepPurple.withValues(alpha:.3),child:Text('مزامنة مباشرة • '+((d['members'] as List?)?.length??1).toString()+' قارئ',textAlign:TextAlign.center));}),Expanded(child:Container(color:Colors.black, width:double.infinity, child:PageView.builder(itemCount:pages.length, onPageChanged:(n)=>_setPage(n), itemBuilder:(context,index)=>InteractiveViewer(minScale:1,maxScale:4,child: SizedBox.expand(child:Image.network(pages[index],width:double.infinity,height:double.infinity,fit:BoxFit.contain,cacheWidth:1200,loadingBuilder:(_,child,p)=>p==null?child:const Center(child:CircularProgressIndicator()),errorBuilder:(_,__,___)=>const Center(child:Text('تعذر تحميل الصفحة'))))))),Padding(padding:const EdgeInsets.all(12),child:Row(children:[IconButton(onPressed:page>0?()=>_setPage(page-1):null,icon:const Icon(Icons.chevron_right)),Expanded(child:Text('الصفحة '+(page+1).toString()+' من '+pages.length.toString(),textAlign:TextAlign.center)),IconButton(onPressed:page<pages.length-1?()=>_setPage(page+1):null,icon:const Icon(Icons.chevron_left))]))])));}
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.chapter.title),
+          actions: [
+            if (room == null)
+              IconButton(onPressed: _create, icon: const Icon(Icons.group_add)),
+            if (room == null)
+              IconButton(onPressed: _join, icon: const Icon(Icons.login)),
+          ],
+        ),
+        body: pages.isEmpty
+            ? Center(
+                child: pagesLoading
+                    ? const CircularProgressIndicator()
+                    : const Text(
+                        'لا توجد صفحات صور قابلة للقراءة في هذا الفصل.',
+                        textAlign: TextAlign.center,
+                      ),
+              )
+            : Column(
+                children: [
+                  if (room != null)
+                    StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      stream: FirebaseFirestore.instance
+                          .collection('mangaReadRooms')
+                          .doc(room)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        final data = snapshot.data?.data();
+                        if (data == null) return const SizedBox.shrink();
+                        final remotePage =
+                            (data['pageIndex'] as num?)?.toInt() ?? 0;
+                        if (remotePage != page &&
+                            remotePage >= 0 &&
+                            remotePage < pages.length) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) setState(() => page = remotePage);
+                          });
+                        }
+                        final members = data['members'] as List?;
+                        return Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(8),
+                          color: Colors.deepPurple.withValues(alpha: .3),
+                          child: Text(
+                            'مزامنة مباشرة • ${members?.length ?? 1} قارئ',
+                            textAlign: TextAlign.center,
+                          ),
+                        );
+                      },
+                    ),
+                  Expanded(
+                    child: Container(
+                      width: double.infinity,
+                      color: Colors.black,
+                      child: PageView.builder(
+                        itemCount: pages.length,
+                        onPageChanged: _setPage,
+                        itemBuilder: (context, index) {
+                          return InteractiveViewer(
+                            minScale: 1,
+                            maxScale: 4,
+                            child: SizedBox.expand(
+                              child: Image.network(
+                                pages[index],
+                                width: double.infinity,
+                                height: double.infinity,
+                                fit: BoxFit.contain,
+                                cacheWidth: 1200,
+                                loadingBuilder: (context, child, progress) {
+                                  if (progress == null) return child;
+                                  return const Center(
+                                    child: CircularProgressIndicator(),
+                                  );
+                                },
+                                errorBuilder: (context, error, stackTrace) {
+                                  return const Center(
+                                    child: Text('تعذر تحميل الصفحة'),
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: page > 0 ? () => _setPage(page - 1) : null,
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                        Expanded(
+                          child: Text(
+                            'الصفحة ${page + 1} من ${pages.length}',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: page < pages.length - 1
+                              ? () => _setPage(page + 1)
+                              : null,
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
 }
