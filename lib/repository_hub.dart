@@ -14,6 +14,14 @@ import 'watch_party.dart';
 enum RepositoryKind { movies, manga }
 const _repoAccent = Color(0xFFB68CFF);
 bool _httpUrl(String s) { final u=Uri.tryParse(s.trim()); return u!=null && (u.scheme=='http'||u.scheme=='https') && u.host.isNotEmpty; }
+String _normalizeRepoSearch(String value) => value.toLowerCase()
+    .replaceAll(RegExp(r'[\\u064B-\\u065F\\u0670\\u0640]'), '')
+    .replaceAll(RegExp(r'[أإآ]'), 'ا').replaceAll('ى','ي').replaceAll('ة','ه');
+bool _repoMatches(RepoItem item,String query) {
+  if(query.isEmpty)return true;
+  final haystack=_normalizeRepoSearch('${item.title} ${item.description} ${item.category}');
+  return _normalizeRepoSearch(query).split(RegExp(r'\\s+')).where((x)=>x.isNotEmpty).every(haystack.contains);
+}
 String _inferRepoCategory(String value) {
   final v=value.toLowerCase();
   if(RegExp(r'anime|أنمي').hasMatch(v)) return 'أنمي';
@@ -566,7 +574,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   @override
   Widget build(BuildContext context) {
     final allItems=items.values.expand((x)=>x).toList();
-    final query=_query;
+    final query=_normalizeRepoSearch(_query);
     final categories=<String>{'الكل',...allItems.map((e)=>e.category).where((e)=>e.isNotEmpty)}.toList();
     return Directionality(
       textDirection:TextDirection.rtl,
@@ -598,8 +606,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                   ...sources.map((source){
                     final list=items[source.id]??const <RepoItem>[];
                     final visible=(_visibleCounts[source.id]??20).clamp(0,list.length);
-                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).take(visible).toList(growable:false);
-                    final mangaItems=list.where((e)=>query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query)).take(visible).toList(growable:false);
+                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&(_category=='الكل'||e.category==_category)).take(visible).toList(growable:false);
+                    final mangaItems=list.where((e)=>_repoMatches(e,query)).take(visible).toList(growable:false);
                     final error=errors[source.id];
                     return Card(
                       child:ExpansionTile(
