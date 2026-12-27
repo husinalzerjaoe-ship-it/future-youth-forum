@@ -1340,7 +1340,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
           const Padding(padding: EdgeInsets.only(top: 4), child: Text('التحكم بالتشغيل والتقديم متاح لكل أعضاء الغرفة.', style: TextStyle(fontSize: 11))),
           const SizedBox(height: 8),
           if (_qualityOptions.isNotEmpty) Wrap(alignment: WrapAlignment.center, spacing: 8, children: [const Text('الجودة'), DropdownButton<String>(value: _qualityOptions.any((q) => q['label'] == _selectedQuality) ? _selectedQuality : 'تلقائي', items: [const DropdownMenuItem(value: 'تلقائي', child: Text('تلقائي')), ..._qualityOptions.map((q) => DropdownMenuItem(value: q['label'], child: Text(q['label']!)))], onChanged: (v) { final q = _qualityOptions.where((x) => x['label'] == v).firstOrNull; if (q != null) _selectQuality(q); })]),
-          Wrap(alignment: WrapAlignment.center, spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [const Text('سرعة التشغيل للجميع'), DropdownButton<double>(value: _playbackSpeed, items: const [0.5, 0.75, 1.0, 1.25, 1.0, 2.0].map((v) => DropdownMenuItem(value: v, child: Text('${v}x'))).toList(), onChanged: (v) { if (v != null) _setPlaybackSpeed(v); }), if (_isHost) TextButton.icon(onPressed: _changeRoomUrl, icon: const Icon(Icons.swap_horiz), label: const Text('الحلقة التالية'))]),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [const Text('سرعة التشغيل للجميع'), DropdownButton<double>(value: _playbackSpeed, items: const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((v) => DropdownMenuItem(value: v, child: Text('${v}x'))).toList(), onChanged: (v) { if (v != null) _setPlaybackSpeed(v); }), if (_isHost) TextButton.icon(onPressed: _changeRoomUrl, icon: const Icon(Icons.swap_horiz), label: const Text('الحلقة التالية'))]),
         ]))),
         const SizedBox(height: 8),
         Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
@@ -1517,7 +1517,7 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
                 const SizedBox(width:18),
                 IconButton.filledTonal(onPressed: () => widget.onSeek(30), icon: const Icon(Icons.forward_30)),
                 const SizedBox(width:20),
-                DropdownButton<double>(value:widget.speed,dropdownColor:Colors.black87,style:const TextStyle(color:Colors.white),items:const [0.5,0.75,1.0,1.25,1.0,2.0].map((v)=>DropdownMenuItem(value:v,child:Text('${v}x'))).toList(),onChanged:(v){if(v!=null)widget.onSpeed(v);}),
+                DropdownButton<double>(value:widget.speed,dropdownColor:Colors.black87,style:const TextStyle(color:Colors.white),items:const [0.5,0.75,1.0,1.25,1.5,2.0].map((v)=>DropdownMenuItem(value:v,child:Text('${v}x'))).toList(),onChanged:(v){if(v!=null)widget.onSpeed(v);}),
                 if(widget.qualities.isNotEmpty) ...[
                   const SizedBox(width:12),
                   PopupMenuButton<String>(tooltip:'جودة الفيديو',color:const Color(0xFF252525),onSelected:(label){final q=widget.qualities.where((x)=>x['label']==label).isEmpty ? null : widget.qualities.firstWhere((x)=>x['label']==label);if(q!=null)widget.onQuality(q);},itemBuilder:(_)=>widget.qualities.map((q)=>PopupMenuItem(value:q['label'],child:Text(q['label']!,style:const TextStyle(color:Colors.white)))).toList(),child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[const Icon(Icons.hd,color:Colors.white),const SizedBox(width:4),Text(widget.selectedQuality,style:const TextStyle(color:Colors.white))]))),
