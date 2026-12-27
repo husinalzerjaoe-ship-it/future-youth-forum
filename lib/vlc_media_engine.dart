@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_vlc_player/vlc_player_flutter.dart';
+import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 
 /// Optional playback fallback for direct HTTP(S) media URLs.
 /// This page is deliberately isolated from watch-party synchronization.
