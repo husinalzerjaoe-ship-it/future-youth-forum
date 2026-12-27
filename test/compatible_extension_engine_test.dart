@@ -124,5 +124,40 @@ void main() {
       expect(streams.single.url, 'https://cdn.example/free.m3u8');
       expect(streams.single.quality, 1080);
     });
+
+    test('parses Stremio catalog resources in string and object forms', () {
+      final addon = StremioAddonManifest.parse({
+        'id': 'org.example.addon',
+        'name': 'Example addon',
+        'version': '1.2.0',
+        'resources': [
+          'catalog',
+          {'name': 'meta', 'types': ['movie', 'series']},
+          {'name': 'stream', 'types': ['movie']},
+        ],
+        'types': ['movie', 'series'],
+        'catalogs': [
+          {'type': 'movie', 'id': 'popular', 'name': 'Popular'},
+          {'type': 'series', 'id': 'shows'},
+          {'type': 'invalid'},
+        ],
+      });
+
+      expect(addon, isNotNull);
+      expect(addon!.name, 'Example addon');
+      expect(addon.version, '1.2.0');
+      expect(addon.supportsResource('catalog'), isTrue);
+      expect(addon.supportsResource('stream'), isTrue);
+      expect(addon.catalogs, hasLength(2));
+      expect(addon.catalogs.first['id'], 'popular');
+    });
+
+    test('rejects malformed Stremio manifests without catalog resources', () {
+      expect(StremioAddonManifest.parse({
+        'resources': ['meta', 'stream'],
+        'catalogs': [{'type': 'movie', 'id': 'popular'}],
+      })!.supportsResource('catalog'), isFalse);
+      expect(StremioAddonManifest.parse({'catalogs': []}), isNull);
+    });
   });
 }
