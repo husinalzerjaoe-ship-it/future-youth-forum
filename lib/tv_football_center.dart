@@ -47,16 +47,20 @@ class _TvFootballCenterPageState extends State<TvFootballCenterPage> {
     await prefs.setString(_key, jsonEncode(_custom.map((e) => e.toJson()).toList()));
   }
 
-  Future<void> _add() async {
-    final name = TextEditingController();
-    final url = TextEditingController();
+  Future<void> _add() async => _editSource();
+
+  Future<void> _edit(_FootballSource source) async => _editSource(source);
+
+  Future<void> _editSource([_FootballSource? existing]) async {
+    final name = TextEditingController(text: existing?.name ?? '');
+    final url = TextEditingController(text: existing?.url ?? '');
     final key = GlobalKey<FormState>();
     final added = await showDialog<_FootballSource>(
       context: context,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('إضافة مصدر كرة قدم'),
+          title: Text(existing == null ? 'إضافة مصدر كرة قدم' : 'تعديل مصدر كرة قدم'),
           content: Form(
             key: key,
             child: SizedBox(width: 440, child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -79,7 +83,7 @@ class _TvFootballCenterPageState extends State<TvFootballCenterPage> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             FilledButton(onPressed: () {
               if (key.currentState?.validate() != true) return;
-              Navigator.pop(ctx, _FootballSource(name.text.trim(), url.text.trim(), 'مصدر مخصص أضفته بنفسك'));
+              Navigator.pop(ctx, _FootballSource(name.text.trim(), url.text.trim(), existing?.description ?? 'مصدر مخصص أضفته بنفسك'));
             }, child: const Text('حفظ')),
           ],
         ),
@@ -87,8 +91,26 @@ class _TvFootballCenterPageState extends State<TvFootballCenterPage> {
     );
     name.dispose(); url.dispose();
     if (added == null) return;
-    setState(() => _custom.add(added));
+    setState(() {
+      if (existing == null) {
+        _custom.add(added);
+      } else {
+        final index = _custom.indexOf(existing);
+        if (index >= 0) _custom[index] = added;
+      }
+    });
     await _save();
+  }
+
+  void _move(_FootballSource source, int delta) {
+    final index = _custom.indexOf(source);
+    final next = index + delta;
+    if (index < 0 || next < 0 || next >= _custom.length) return;
+    setState(() {
+      final item = _custom.removeAt(index);
+      _custom.insert(next, item);
+    });
+    _save();
   }
 
   Future<void> _open(_FootballSource source) async {
@@ -140,8 +162,16 @@ class _TvFootballCenterPageState extends State<TvFootballCenterPage> {
                   Icon(source.official ? Icons.verified_rounded : Icons.link_rounded,
                     color: source.official ? const Color(0xFFE8C477) : const Color(0xFF9D8BFF)),
                   const Spacer(),
-                  if (removable) IconButton(tooltip: 'حذف المصدر', onPressed: () => _delete(source),
-                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
+                  if (removable) ...[
+                    IconButton(tooltip: 'تعديل المصدر', onPressed: () => _edit(source),
+                      icon: const Icon(Icons.edit_outlined, color: Colors.white70)),
+                    IconButton(tooltip: 'نقل للأعلى', onPressed: () => _move(source, -1),
+                      icon: const Icon(Icons.arrow_upward_rounded, color: Colors.white70)),
+                    IconButton(tooltip: 'نقل للأسفل', onPressed: () => _move(source, 1),
+                      icon: const Icon(Icons.arrow_downward_rounded, color: Colors.white70)),
+                    IconButton(tooltip: 'حذف المصدر', onPressed: () => _delete(source),
+                      icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
+                  ],
                 ]),
                 const SizedBox(height: 8),
                 Text(source.name, maxLines: 1, overflow: TextOverflow.ellipsis,
