@@ -133,7 +133,7 @@ class RepositoryStore {
     return pages;
   }
 
-  static List<RepoItem> _parseHtml(String body, RepositorySource source) {
+  static List<RepoItem> _parseHtml(String body, RepositorySource source,{int skip=0}) {
     final titleMatch=RegExp(r'<title[^>]*>(.*?)</title>',caseSensitive:false,dotAll:true).firstMatch(body);
     final pageTitle=titleMatch==null?'مانجا':_text(titleMatch.group(1)!);
     final images=_htmlImages(body,source.url);
@@ -172,11 +172,11 @@ class RepositoryStore {
       out.add(RepoItem(title:label.isEmpty?'مانجا':label,kind:source.kind,
         poster:im.isEmpty?'':im.first,pageUrl:url));
     }
-    if(out.isNotEmpty) return out.skip(0).take(1000).toList();
+    if(out.isNotEmpty) return out.skip(skip).take(40).toList();
     throw Exception('تعذر فهم صفحة المستودع. جرّب رابط API أو رابط صفحة الفهرس/الفصل مباشرة.');
   }
 
-  static List<RepoItem> _parseOpdsXml(String body, RepositorySource source) {
+  static List<RepoItem> _parseOpdsXml(String body, RepositorySource source,{int skip=0}) {
     final doc=xml.XmlDocument.parse(body);
     final out=<RepoItem>[];
     for(final entry in doc.findAllElements('entry')) {
@@ -198,7 +198,7 @@ class RepositoryStore {
         pageUrl:acquisition,streamUrl:acquisition));
     }
     if(out.isEmpty) throw Exception('ملف XML ليس فهرس OPDS يحتوي عناوين.');
-    return out;
+    return out.skip(skip).take(40).toList();
   }
 
   static Future<List<RepoItem>> _fetchStremioCatalogs(String manifestBody, RepositorySource source,{int skip=0}) async {
@@ -275,7 +275,7 @@ class RepositoryStore {
         }
         else if(_httpUrl(v)&&!v.startsWith('#')) { out.add(RepoItem(title:title,kind:source.kind,streamUrl:v,category:category)); title='فيديو'; category='أفلام'; }
       }
-      return out;
+      return out.skip(skip).take(40).toList();
     }
     dynamic data;
     try { data=jsonDecode(body); } catch (_) {}
@@ -369,10 +369,10 @@ class RepositoryStore {
       }
     }
     if(body.startsWith('<') && (body.contains('<feed') || body.contains('<entry'))) {
-      try { return _parseOpdsXml(body,source); } catch (_) {}
+      try { return _parseOpdsXml(body,source,skip:skip); } catch (_) {}
     }
     if(body.startsWith('<') || RegExp(r'<(html|body|div|a|img)\b',caseSensitive:false).hasMatch(body)) {
-      return _parseHtml(body,source);
+      return _parseHtml(body,source,skip:skip);
     }
     throw Exception('الصيغة غير مدعومة حالياً. الصيغ المدعومة: JSON الشائع، OPDS/Atom XML، صفحات HTML القابلة للاستخراج. ملفات الإضافات الثنائية أو المشفّرة تحتاج محوّلاً خاصاً.');
   }
@@ -545,7 +545,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         items[source.id]=result;
         _visibleCounts[source.id]=result.length<20?result.length:20;
         errors.remove(source.id);
-        if(result.length>=40)_nextSkip[source.id]=40;
+        if(result.any((x)=>x.streamApiUrl.isNotEmpty))_nextSkip[source.id]=20;
+        else if(result.length>=40)_nextSkip[source.id]=40;
         else _nextSkip.remove(source.id);
       });
     }catch(error){
@@ -699,7 +700,6 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
           final endpoint=base.replace(path:'${base.path.substring(0,slash+1)}${Uri.encodeComponent(id)}.json').toString();
           found.add(RepoChapter(title,endpoint,streamApiUrl:endpoint));
         }
-        found.sort((a,b)=>a.title.toLowerCase().compareTo(b.title.toLowerCase()));
         if(mounted)setState(()=>episodes=found);
       }
     }catch(e){if(mounted)setState(()=>error='تعذر تحميل قائمة الحلقات: $e');}
