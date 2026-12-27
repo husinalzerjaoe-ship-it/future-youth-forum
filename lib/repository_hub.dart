@@ -704,8 +704,14 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
           final label=(e['title']??e['name']??'').toString();
           final season=(e['season']??'').toString(),number=(e['episode']??'').toString();
           final title=label.isNotEmpty?label:'${season.isEmpty?'':'الموسم $season • '}الحلقة $number';
-          final slash=base.path.lastIndexOf('/');
-          final endpoint=base.replace(path:'${base.path.substring(0,slash+1)}${Uri.encodeComponent(id)}.json').toString();
+          // Replace only the final stream ID path segment. Passing an already
+          // percent-encoded ID through Uri.replace(path: ...) double-encodes
+          // colons (for example %3A becomes %253A), so Stremio providers
+          // cannot match episode IDs and return an empty streams list.
+          final segments=base.pathSegments.toList();
+          if(segments.isEmpty) continue;
+          segments[segments.length-1]='$id.json';
+          final endpoint=base.replace(pathSegments:segments).toString();
           found.add(RepoChapter(title,endpoint,streamApiUrl:endpoint));
         }
         if(mounted)setState(()=>episodes=found);
@@ -726,7 +732,27 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
       if(found.isEmpty)throw Exception('لم يعثر المستودع على رابط تشغيل لهذه الحلقة.');
       if(!mounted)return;
       final chosen=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[ListTile(title:Text(episode.title),subtitle:const Text('اختَر سيرفر الحلقة')),...found.map((v){final u=_resolvedStreamUrl(v);return ListTile(leading:const Icon(Icons.play_circle_outline),title:Text((v['name']??v['title']??v['description']??'سيرفر تشغيل').toString()),onTap:()=>Navigator.pop(c,u));})]))));
-      if(chosen!=null&&mounted)_play(chosen);
+      if(chosen!=null&&mounted){
+        final canSync=_syncable(chosen,ytId:found.firstWhere(
+          (v)=>_resolvedStreamUrl(v)==chosen,orElse:()=>const <String,dynamic>{})['ytId']?.toString()??'');
+        final mode=await showModalBottomSheet<String>(
+          context:context,showDragHandle:true,
+          builder:(c)=>Directionality(textDirection:TextDirection.rtl,
+            child:SafeArea(child:Wrap(children:[
+              ListTile(title:Text(episode.title),subtitle:const Text('اختَر طريقة المشاهدة')),
+              ListTile(leading:const Icon(Icons.play_arrow),title:const Text('مشاهدة عادية'),subtitle:const Text('تشغيل الحلقة على جهازك فقط'),onTap:()=>Navigator.pop(c,'normal')),
+              if(canSync&&!widget.tvMode)ListTile(leading:const Icon(Icons.groups),title:const Text('إنشاء غرفة متزامنة'),subtitle:const Text('شاهد الحلقة مع الآخرين بنفس الوقت'),onTap:()=>Navigator.pop(c,'sync')),
+            ]))));
+        if(!mounted||mode==null)return;
+        if(mode=='sync'){
+          Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(
+            initialUrl:chosen,initialName:'${item.title} • ${episode.title}',
+            cinemaMode:true,
+            forceDirect:UniversalMediaLink.classify(chosen)==MediaLinkKind.direct)));
+        }else{
+          _play(chosen);
+        }
+      }
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تشغيل الحلقة: $e')));}
     finally{if(mounted)setState(()=>loading=false);}
   }
