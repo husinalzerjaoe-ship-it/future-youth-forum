@@ -27,7 +27,13 @@ if "libc++_shared.so" not in text:
         text = text[:pos] + """
     packaging {
         jniLibs {
-            pickFirsts += "**/libc++_shared.so"
+            pickFirsts += setOf(
+                "lib/arm64-v8a/libc++_shared.so",
+                "lib/armeabi-v7a/libc++_shared.so",
+                "lib/x86/libc++_shared.so",
+                "lib/x86_64/libc++_shared.so",
+                "**/libc++_shared.so",
+            )
         }
     }
 """ + text[pos:]
@@ -39,6 +45,10 @@ if "libc++_shared.so" not in text:
         text = text[:pos] + """
     packagingOptions {
         jniLibs {
+            pickFirst 'lib/arm64-v8a/libc++_shared.so'
+            pickFirst 'lib/armeabi-v7a/libc++_shared.so'
+            pickFirst 'lib/x86/libc++_shared.so'
+            pickFirst 'lib/x86_64/libc++_shared.so'
             pickFirst 'lib/**/libc++_shared.so'
         }
     }
