@@ -389,4 +389,11 @@ class StremioAddonManifest {
   }
 
   bool supportsResource(String name) => resources.contains(name);
+
+  /// Stremio resource path segments must not be allowed to inject extra URL
+  /// path components. The format permits provider-defined media types, so
+  /// accept safe identifiers instead of hard-coding movie/series only.
+  static bool isSafeResourceSegment(String value) =>
+      RegExp(r'^[A-Za-z0-9_-]{1,64}
+).hasMatch(value);
 }
