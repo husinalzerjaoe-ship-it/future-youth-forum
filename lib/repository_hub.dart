@@ -472,6 +472,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   final ScrollController _scroll=ScrollController();
   final TextEditingController _search=TextEditingController();
   String _query='';
+  String _sourceQuery='';
+  final Map<String,DateTime> _lastChecked=<String,DateTime>{};
   Timer? _searchDebounce;
   final Set<String> _refreshingSources=<String>{};
   String _category='الكل';
@@ -585,6 +587,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     if(!_refreshingSources.add(source.id))return;
     try{
       final result=await RepositoryStore.fetch(source);
+      _lastChecked[source.id]=DateTime.now();
       if(mounted)setState((){
         items[source.id]=result;
         _visibleCounts[source.id]=result.length<20?result.length:20;
@@ -594,8 +597,57 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         else _nextSkip.remove(source.id);
       });
     }catch(error){
+      _lastChecked[source.id]=DateTime.now();
       if(mounted)setState(()=>errors[source.id]=error.toString());
     }finally{_refreshingSources.remove(source.id);}
+  }
+
+  Future<void> _showSourceDetails(RepositorySource source) async {
+    final list=items[source.id]??const <RepoItem>[];
+    final error=errors[source.id];
+    final last=_lastChecked[source.id];
+    final movies=list.where((e)=>e.mediaType=='movie').length;
+    final series=list.where((e)=>e.mediaType=='series').length;
+    final anime=list.where((e)=>_repoCategoryMatches(e,'أنمي')).length;
+    await showModalBottomSheet<void>(
+      context:context,
+      isScrollControlled:true,
+      builder:(sheet)=>Directionality(
+        textDirection:TextDirection.rtl,
+        child:SafeArea(child:Padding(
+          padding:const EdgeInsets.all(20),
+          child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Row(children:[
+              const CircleAvatar(child:Icon(Icons.dns_outlined)),
+              const SizedBox(width:12),
+              Expanded(child:Text(source.name,style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold))),
+              IconButton(onPressed:()=>Navigator.pop(sheet),icon:const Icon(Icons.close)),
+            ]),
+            const SizedBox(height:12),
+            Text(source.url,style:const TextStyle(fontSize:12,color:Colors.white60)),
+            const SizedBox(height:14),
+            Wrap(spacing:8,runSpacing:8,children:[
+              Chip(avatar:const Icon(Icons.video_library_outlined,size:17),label:Text('${list.length} عنصر')),
+              Chip(avatar:const Icon(Icons.movie_outlined,size:17),label:Text('$movies فيلم')),
+              Chip(avatar:const Icon(Icons.tv_outlined,size:17),label:Text('$series مسلسل')),
+              Chip(avatar:const Icon(Icons.animation_outlined,size:17),label:Text('$anime أنمي')),
+            ]),
+            ListTile(
+              contentPadding:EdgeInsets.zero,
+              leading:Icon(error==null?Icons.check_circle_outline:Icons.error_outline,color:error==null?Colors.greenAccent:Colors.orangeAccent),
+              title:Text(error==null?'آخر فحص ناجح':'آخر فحص واجه مشكلة'),
+              subtitle:Text(last==null?'لم يُسجل فحص بعد':last.toLocal().toString()),
+            ),
+            if(error!=null)Text(error,style:const TextStyle(color:Colors.orangeAccent)),
+            Row(children:[
+              Expanded(child:OutlinedButton.icon(onPressed:()async{await Clipboard.setData(ClipboardData(text:source.url));if(sheet.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم نسخ رابط المستودع')));},icon:const Icon(Icons.copy),label:const Text('نسخ الرابط'))),
+              const SizedBox(width:8),
+              Expanded(child:FilledButton.icon(onPressed:(){Navigator.pop(sheet);_refresh(source);},icon:const Icon(Icons.refresh),label:const Text('فحص الآن'))),
+            ]),
+          ]),
+        )),
+      ),
+    );
   }
 
   Future<void> _delete(RepositorySource source) async {
@@ -611,6 +663,10 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   Widget build(BuildContext context) {
     final allItems=items.values.expand((x)=>x).toList();
     final query=_normalizeRepoSearch(_query);
+    final sourceQuery=_normalizeRepoSearch(_sourceQuery);
+    final filteredSources=sources.where((s)=>_normalizeRepoSearch(s.name+' '+s.url).contains(sourceQuery)).toList();
+    final totalItems=allItems.length;
+    final healthySources=sources.where((s)=>!errors.containsKey(s.id)&&items.containsKey(s.id)).length;
     final categories=widget.kind==RepositoryKind.movies?_movieSections:<String>['الكل',...allItems.map((e)=>e.category).where((e)=>e.isNotEmpty).toSet()];
     return Directionality(
       textDirection:TextDirection.rtl,
@@ -635,11 +691,20 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
             : ListView(
                 controller:_scroll,padding:const EdgeInsets.all(12),
                 children:[
+                  Card(color:const Color(0xFF211C38),child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+                    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      const Text('مركز المستودعات',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+                      Text('${sources.length} مستودع • $totalItems عنصر محمّل',style:const TextStyle(color:Colors.white60,fontSize:12)),
+                    ])),
+                    Column(children:[Text('$healthySources',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Colors.greenAccent)),const Text('جاهز',style:TextStyle(fontSize:11,color:Colors.white60))]),
+                  ]))),
+                  TextField(onChanged:(value)=>setState(()=>_sourceQuery=value.trim()),decoration:const InputDecoration(prefixIcon:Icon(Icons.dns_outlined),hintText:'ابحث باسم المستودع أو رابطه')),
+                  const SizedBox(height:8),
                   TextField(controller:_search,onChanged:(value){_searchDebounce?.cancel();_searchDebounce=Timer(const Duration(milliseconds:250),(){if(mounted)setState(()=>_query=value.trim().toLowerCase());});},decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث عن فيلم أو مسلسل أو أنمي')),
                   if(widget.kind==RepositoryKind.movies)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Wrap(spacing:6,children:categories.map((c)=>ChoiceChip(label:Text(c),selected:_category==c,onSelected:(_)=>setState(()=>_category=c))).toList())),
                   if(errors.containsKey('shared'))Padding(
                     padding:const EdgeInsets.all(8),child:Text(errors['shared']!,style:const TextStyle(color:Colors.orangeAccent))),
-                  ...sources.map((source){
+                  ...filteredSources.map((source){
                     final list=items[source.id]??const <RepoItem>[];
                     final visible=(_visibleCounts[source.id]??20).clamp(0,list.length);
                     final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&_repoCategoryMatches(e,_category)).take(visible).toList(growable:false);
@@ -648,13 +713,14 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                     return Card(
                       child:ExpansionTile(
                         initiallyExpanded:true,
-                        leading:const Icon(Icons.dns,color:_repoAccent),
-                        title:Text(source.name),
-                        subtitle:Text(error??'${list.length} عنصر • مشترك مع الأعضاء',maxLines:1,overflow:TextOverflow.ellipsis),
+                        leading:CircleAvatar(backgroundColor:error==null?const Color(0xFF284B43):const Color(0xFF553B35),child:Icon(error==null?Icons.dns:Icons.warning_amber_rounded,color:error==null?Colors.greenAccent:Colors.orangeAccent)),
+                        title:Text(source.name,style:const TextStyle(fontWeight:FontWeight.bold)),
+                        subtitle:Text(error??'${list.length} عنصر • ${_refreshingSources.contains(source.id)?'جاري الفحص':'اضغط لاستعراض المحتوى'}',maxLines:1,overflow:TextOverflow.ellipsis),
                         children:[
                           Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
                             Expanded(child:Text(source.url,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white54))),
-                            IconButton(onPressed:()=>_refresh(source),icon:const Icon(Icons.refresh)),
+                            IconButton(tooltip:'تفاصيل المستودع',onPressed:()=>_showSourceDetails(source),icon:const Icon(Icons.info_outline)),
+                            IconButton(tooltip:'فحص المستودع',onPressed:()=>_refresh(source),icon:_refreshingSources.contains(source.id)?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh)),
                             if(source.ownerUid==FirebaseAuth.instance.currentUser?.uid||
                               FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')
                               IconButton(onPressed:()=>_delete(source),icon:const Icon(Icons.delete_outline)),
