@@ -214,10 +214,57 @@ class RepositoryStore {
     return pages;
   }
 
+  static List<String> _htmlVideoLinks(String body, String base) {
+    final out=<String>{};
+    final tagPattern=RegExp(r'<(?:video|source)\b[^>]*>',caseSensitive:false);
+    final metaPattern=RegExp(r'<meta\b[^>]*(?:property|name)\s*=\s*["\x27](?:og:video(?::url)?|twitter:player:stream)["\x27][^>]*>',caseSensitive:false);
+    final attrs=RegExp(r'''(?:src|href|data-src|data-video|data-url|content)\s*=\s*["']([^"']+)["']''',caseSensitive:false);
+    for(final pattern in [tagPattern,metaPattern]) {
+      for(final match in pattern.allMatches(body)) {
+        final value=attrs.firstMatch(match.group(0)??'')?.group(1);
+        if(value==null) continue;
+        final url=_absolute(base,value);
+        if(_httpUrl(url)) out.add(url);
+      }
+    }
+    final embedded=RegExp(r'''https?:\/\/[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|m4v|webm)(?:\?[^\s"'<>\\]*)?''',caseSensitive:false);
+    for(final match in embedded.allMatches(body)) {
+      final value=match.group(0)!.replaceAll(r'\/', '/').replaceAll('&amp;', '&');
+      final url=_absolute(base,value);
+      if(_httpUrl(url)) out.add(url);
+    }
+    return out.toList();
+  }
+
+  static List<String> _htmlPlayerFrames(String body, String base) {
+    final out=<String>{};
+    final tags=RegExp(r'<iframe\b[^>]*>',caseSensitive:false);
+    final attrs=RegExp(r'''(?:src|data-src|data-lazy-src)\s*=\s*["']([^"']+)["']''',caseSensitive:false);
+    for(final match in tags.allMatches(body)) {
+      final value=attrs.firstMatch(match.group(0)??'')?.group(1);
+      if(value==null) continue;
+      final url=_absolute(base,value);
+      if(_httpUrl(url)) out.add(url);
+    }
+    return out.toList();
+  }
+
   static List<RepoItem> _parseHtml(String body, RepositorySource source,{int skip=0}) {
     final titleMatch=RegExp(r'<title[^>]*>(.*?)</title>',caseSensitive:false,dotAll:true).firstMatch(body);
     final pageTitle=titleMatch==null?'مانجا':_text(titleMatch.group(1)!);
     final images=_htmlImages(body,source.url);
+    if(source.kind==RepositoryKind.movies) {
+      final videos=_htmlVideoLinks(body,source.url);
+      if(videos.isNotEmpty) {
+        return videos.map((url)=>RepoItem(title:pageTitle,kind:source.kind,pageUrl:source.url,
+          streamUrl:url,category:_inferRepoCategory(pageTitle),mediaType:'direct-video')).toList();
+      }
+      final frames=_htmlPlayerFrames(body,source.url);
+      if(frames.isNotEmpty) {
+        return frames.map((url)=>RepoItem(title:pageTitle,kind:source.kind,pageUrl:url,
+          streamUrl:url,category:_inferRepoCategory(pageTitle),mediaType:'embedded-player')).toList();
+      }
+    }
     final chapters=<RepoChapter>[];
     final anchor=RegExp(r'<a\b([^>]*)>(.*?)</a>',caseSensitive:false,dotAll:true);
     final href=RegExp(r'''href\s*=\s*["']([^"']+)["']''',caseSensitive:false);

@@ -668,6 +668,31 @@ class _AuthPageState extends State<AuthPage> {
                         : Text(registering ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     )),
+                    if (kLoveVerseTvBuild) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 52,
+                        child: OutlinedButton.icon(
+                          autofocus: true,
+                          onPressed: busy ? null : () async {
+                            setState(() { busy = true; error = null; });
+                            try {
+                              await FirebaseAuth.instance.signInAnonymously();
+                            } on FirebaseAuthException catch (e) {
+                              if (mounted) setState(() => error = e.code == 'operation-not-allowed'
+                                ? 'الدخول كضيف غير مفعّل حالياً في إعدادات الخدمة.'
+                                : 'تعذر الدخول كضيف. تحقق من اتصال الإنترنت وحاول مرة ثانية.');
+                            } catch (_) {
+                              if (mounted) setState(() => error = 'تعذر الدخول كضيف حالياً. حاول مرة ثانية.');
+                            } finally {
+                              if (mounted) setState(() => busy = false);
+                            }
+                          },
+                          icon: const Icon(Icons.tv_rounded),
+                          label: const Text('تخطي تسجيل الدخول • دخول كضيف'),
+                        ),
+                      ),
+                    ],
                     if (!registering) TextButton(
                       onPressed: busy ? null : () async {
                         final address = email.text.trim();
