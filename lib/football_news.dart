@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
 import 'news_article_page.dart';
+import 'sports_rss.dart';
 
 const _footballTabs = <String>['آخر الأخبار', 'الانتقالات', 'العراق', 'أوروبا', 'الدوريات العربية', 'المنتخبات'];
 const _feedQueries = <List<String>>[
@@ -94,26 +95,11 @@ class _FootballNewsPageState extends State<FootballNewsPage> {
         'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
       }).timeout(const Duration(seconds: 16));
       if (response.statusCode != 200) return const [];
-      final document = XmlDocument.parse(utf8.decode(response.bodyBytes, allowMalformed: true));
-      return document.findAllElements('item').map((item) {
-        String value(String tag) {
-          final nodes = item.findElements(tag);
-          return nodes.isEmpty ? '' : nodes.first.innerText.trim();
-        }
-        final title = value('title');
-        final link = value('link');
-        if (title.isEmpty || !link.startsWith('http')) return null;
-        var imageUrl = '';
-        for (final node in item.descendants.whereType<XmlElement>()) {
-          final tag = node.name.qualified.toLowerCase();
-          if (tag.endsWith('thumbnail') || tag.endsWith('content') || tag == 'enclosure') {
-            final candidate = node.getAttribute('url') ?? node.getAttribute('href') ?? '';
-            if (candidate.startsWith('https://')) { imageUrl = candidate; break; }
-          }
-        }
-        return _FootballNewsItem(title: title, url: link, source: source,
-          published: value('pubDate'), category: category, imageUrl: imageUrl);
-      }).whereType<_FootballNewsItem>().toList();
+      return parseSportsRss(utf8.decode(response.bodyBytes, allowMalformed: true), source: source)
+          .map((entry) => _FootballNewsItem(
+            title: entry.title, url: entry.url, source: entry.source,
+            published: entry.published, category: category, imageUrl: entry.imageUrl,
+          )).toList();
     } on TimeoutException {
       return const [];
     } catch (_) {
