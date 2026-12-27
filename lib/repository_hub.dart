@@ -411,8 +411,8 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
   List<Map<String,dynamic>> streams=[];
   String? error;
   void _play(String url){if(_httpUrl(url))Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title)));}
-  bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||UniversalMediaLink.classify(url)==MediaLinkKind.direct;
-  String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';return (s['url']??s['externalUrl']??'').toString();}
+  bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||(_httpUrl(url)&&UniversalMediaLink.classify(url)!=MediaLinkKind.invalid);
+  String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';final primary=(s['url']??'').toString().trim(),external=(s['externalUrl']??'').toString().trim();if(_httpUrl(primary))return primary;if(_httpUrl(external))return external;return primary.isNotEmpty?primary:external;}
   Future<void> _loadStreams() async {
     if(widget.item.streamApiUrl.isEmpty) return;
     setState(()=>loading=true);
@@ -451,16 +451,16 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
           final label=(s['name']??s['title']??s['description']??'سيرفر تشغيل').toString();
           final syncable=_syncable(url,ytId:yt);
           return Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:6),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            ListTile(title:Text(label),subtitle:Text(syncable?'رابط متوافق مع المشاهدة المتزامنة':'صفحة سيرفر — تشغيل داخل التطبيق فقط، والمزامنة غير مضمونة'),leading:const Icon(Icons.dns,color:_repoAccent)),
+            ListTile(title:Text(label),subtitle:Text(!syncable?'رابط سيرفر غير صالح':UniversalMediaLink.classify(url)==MediaLinkKind.direct?'رابط فيديو مباشر — مزامنة كاملة':'محوّل صفحة موقع — يتزامن إذا كشف مشغّل HTML5'),leading:const Icon(Icons.dns,color:_repoAccent)),
             Row(children:[
               Expanded(child:FilledButton.icon(onPressed:()=>_play(url),icon:const Icon(Icons.play_arrow),label:const Text('تشغيل'))),
               if(syncable)const SizedBox(width:8),
-              if(syncable)Expanded(child:OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:item.title,cinemaMode:true,forceDirect:yt.isEmpty))),icon:const Icon(Icons.groups),label:const Text('غرفة متزامنة'))),
+              if(syncable)Expanded(child:OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:item.title,cinemaMode:true,forceDirect:UniversalMediaLink.classify(url)==MediaLinkKind.direct))),icon:const Icon(Icons.groups),label:const Text('غرفة متزامنة'))),
             ]),
           ])));
         }),
         if(_httpUrl(direct))FilledButton.icon(onPressed:()=>_play(direct),icon:const Icon(Icons.play_arrow),label:const Text('مشاهدة داخل التطبيق')),
-        if(_httpUrl(direct)&&_syncable(direct))OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:direct,initialName:item.title,cinemaMode:true,forceDirect:true))),icon:const Icon(Icons.groups),label:const Text('مشاهدة متزامنة')),
+        if(_httpUrl(direct)&&_syncable(direct))OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:direct,initialName:item.title,cinemaMode:true,forceDirect:UniversalMediaLink.classify(direct)==MediaLinkKind.direct))),icon:const Icon(Icons.groups),label:const Text('مشاهدة متزامنة')),
         if(direct.isEmpty && item.streamApiUrl.isEmpty)const Text('المستودع لم يوفّر رابط فيديو مباشر لهذا العنوان. افتح تفاصيل العمل أو اختر مزوّداً من روابط التشغيل.')
       ])
     ));
