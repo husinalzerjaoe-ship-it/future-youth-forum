@@ -427,6 +427,9 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   final Set<String> _hiddenItems=<String>{};
   final ScrollController _scroll=ScrollController();
   final TextEditingController _search=TextEditingController();
+  String _query='';
+  Timer? _searchDebounce;
+  final Set<String> _refreshingSources=<String>{};
   String _category='الكل';
   StreamSubscription<QuerySnapshot<Map<String,dynamic>>>? _sourceSub;
   bool loading=true,_loadingMore=false;
@@ -436,7 +439,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   Future<void> _loadHidden() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>_hiddenItems.addAll(p.getStringList('loveverse_hidden_repo_items_v1')??const <String>[])); }
   String _itemKey(RepoItem e)=>'${e.title}|${e.pageUrl}|${e.streamUrl}|${e.streamApiUrl}';
   Future<void> _hideItem(RepoItem e) async { _hiddenItems.add(_itemKey(e)); final p=await SharedPreferences.getInstance(); await p.setStringList('loveverse_hidden_repo_items_v1',_hiddenItems.toList()); if(mounted)setState((){}); }
-  @override void dispose(){_sourceSub?.cancel();_scroll.dispose();_search.dispose();super.dispose();}
+  @override void dispose(){_sourceSub?.cancel();_scroll.dispose();_searchDebounce?.cancel();_search.dispose();super.dispose();}
   void _onScroll(){
     if(!_loadingMore&&_scroll.hasClients&&
       _scroll.position.maxScrollExtent-_scroll.position.pixels<520){_loadMore();}
@@ -483,9 +486,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         final previousIds=sources.map((s)=>s.id).toSet();
         if(mounted)setState(()=>sources=next);
         if(loading&&mounted)setState(()=>loading=false);
-        for(final source in next){
-          if(!previousIds.contains(source.id)||!items.containsKey(source.id))_refresh(source);
-        }
+        final pending=next.where((source)=>!previousIds.contains(source.id)||!items.containsKey(source.id)).toList();
+        _refreshSources(pending);
         final current=next.map((s)=>s.id).toSet();
         items.removeWhere((id,_)=>!current.contains(id));
         errors.removeWhere((id,_)=>!current.contains(id));
@@ -531,7 +533,12 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     }
   }
 
+  Future<void> _refreshSources(List<RepositorySource> pending) async {
+    for(final source in pending){if(!mounted)return;await _refresh(source);}
+  }
+
   Future<void> _refresh(RepositorySource source) async {
+    if(!_refreshingSources.add(source.id))return;
     try{
       final result=await RepositoryStore.fetch(source);
       if(mounted)setState((){
@@ -543,7 +550,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       });
     }catch(error){
       if(mounted)setState(()=>errors[source.id]=error.toString());
-    }
+    }finally{_refreshingSources.remove(source.id);}
   }
 
   Future<void> _delete(RepositorySource source) async {
@@ -558,7 +565,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   @override
   Widget build(BuildContext context) {
     final allItems=items.values.expand((x)=>x).toList();
-    final query=_search.text.trim().toLowerCase();
+    final query=_query;
     final categories=<String>{'الكل',...allItems.map((e)=>e.category).where((e)=>e.isNotEmpty)}.toList();
     return Directionality(
       textDirection:TextDirection.rtl,
@@ -583,7 +590,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
             : ListView(
                 controller:_scroll,padding:const EdgeInsets.all(12),
                 children:[
-                  TextField(controller:_search,onChanged:(_)=>setState((){}),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث عن فيلم أو مسلسل أو أنمي')),
+                  TextField(controller:_search,onChanged:(value){_searchDebounce?.cancel();_searchDebounce=Timer(const Duration(milliseconds:250),(){if(mounted)setState(()=>_query=value.trim().toLowerCase());});},decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث عن فيلم أو مسلسل أو أنمي')),
                   if(widget.kind==RepositoryKind.movies)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Wrap(spacing:6,children:categories.map((c)=>ChoiceChip(label:Text(c),selected:_category==c,onSelected:(_)=>setState(()=>_category=c))).toList())),
                   if(errors.containsKey('shared'))Padding(
                     padding:const EdgeInsets.all(8),child:Text(errors['shared']!,style:const TextStyle(color:Colors.orangeAccent))),
