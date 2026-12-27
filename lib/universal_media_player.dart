@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'vlc_media_engine.dart';
 
 /// URL classification shared by the cinema UI and tests.
 enum MediaLinkKind { direct, webPage, invalid }
@@ -62,12 +63,14 @@ class UniversalMediaPlayerPage extends StatefulWidget {
     this.forceWeb = false,
     this.initialReferer = '',
     this.initialUserAgent = '',
+    this.allowAlternateEngine = false,
   });
   final String initialUrl;
   final String title;
   final bool forceWeb;
   final String initialReferer;
   final String initialUserAgent;
+  final bool allowAlternateEngine;
 
   @override
   State<UniversalMediaPlayerPage> createState() =>
@@ -256,6 +259,14 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _openVlcEngine() async {
+    final uri = UniversalMediaLink.parse(_url.text);
+    if (uri == null || UniversalMediaLink.classify(uri.toString()) != MediaLinkKind.direct) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => VlcMediaEnginePage(url: uri.toString(), title: widget.title),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
@@ -268,6 +279,12 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
                 onPressed: () => setState(() => _showAdvanced = !_showAdvanced),
                 icon: const Icon(Icons.tune),
               ),
+              if (widget.allowAlternateEngine)
+                IconButton(
+                  tooltip: 'التجربة بمحرك VLC البديل',
+                  onPressed: _openVlcEngine,
+                  icon: const Icon(Icons.video_settings_outlined),
+                ),
               IconButton(
                 tooltip: 'فتح خارج التطبيق',
                 onPressed: _openExternal,
