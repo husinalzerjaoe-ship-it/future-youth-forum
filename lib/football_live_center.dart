@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'watch_party.dart';
 import 'football_news.dart';
 import 'universal_media_player.dart';
+import 'iptv_center.dart';
 
 const _green = Color(0xFF16834A);
 const _gold = Color(0xFFFFD66B);
@@ -491,6 +492,7 @@ class _FootballLiveCenterPageState extends State<FootballLiveCenterPage> {
         heroButton(Icons.live_tv, 'القنوات الرسمية', showChannels),
         heroButton(Icons.add_link, 'إضافة قناة', () => _editCustomChannel()),
         heroButton(Icons.article_outlined, 'الأخبار', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FootballNewsPage()))),
+        heroButton(Icons.playlist_play_rounded, 'قوائم IPTV وEPG', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const IptvCenterPage()))),
         heroButton(Icons.play_circle_fill, 'مشغل سريع', quickPlayer),
         heroButton(Icons.groups, 'مشاهدة جماعية', () => Navigator.push(context,
           MaterialPageRoute(builder: (_) => const WatchPartyLobbyPage()))),
