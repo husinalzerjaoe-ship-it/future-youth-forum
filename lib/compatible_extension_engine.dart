@@ -337,3 +337,56 @@ class Anime3rbAdapter {
     return out;
   }
 }
+
+
+/// Parsed Stremio addon manifest. This describes HTTP resources only; it does
+/// not execute addon code or bypass authentication/DRM on provider services.
+class StremioAddonManifest {
+  const StremioAddonManifest({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.version,
+    required this.types,
+    required this.resources,
+    required this.catalogs,
+  });
+
+  final String id, name, description, version;
+  final List<String> types, resources;
+  final List<Map<String, dynamic>> catalogs;
+
+  static StremioAddonManifest? parse(dynamic value) {
+    if (value is! Map || value['resources'] is! List ||
+        value['catalogs'] is! List) return null;
+    final resources = <String>{};
+    for (final raw in value['resources'] as List) {
+      if (raw is String) {
+        if (raw.trim().isNotEmpty) resources.add(raw.trim());
+      } else if (raw is Map) {
+        final name = (raw['name'] ?? '').toString().trim();
+        if (name.isNotEmpty) resources.add(name);
+      }
+    }
+    final catalogs = (value['catalogs'] as List)
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((e) => (e['id'] ?? '').toString().trim().isNotEmpty &&
+            (e['type'] ?? '').toString().trim().isNotEmpty)
+        .toList(growable: false);
+    final types = value['types'] is List
+        ? (value['types'] as List).map((e) => e.toString()).toList()
+        : <String>[];
+    return StremioAddonManifest(
+      id: (value['id'] ?? '').toString(),
+      name: (value['name'] ?? 'Stremio addon').toString(),
+      description: (value['description'] ?? '').toString(),
+      version: (value['version'] ?? '').toString(),
+      types: types,
+      resources: resources.toList(growable: false),
+      catalogs: catalogs,
+    );
+  }
+
+  bool supportsResource(String name) => resources.contains(name);
+}
