@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'watch_party.dart';
+import 'football_news.dart';
+import 'universal_media_player.dart';
 
 const _green = Color(0xFF16834A);
 const _gold = Color(0xFFFFD66B);
@@ -43,6 +46,10 @@ class _FootballLiveCenterPageState extends State<FootballLiveCenterPage> {
     _Channel('Spacetoon • سبيستون', 'https://www.youtube.com/@Spacetoonyoutube', 'القناة الرسمية على YouTube • حلقات ومقاطع عربية'),
   ];
 
+  static const _customChannelsKey = 'loveverse_sports_custom_channels_v1';
+  final List<_Channel> _customChannels = [];
+  bool _customChannelsLoaded = false;
+
   String league = 'eng.1';
   String leagueName = 'الدوري الإنجليزي';
   String query = '';
@@ -53,12 +60,107 @@ class _FootballLiveCenterPageState extends State<FootballLiveCenterPage> {
   void initState() {
     super.initState();
     future = load(league);
+    _loadCustomChannels();
   }
 
   @override
   void dispose() {
     search.dispose();
     super.dispose();
+  }
+
+
+  Future<void> _loadCustomChannels() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_customChannelsKey);
+      if (raw != null) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          _customChannels.addAll(decoded.whereType<Map>().map((item) => _Channel(
+            (item['name'] ?? 'قناة رياضية').toString(),
+            (item['url'] ?? '').toString(),
+            (item['description'] ?? 'مصدر أضفته بنفسك').toString(),
+          )).where((channel) {
+            final uri = Uri.tryParse(channel.url);
+            return uri != null && const ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty;
+          }));
+        }
+      }
+    } catch (_) {
+      // Invalid saved custom data must not block official channels or match data.
+    }
+    if (mounted) setState(() => _customChannelsLoaded = true);
+  }
+
+  Future<void> _saveCustomChannels() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_customChannelsKey, jsonEncode(_customChannels.map((channel) => {
+      'name': channel.name, 'url': channel.url, 'description': channel.description,
+    }).toList()));
+  }
+
+  Future<void> _editCustomChannel([_Channel? existing]) async {
+    final name = TextEditingController(text: existing?.name ?? '');
+    final url = TextEditingController(text: existing?.url ?? '');
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<_Channel>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(existing == null ? 'إضافة قناة رياضية' : 'تعديل القناة'),
+          content: Form(key: formKey, child: SizedBox(width: 440, child: Column(
+            mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(controller: name, autofocus: true,
+                decoration: const InputDecoration(labelText: 'اسم القناة'),
+                validator: (value) => value == null || value.trim().isEmpty ? 'اكتب اسم القناة' : null),
+              const SizedBox(height: 10),
+              TextFormField(controller: url, keyboardType: TextInputType.url, textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'رابط بث تملك حق استخدامه', hintText: 'https://'),
+                validator: (value) {
+                  final uri = Uri.tryParse((value ?? '').trim());
+                  return uri == null || !const ['http', 'https'].contains(uri.scheme) || uri.host.isEmpty
+                    ? 'أدخل رابط HTTP أو HTTPS صحيحاً' : null;
+                }),
+              const SizedBox(height: 8),
+              const Text('القنوات المحمية باشتراك أو DRM تفتح من تطبيقها الرسمي. لا تضف روابط لا تملك حق استخدامها.',
+                style: TextStyle(fontSize: 12, color: Colors.grey)),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+            FilledButton(onPressed: () {
+              if (formKey.currentState?.validate() != true) return;
+              Navigator.pop(dialogContext, _Channel(name.text.trim(), url.text.trim(), 'مصدر رياضي مخصص'));
+            }, child: const Text('حفظ')),
+          ],
+        ),
+      ),
+    );
+    name.dispose(); url.dispose();
+    if (result == null) return;
+    setState(() {
+      if (existing == null) {
+        _customChannels.add(result);
+      } else {
+        final index = _customChannels.indexOf(existing);
+        if (index >= 0) _customChannels[index] = result;
+      }
+    });
+    await _saveCustomChannels();
+  }
+
+  Future<void> _openCustomChannel(_Channel channel) async {
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => UniversalMediaPlayerPage(
+      initialUrl: channel.url, title: channel.name, allowAlternateEngine: true,
+    )));
+  }
+
+  Future<void> _deleteCustomChannel(_Channel channel) async {
+    setState(() => _customChannels.remove(channel));
+    await _saveCustomChannels();
   }
 
   Future<List<Map<String, dynamic>>> load(String code) async {
@@ -215,6 +317,26 @@ class _FootballLiveCenterPageState extends State<FootballLiveCenterPage> {
     ),
   );
 
+
+  Widget customChannelCard(_Channel channel) => Card(
+    child: ListTile(
+      leading: const CircleAvatar(backgroundColor: Color(0xFFE9F5ED), child: Icon(Icons.play_circle_fill, color: _green)),
+      title: Text(channel.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: Text(channel.description),
+      onTap: () => _openCustomChannel(channel),
+      trailing: PopupMenuButton<String>(
+        onSelected: (value) {
+          if (value == 'edit') _editCustomChannel(channel);
+          if (value == 'delete') _deleteCustomChannel(channel);
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'edit', child: Text('تعديل')),
+          PopupMenuItem(value: 'delete', child: Text('حذف')),
+        ],
+      ),
+    ),
+  );
+
   void showChannels() {
     showModalBottomSheet<void>(
       context: context, showDragHandle: true,
@@ -366,7 +488,9 @@ class _FootballLiveCenterPageState extends State<FootballLiveCenterPage> {
         style: TextStyle(color: Colors.white70, height: 1.5)),
       const SizedBox(height: 13),
       Wrap(spacing: 7, runSpacing: 7, children: [
-        heroButton(Icons.live_tv, 'القنوات', showChannels),
+        heroButton(Icons.live_tv, 'القنوات الرسمية', showChannels),
+        heroButton(Icons.add_link, 'إضافة قناة', () => _editCustomChannel()),
+        heroButton(Icons.article_outlined, 'الأخبار', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FootballNewsPage()))),
         heroButton(Icons.play_circle_fill, 'مشغل سريع', quickPlayer),
         heroButton(Icons.groups, 'مشاهدة جماعية', () => Navigator.push(context,
           MaterialPageRoute(builder: (_) => const WatchPartyLobbyPage()))),
@@ -451,6 +575,18 @@ class _FootballLiveCenterPageState extends State<FootballLiveCenterPage> {
             const Text('روابط رسمية للتحقق من البث والحقوق المتاحة في العراق.', style: TextStyle(color: Colors.grey, fontSize: 12)),
             const SizedBox(height: 8),
             ...channels.map(channelCard),
+            const SizedBox(height: 14),
+            Row(children: [
+              const Expanded(child: Text('قنواتي الرياضية', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900))),
+              TextButton.icon(onPressed: () => _editCustomChannel(), icon: const Icon(Icons.add), label: const Text('إضافة')),
+            ]),
+            const Text('احفظ روابط البث المصرّح لك بها؛ تبقى على جهازك ويمكن تعديلها أو حذفها.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            if (!_customChannelsLoaded)
+              const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+            else if (_customChannels.isEmpty)
+              const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لم تضف قنوات بعد. أضف رابط بث تملكه أو لديك إذن باستخدامه.')))
+            else
+              ..._customChannels.map(customChannelCard),
             const SizedBox(height: 14),
             const Text('قنوات الأطفال والترفيه', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
             const SizedBox(height: 5),
