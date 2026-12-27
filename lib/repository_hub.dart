@@ -285,20 +285,88 @@ class RepositoryStore {
     return out.toList();
   }
 
-  /// Fetch MangaDex chapter metadata and retain the native reader image URLs.
-  /// Chapter pages are resolved lazily when the user opens a chapter.
+  /// Read MangaDex chapter listings and use the official At-Home image API.
   static Future<List<RepoChapter>> fetchMangaDexChapters(String mangaId) async {
-    if(!RegExp(r'^[0-9a-fA-F-]{36}
-    if(!_httpUrl(url)) return const [];
-    final response=await http.get(Uri.parse(url),headers: {
-      'Accept':'text/html,application/xhtml+xml,application/json,image/avif,image/webp,image/apng,*/*',
-      'User-Agent':'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
-      'Referer': Uri.parse(url).origin + '/'
-    }).timeout(const Duration(seconds:25));
-    if(response.statusCode<200||response.statusCode>=300) throw Exception('HTTP '+response.statusCode.toString());
-    final body=utf8.decode(response.bodyBytes,allowMalformed:true);
-    final pages=_htmlImages(body,url);
-    if(pages.isEmpty) throw Exception('لم أجد صور صفحات داخل رابط الفصل.');
+    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(mangaId)) {
+      throw Exception('معرّف MangaDex غير صالح.');
+    }
+    final uri = Uri.https('api.mangadex.org', '/chapter', {
+      'manga': mangaId,
+      'limit': '100',
+      'offset': '0',
+      'order[chapter]': 'asc',
+      'includes[]': 'scanlation_group',
+      'translatedLanguage[]': ['ar', 'en', 'es'],
+    });
+    final response = await http.get(uri, headers: const {
+      'Accept': 'application/json',
+      'User-Agent': 'LoveVerseReader/1.0 (Android)',
+    }).timeout(const Duration(seconds: 25));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('MangaDex chapters HTTP ' + response.statusCode.toString());
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+    final rows = decoded is Map && decoded['data'] is List
+        ? (decoded['data'] as List).whereType<Map>().toList()
+        : <Map>[];
+    final chapters = <RepoChapter>[];
+    for (final row in rows) {
+      final id = (row['id'] ?? '').toString();
+      if (id.isEmpty) continue;
+      final attrs = row['attributes'] is Map
+          ? Map<String, dynamic>.from(row['attributes'] as Map)
+          : <String, dynamic>{};
+      final number = (attrs['chapter'] ?? '').toString().trim();
+      final title = (attrs['title'] ?? '').toString().trim();
+      final language = (attrs['translatedLanguage'] ?? '').toString();
+      var label = 'الفصل ' + (number.isEmpty ? '؟' : number);
+      if (title.isNotEmpty) label += ' • ' + title;
+      if (language.isNotEmpty) label += ' • ' + language;
+      chapters.add(RepoChapter(label, 'https://api.mangadex.org/at-home/server/' + id));
+    }
+    if (chapters.isEmpty) throw Exception('لا توجد فصول مترجمة متاحة لهذا العنوان.');
+    return chapters;
+  }
+
+  static Future<List<String>> fetchMangaDexChapterPages(String chapterId) async {
+    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(chapterId)) {
+      throw Exception('معرّف الفصل غير صالح.');
+    }
+    final uri = Uri.https('api.mangadex.org', '/at-home/server/' + chapterId);
+    final response = await http.get(uri, headers: const {
+      'Accept': 'application/json',
+      'User-Agent': 'LoveVerseReader/1.0 (Android)',
+    }).timeout(const Duration(seconds: 25));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('MangaDex chapter server HTTP ' + response.statusCode.toString());
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+    if (decoded is! Map || decoded['baseUrl'] == null || decoded['chapter'] is! Map) {
+      throw Exception('استجابة خادم صفحات MangaDex غير مكتملة.');
+    }
+    final chapter = decoded['chapter'] as Map;
+    final hash = (chapter['hash'] ?? '').toString();
+    final files = chapter['data'] is List
+        ? (chapter['data'] as List).whereType<String>().toList()
+        : <String>[];
+    if (hash.isEmpty || files.isEmpty) throw Exception('الفصل لا يحتوي صوراً متاحة.');
+    final base = (decoded['baseUrl'] ?? '').toString();
+    return files.map((file) => base + '/data/' + hash + '/' + Uri.encodeComponent(file)).toList();
+  }
+
+  static Future<List<String>> fetchChapterPages(String url) async {
+    if (!_httpUrl(url)) return const [];
+    final response = await http.get(Uri.parse(url), headers: {
+      'Accept': 'text/html,application/xhtml+xml,application/json,image/avif,image/webp,image/apng,*/*',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+      'Referer': Uri.parse(url).origin + '/',
+    }).timeout(const Duration(seconds: 25));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('HTTP ' + response.statusCode.toString());
+    }
+    final body = utf8.decode(response.bodyBytes, allowMalformed: true);
+    final pages = _htmlImages(body, url);
+    if (pages.isEmpty) throw Exception('لم أجد صور صفحات داخل رابط الفصل.');
     return pages;
   }
 
@@ -3028,17 +3096,26 @@ class RepositoryMangaPage extends StatelessWidget {
   const RepositoryMangaPage({super.key,required this.item});final RepoItem item;
   Future<void> _loadChapters(BuildContext context) async {
     try {
-      final source=RepositorySource(id:'detail',name:item.title,url:item.pageUrl,kind:RepositoryKind.manga);
-      final found=await RepositoryStore.fetch(source);
-      final detail=found.firstWhere((x)=>x.chapters.isNotEmpty,orElse:()=>found.first);
-      if(!context.mounted) return;
-      if(detail.chapters.isEmpty) {
+      final pageUri = Uri.tryParse(item.pageUrl);
+      final mangaMatch = pageUri != null && pageUri.host.toLowerCase() == 'mangadex.org'
+          ? RegExp(r'/title/([0-9a-fA-F-]{36})').firstMatch(pageUri.path)
+          : null;
+      List<RepoChapter> chapters;
+      if (mangaMatch != null) {
+        chapters = await RepositoryStore.fetchMangaDexChapters(mangaMatch.group(1)!);
+      } else {
+        final source = RepositorySource(id:'detail', name:item.title, url:item.pageUrl, kind:RepositoryKind.manga);
+        final found = await RepositoryStore.fetch(source);
+        chapters = found.firstWhere((x)=>x.chapters.isNotEmpty, orElse:()=>found.first).chapters;
+      }
+      if (!context.mounted) return;
+      if (chapters.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('الموقع لم يعرض روابط فصول قابلة للاستخراج.')));
         return;
       }
-      Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMangaPage(item:RepoItem(
-        title:item.title,kind:RepositoryKind.manga,poster:item.poster,description:item.description,
-        pageUrl:item.pageUrl,chapters:detail.chapters))));
+      Navigator.push(context, MaterialPageRoute(builder:(_)=>RepositoryMangaPage(item:RepoItem(
+        title:item.title, kind:RepositoryKind.manga, poster:item.poster, description:item.description,
+        pageUrl:item.pageUrl, chapters:chapters))));
     } catch(e) {
       if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر استخراج الفصول: '+e.toString())));
     }
@@ -3062,9 +3139,20 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   @override void initState(){super.initState();pages=widget.chapter.pages;if(pages.isEmpty&&_httpUrl(widget.chapter.url))_loadPages();}
   Future<void> _loadPages() async {
     setState(()=>pagesLoading=true);
-    try { final result=await RepositoryStore.fetchChapterPages(widget.chapter.url);if(mounted)setState(()=>pages=result); }
-    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل صور الفصل: '+e.toString())));}
-    finally {if(mounted)setState(()=>pagesLoading=false);}
+    try {
+      final chapterUri = Uri.tryParse(widget.chapter.url);
+      final mangaDexMatch = chapterUri != null && chapterUri.host.toLowerCase() == 'api.mangadex.org'
+          ? RegExp(r'/at-home/server/([0-9a-fA-F-]{36})').firstMatch(chapterUri.path)
+          : null;
+      final result = mangaDexMatch != null
+          ? await RepositoryStore.fetchMangaDexChapterPages(mangaDexMatch.group(1)!)
+          : await RepositoryStore.fetchChapterPages(widget.chapter.url);
+      if (mounted) setState(()=>pages=result);
+    } catch(e) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تحميل صور الفصل: '+e.toString())));
+    } finally {
+      if(mounted) setState(()=>pagesLoading=false);
+    }
   }
   Future<void> _create() async {
     final currentPages=pages;if(currentPages.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('الفصل لا يحتوي روابط صور مباشرة للمزامنة.')));return;}
