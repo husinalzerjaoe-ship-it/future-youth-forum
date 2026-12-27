@@ -321,6 +321,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   bool _showPlayerControls = true;
   String? _loadedUrl;
   String? _loadedResolvedUrl;
+  String? _pendingResolvedStreamUrl;
   String? _error;
   bool _applyingRemote = false;
   bool _busy = false;
@@ -458,6 +459,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     _loadedUrl = url;
     final resolvedStreamUrl = (data['resolvedStreamUrl'] ?? '').toString().trim();
     _loadedResolvedUrl = resolvedStreamUrl;
+    _pendingResolvedStreamUrl = null;
     _selectedQuality = (data['selectedQuality'] ?? 'تلقائي').toString();
     _playbackSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
     _qualityOptions = <Map<String, String>>[];
@@ -514,8 +516,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             final parsed=Uri.tryParse(extracted);
             if(_isHost&&parsed!=null&&parsed.hasAuthority&&
               (parsed.scheme=='http'||parsed.scheme=='https')&&
-              extracted!=_loadedResolvedUrl){
-              _loadedResolvedUrl=extracted;
+              extracted!=_loadedResolvedUrl&&extracted!=_pendingResolvedStreamUrl){
+              _pendingResolvedStreamUrl=extracted;
               _watchDb.collection('watchRooms').doc(widget.roomId).update({
                 'resolvedStreamUrl':extracted,
                 'streamReferer':(payload['page']??url).toString(),
