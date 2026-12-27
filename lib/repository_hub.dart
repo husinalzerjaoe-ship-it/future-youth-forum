@@ -484,6 +484,19 @@ class RepositoryStore {
   static Future<List<RepoItem>> fetch(RepositorySource source,{int skip=0,String searchQuery=''}) async {
     if(!_httpUrl(source.url)) throw Exception('رابط غير صالح');
     var fetchUri=Uri.parse(source.url);
+    final isInternetArchive=fetchUri.host.toLowerCase()=='archive.org' &&
+        fetchUri.path.toLowerCase().contains('advancedsearch.php');
+    if(isInternetArchive) {
+      final term=searchQuery.trim();
+      final safeTerm=term.replaceAll('\\',' ').replaceAll('"',' ').replaceAll(RegExp(r'[^\p{L}\p{N} ._-]',unicode:true),' ').trim();
+      final q=term.isEmpty ? 'mediatype:movies' :
+          'mediatype:movies AND (title:(' + safeTerm + ') OR description:(' + safeTerm + '))';
+      fetchUri=fetchUri.replace(queryParameters:{
+        'q':q,'fl[]':'identifier,title,description,year,creator,subject',
+        'rows':'40','page':(skip~/40+1).toString(),'output':'json',
+        'sort[]':'downloads desc',
+      });
+    }
     if(source.kind==RepositoryKind.manga && fetchUri.path.toLowerCase().endsWith('/index.pb')) {
       fetchUri=fetchUri.replace(path:fetchUri.path.replaceAll('/index.pb','/index.json'));
     }
@@ -494,6 +507,62 @@ class RepositoryStore {
     if(r.statusCode<200||r.statusCode>=300) throw Exception('HTTP '+r.statusCode.toString());
     final body=utf8.decode(r.bodyBytes,allowMalformed:true).trim();
     if(body.isEmpty) throw Exception('المستودع فارغ');
+    if(isInternetArchive) {
+      final decoded=jsonDecode(body);
+      final docs=decoded is Map && decoded['response'] is Map &&
+          decoded['response']['docs'] is List
+          ? (decoded['response']['docs'] as List).whereType<Map>().toList()
+          : <Map>[];
+      if(docs.isEmpty) throw Exception('Internet Archive لم يُرجع نتائج لهذا البحث.');
+      final resolved=await Future.wait(docs.take(24).map((raw) async {
+        final id=(raw['identifier']??'').toString().trim();
+        if(id.isEmpty || !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(id)) return null;
+        try {
+          final metaUri=Uri.https('archive.org','/metadata/$id');
+          final metaResponse=await http.get(metaUri,headers:const {'Accept':'application/json'})
+              .timeout(const Duration(seconds:18));
+          if(metaResponse.statusCode<200||metaResponse.statusCode>=300) return null;
+          final meta=jsonDecode(utf8.decode(metaResponse.bodyBytes,allowMalformed:true));
+          final files=meta is Map && meta['files'] is List
+              ? (meta['files'] as List).whereType<Map>().toList()
+              : <Map>[];
+          final candidates=files.where((file) {
+            final name=(file['name']??'').toString().toLowerCase();
+            final format=(file['format']??'').toString().toLowerCase();
+            return (name.endsWith('.mp4')||name.endsWith('.m4v')||
+                name.endsWith('.webm')||name.endsWith('.ogv')) &&
+                !name.contains('_thumb') && !name.contains('sample') &&
+                file['private']?.toString()!='true' &&
+                (format.contains('mpeg4')||format.contains('webm')||
+                 format.contains('ogg')||name.endsWith('.mp4')||
+                 name.endsWith('.webm')||name.endsWith('.ogv'));
+          }).toList();
+          if(candidates.isEmpty) return null;
+          candidates.sort((a,b) {
+            final asize=int.tryParse((a['size']??'0').toString())??0;
+            final bsize=int.tryParse((b['size']??'0').toString())??0;
+            return bsize.compareTo(asize);
+          });
+          final fileName=(candidates.first['name']??'').toString();
+          if(fileName.isEmpty) return null;
+          final encoded=fileName.split('/').map(Uri.encodeComponent).join('/');
+          final stream='https://archive.org/download/$id/$encoded';
+          final title=(raw['title']??id).toString();
+          final subjects=raw['subject'] is List?(raw['subject'] as List).join(' '):(raw['subject']??'').toString();
+          return RepoItem(
+            title:title,kind:RepositoryKind.movies,
+            poster:'https://archive.org/services/img/$id',
+            description:(raw['year']??'').toString() + ' • Internet Archive • ' + _text((raw['description']??'').toString()),
+            pageUrl:'https://archive.org/details/$id',streamUrl:stream,
+            category:_inferRepoCategory('$title $subjects'),
+            mediaType:'movie',language:'متعدد اللغات',tags:subjects,
+          );
+        } catch (_) { return null; }
+      }));
+      final out=resolved.whereType<RepoItem>().toList();
+      if(out.isEmpty) throw Exception('وجدنا نتائج في Internet Archive لكن لم نعثر على ملفات فيديو قابلة للتشغيل بينها.');
+      return out;
+    }
     if(body.startsWith('#EXTM3U')) {
       if(source.kind==RepositoryKind.manga) throw Exception('قوائم M3U للفيديو وليست مستودعات مانجا.');
       final out=<RepoItem>[]; var title='فيديو'; var category='أفلام';
@@ -769,6 +838,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       (name:'ReCloudStream Extensions',url:'https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json'),
       (name:'Arabian Addons',url:'https://arabian.yamado.workers.dev/manifest.json'),
       (name:'Arabian Sources',url:'https://arabian.yamado.workers.dev/sources/manifest.json'),
+      (name:'Internet Archive — أفلام أرشيفية',url:'https://archive.org/advancedsearch.php'),
     ];
     var added=0;
     for(final preset in presets){
