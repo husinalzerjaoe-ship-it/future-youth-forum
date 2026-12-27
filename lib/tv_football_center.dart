@@ -102,7 +102,7 @@ class _TvFootballCenterPageState extends State<TvFootballCenterPage> {
     await _save();
   }
 
-  void _move(_FootballSource source, int delta) {
+  Future<void> _move(_FootballSource source, int delta) async {
     final index = _custom.indexOf(source);
     final next = index + delta;
     if (index < 0 || next < 0 || next >= _custom.length) return;
@@ -110,7 +110,7 @@ class _TvFootballCenterPageState extends State<TvFootballCenterPage> {
       final item = _custom.removeAt(index);
       _custom.insert(next, item);
     });
-    _save();
+    await _save();
   }
 
   Future<void> _open(_FootballSource source) async {
