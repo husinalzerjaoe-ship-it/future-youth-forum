@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:xml/xml.dart' as xml;
 import 'universal_media_player.dart';
@@ -13,6 +14,16 @@ import 'watch_party.dart';
 enum RepositoryKind { movies, manga }
 const _repoAccent = Color(0xFFB68CFF);
 bool _httpUrl(String s) { final u=Uri.tryParse(s.trim()); return u!=null && (u.scheme=='http'||u.scheme=='https') && u.host.isNotEmpty; }
+String _inferRepoCategory(String value) {
+  final v=value.toLowerCase();
+  if(RegExp(r'anime|أنمي').hasMatch(v)) return 'أنمي';
+  if(RegExp(r'horror|رعب').hasMatch(v)) return 'رعب';
+  if(RegExp(r'series|tv|show|مسلسل|مسلسلات').hasMatch(v)) return 'مسلسلات';
+  if(RegExp(r'movie|film|فيلم|أفلام').hasMatch(v)) return 'أفلام';
+  final year=RegExp(r'202[0-9]').firstMatch(v)?.group(0);
+  if(year!=null) return year;
+  return 'غير مصنف';
+}
 
 class RepositorySource {
   const RepositorySource({required this.id,required this.name,required this.url,required this.kind,this.ownerUid=''});
@@ -31,7 +42,7 @@ class RepoItem {
     final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
     final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
     if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const []));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
-    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:(m['category']??m['genre']??m['type']??m['group']??m['catalog']??'غير مصنف').toString(),chapters:chapters);
+    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString().trim().isNotEmpty?(m['category']??m['genre']??m['type']??m['group']??m['catalog']).toString():_inferRepoCategory((m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString())),chapters:chapters);
   }
 }
 class RepositoryStore {
@@ -252,11 +263,15 @@ class RepositoryStore {
     if(body.isEmpty) throw Exception('المستودع فارغ');
     if(body.startsWith('#EXTM3U')) {
       if(source.kind==RepositoryKind.manga) throw Exception('قوائم M3U للفيديو وليست مستودعات مانجا.');
-      final out=<RepoItem>[]; var title='فيديو';
+      final out=<RepoItem>[]; var title='فيديو'; var category='أفلام';
       for(final line in const LineSplitter().convert(body)) {
         final v=line.trim();
-        if(v.startsWith('#EXTINF:')) { final n=v.lastIndexOf(','); if(n>=0) title=v.substring(n+1).trim(); }
-        else if(_httpUrl(v)&&!v.startsWith('#')) { out.add(RepoItem(title:title,kind:source.kind,streamUrl:v,category:title.contains('رعب')?'رعب':'أفلام')); title='فيديو'; }
+        if(v.startsWith('#EXTINF:')) {
+          final n=v.lastIndexOf(','); if(n>=0) title=v.substring(n+1).trim();
+          final group=RegExp(r'''group-title="([^"]+)"''',caseSensitive:false).firstMatch(v)?.group(1);
+          category=group?.trim().isNotEmpty==true?group!.trim():_inferRepoCategory(title);
+        }
+        else if(_httpUrl(v)&&!v.startsWith('#')) { out.add(RepoItem(title:title,kind:source.kind,streamUrl:v,category:category)); title='فيديو'; category='أفلام'; }
       }
       return out;
     }
@@ -366,8 +381,8 @@ class RepositoryHubPage extends StatelessWidget {
   final bool tvMode;
   @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('المستودعات')),body:ListView(padding:const EdgeInsets.all(16),children:[
     _RepoCategory(tvMode:tvMode,kind:RepositoryKind.movies,title:'مستودعات الأفلام والمسلسلات',subtitle:'أفلام • مسلسلات • أنمي • قوائم M3U',icon:Icons.movie_filter,colors:const [Color(0xFF4A2E75),Color(0xFF171A36)]),
-    const SizedBox(height:14),
-    _RepoCategory(tvMode:tvMode,kind:RepositoryKind.manga,title:'مستودعات المانجا',subtitle:'مانجا • مانهوا • فصول • قارئ صفحات',icon:Icons.menu_book,colors:const [Color(0xFF174E58),Color(0xFF171A36)]),
+    if(!tvMode) const SizedBox(height:14),
+    if(!tvMode) _RepoCategory(tvMode:tvMode,kind:RepositoryKind.manga,title:'مستودعات المانجا',subtitle:'مانجا • مانهوا • فصول • قارئ صفحات',icon:Icons.menu_book,colors:const [Color(0xFF174E58),Color(0xFF171A36)]),
     const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('التوافق التلقائي: JSON بصيغ متعددة، OPDS/Atom XML، وصفحات HTML التي تعرض روابط الفصول وصور الصفحات. المواقع التي تعتمد تطبيق JavaScript أو تسجيل دخول أو حماية خاصة قد تحتاج محوّلاً مخصصاً.',style:TextStyle(color:Colors.white70))))
   ])));
 }
@@ -407,6 +422,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   final Map<String,String> errors={};
   final Map<String,int> _nextSkip={};
   final Map<String,int> _visibleCounts={};
+  final Set<String> _hiddenItems=<String>{};
   final ScrollController _scroll=ScrollController();
   final TextEditingController _search=TextEditingController();
   String _category='الكل';
@@ -414,7 +430,10 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   bool loading=true,_loadingMore=false;
   String get title=>widget.kind==RepositoryKind.movies?'مستودعات الأفلام والمسلسلات':'مستودعات المانجا';
 
-  @override void initState(){super.initState();_scroll.addListener(_onScroll);_load();}
+  @override void initState(){super.initState();_scroll.addListener(_onScroll);_loadHidden();_load();}
+  Future<void> _loadHidden() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>_hiddenItems.addAll(p.getStringList('loveverse_hidden_repo_items_v1')??const <String>[])); }
+  String _itemKey(RepoItem e)=>'${e.title}|${e.pageUrl}|${e.streamUrl}|${e.streamApiUrl}';
+  Future<void> _hideItem(RepoItem e) async { _hiddenItems.add(_itemKey(e)); final p=await SharedPreferences.getInstance(); await p.setStringList('loveverse_hidden_repo_items_v1',_hiddenItems.toList()); if(mounted)setState((){}); }
   @override void dispose(){_sourceSub?.cancel();_scroll.dispose();_search.dispose();super.dispose();}
   void _onScroll(){
     if(!_loadingMore&&_scroll.hasClients&&
@@ -591,11 +610,11 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                             GridView.builder(
                               shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
                               padding:const EdgeInsets.fromLTRB(10,4,10,14),
-                              itemCount:list.where((e)=>(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).length,
+                              itemCount:list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).length,
                               gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount:2,childAspectRatio:.57,crossAxisSpacing:12,mainAxisSpacing:14),
                               itemBuilder:(context,index){
-                                final visibleItems=list.where((e)=>(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).toList();
+                                final visibleItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).toList();
                                 final item=visibleItems[index];
                                 return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(
                                   onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:item,tvMode:widget.tvMode))),
@@ -611,7 +630,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                                     ])),
                                     Padding(padding:const EdgeInsets.fromLTRB(9,8,9,10),child:Column(
                                       crossAxisAlignment:CrossAxisAlignment.start,children:[
-                                        Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:14)),
+                                        Row(children:[Expanded(child:Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:14))),PopupMenuButton<String>(tooltip:'إدارة العنوان',onSelected:(v){if(v=='hide')_hideItem(item);},itemBuilder:(_)=>const [PopupMenuItem(value:'hide',child:Text('إخفاء هذا العنوان من مكتبتي'))])]),
                                         if(item.description.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),
                                           child:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white60))),
                                       ])),
@@ -647,7 +666,18 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
   bool loading=false;
   List<Map<String,dynamic>> streams=[];
   String? error;
-  void _play(String url){if(_httpUrl(url))Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title)));}
+  Future<void> _play(String url) async {
+    if(!_httpUrl(url))return;
+    final mode=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Wrap(children:[
+      const ListTile(title:Text('اختَر طريقة التشغيل')),
+      ListTile(leading:const Icon(Icons.play_circle_outline),title:const Text('المشغّل الاعتيادي'),subtitle:const Text('تشغيل الفيديو داخل التطبيق'),onTap:()=>Navigator.pop(c,'normal')),
+      ListTile(leading:const Icon(Icons.web),title:const Text('صفحة السيرفر'),subtitle:const Text('فتح صفحة الموقع داخل التطبيق'),onTap:()=>Navigator.pop(c,'server')),
+      ListTile(leading:const Icon(Icons.open_in_browser),title:const Text('متصفح خارجي'),onTap:()=>Navigator.pop(c,'external')),
+    ]))));
+    if(!mounted||mode==null)return;
+    if(mode=='external'){await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);return;}
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server')));
+  }
   bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||(_httpUrl(url)&&UniversalMediaLink.classify(url)!=MediaLinkKind.invalid);
   String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';final primary=(s['url']??'').toString().trim(),external=(s['externalUrl']??'').toString().trim();if(_httpUrl(primary))return primary;if(_httpUrl(external))return external;return primary.isNotEmpty?primary:external;}
   Future<void> _loadStreams() async {
