@@ -733,8 +733,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
       if(!mounted)return;
       final chosen=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[ListTile(title:Text(episode.title),subtitle:const Text('اختَر سيرفر الحلقة')),...found.map((v){final u=_resolvedStreamUrl(v);return ListTile(leading:const Icon(Icons.play_circle_outline),title:Text((v['name']??v['title']??v['description']??'سيرفر تشغيل').toString()),onTap:()=>Navigator.pop(c,u));})]))));
       if(chosen!=null&&mounted){
-        final canSync=_syncable(chosen,ytId:found.firstWhere(
-          (v)=>_resolvedStreamUrl(v)==chosen,orElse:()=>const <String,dynamic>{})['ytId']?.toString()??'');
+        final canSync=_syncable(chosen);
         final mode=await showModalBottomSheet<String>(
           context:context,showDragHandle:true,
           builder:(c)=>Directionality(textDirection:TextDirection.rtl,
