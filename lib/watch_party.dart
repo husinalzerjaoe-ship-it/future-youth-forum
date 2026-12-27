@@ -103,7 +103,7 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
     final path = uri.path.toLowerCase();
     final isDirect = path.endsWith('.mp4') || path.endsWith('.m3u8') ||
         path.endsWith('.m4v') || path.endsWith('.mov') || path.endsWith('.webm');
-    final sourceType = videoId != null ? 'youtube' : (widget.forceDirect || isDirect || UniversalMediaLink.classify(raw)==MediaLinkKind.direct) ? 'direct' : 'web';
+    final sourceType = _playerMode == 'server' ? 'web' : videoId != null ? 'youtube' : (widget.forceDirect || isDirect || UniversalMediaLink.classify(raw)==MediaLinkKind.direct) ? 'direct' : 'web';
     if (_passwordProtected && _roomPassword.text.trim().length < 4) {
       setState(() => _error = 'كلمة المرور لازم تكون 4 أحرف على الأقل.');
       return;
