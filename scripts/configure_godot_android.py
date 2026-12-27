@@ -20,7 +20,7 @@ text = GRADLE.read_text(encoding="utf-8")
 # packaged copy to prevent :app:mergeReleaseNativeLibs duplicate-path failure.
 if "libc++_shared.so" not in text:
     if GRADLE.name.endswith(".kts"):
-        android_match = re.search(r"android\\s*\\{", text)
+        android_match = re.search(r"android\s*\{", text)
         if not android_match:
             raise SystemExit("Gradle android block not found for native packaging")
         pos = android_match.end()
@@ -32,7 +32,7 @@ if "libc++_shared.so" not in text:
     }
 """ + text[pos:]
     else:
-        android_match = re.search(r"android\\s*\\{", text)
+        android_match = re.search(r"android\s*\{", text)
         if not android_match:
             raise SystemExit("Gradle android block not found for native packaging")
         pos = android_match.end()
