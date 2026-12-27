@@ -1160,6 +1160,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
             title:'${widget.item.title} • ${episode.title}',
             initialReferer:Anime3rbAdapter.playerReferer,
             initialUserAgent:Anime3rbAdapter.userAgent,
+            allowAlternateEngine:true,
           )));
       }
     } catch(e) {
@@ -1246,7 +1247,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
     ]))));
     if(!mounted||mode==null)return;
     if(mode=='external'){await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);return;}
-    Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server',initialReferer:referer,initialUserAgent:userAgent)));
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server',initialReferer:referer,initialUserAgent:userAgent,allowAlternateEngine:true)));
   }
   bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||(_httpUrl(url)&&UniversalMediaLink.classify(url)!=MediaLinkKind.invalid);
   String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';final primary=(s['url']??'').toString().trim(),external=(s['externalUrl']??'').toString().trim();if(_httpUrl(primary))return primary;if(_httpUrl(external))return external;return primary.isNotEmpty?primary:external;}
