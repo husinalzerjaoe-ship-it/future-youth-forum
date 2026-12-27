@@ -107,6 +107,15 @@ void main() {
       expect(episodes.single.url, 'https://anime3rb.com/watch/demo-12');
     });
 
+    test('parses Arabic-Indic episode numbers and rejects unsafe episode links', () {
+      final episodes = Anime3rbAdapter.parseEpisodes('''
+        <a href="/watch/arabic"><div class="video-data"><span>الحلقة ١٢</span><span>الحلقة ١٢</span></div></a>
+        <a href="javascript:alert(1)"><div class="video-data"><span>الحلقة ١٣</span></div></a>
+      ''', Uri.parse('https://anime3rb.com/anime/demo'));
+      expect(episodes, hasLength(1));
+      expect(episodes.single.number, 12);
+      expect(episodes.single.url, 'https://anime3rb.com/watch/arabic');
+    });
     test('extracts player URL and excludes premium sources', () {
       final episode = Anime3rbAdapter.parsePlayerUrl(
         r'<iframe src="https:\/\/video.vid3rb.com\/player\/abc?x=1&amp;y=2"></iframe>',
