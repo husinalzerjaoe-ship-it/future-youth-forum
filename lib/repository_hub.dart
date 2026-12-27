@@ -47,6 +47,49 @@ bool _repoMatches(RepoItem item,String query) {
   final haystack=_normalizeRepoSearch('${item.title} ${item.description} ${item.category}');
   return _normalizeRepoSearch(query).split(RegExp(r'\s+')).where((x)=>x.isNotEmpty).every(haystack.contains);
 }
+List<RepoItem> _groupSeriesEpisodes(List<RepoItem> input) {
+  final groups=<String,List<RepoItem>>{};
+  final output=<RepoItem>[];
+  for(final item in input) {
+    if(item.seriesGroupId.isEmpty) {
+      output.add(item);
+    } else {
+      groups.putIfAbsent(item.seriesGroupId,()=>[]).add(item);
+    }
+  }
+  for(final entry in groups.entries) {
+    final members=entry.value;
+    if(members.length==1) {
+      final only=members.first;
+      output.add(RepoItem(
+        title:only.title,kind:only.kind,poster:only.poster,description:only.description,
+        category:only.category,mediaType:'series',language:only.language,tags:only.tags,
+        seriesGroupId:only.seriesGroupId,
+        chapters:[RepoChapter(only.episodeLabel.isEmpty?only.title:only.episodeLabel,
+          only.pageUrl,streamApiUrl:only.streamApiUrl)],
+      ));
+      continue;
+    }
+    final first=members.first;
+    final seen=<String>{};
+    final chapters=<RepoChapter>[];
+    for(final episode in members) {
+      final endpoint=episode.streamApiUrl.isNotEmpty?episode.streamApiUrl:episode.pageUrl;
+      if(endpoint.isEmpty||!seen.add(endpoint))continue;
+      chapters.add(RepoChapter(
+        episode.episodeLabel.isEmpty?episode.title:episode.episodeLabel,
+        episode.pageUrl,streamApiUrl:episode.streamApiUrl,
+      ));
+    }
+    output.add(RepoItem(
+      title:first.title,kind:first.kind,poster:first.poster,description:first.description,
+      category:first.category,mediaType:'series',language:first.language,tags:first.tags,
+      seriesGroupId:first.seriesGroupId,chapters:chapters,
+    ));
+  }
+  return output;
+}
+
 String _inferRepoCategory(String value) {
   final v=value.toLowerCase();
   if(RegExp(r'anime|أنمي').hasMatch(v)) return 'أنمي';
@@ -69,8 +112,8 @@ class RepoChapter {
   final String title,url,streamApiUrl; final List<String> pages;
 }
 class RepoItem {
-  const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.streamApiUrl='',this.chapters=const [],this.category='غير مصنف',this.mediaType='',this.language='',this.tags=''});
-  final String title,poster,description,pageUrl,streamUrl,streamApiUrl,category,mediaType,language,tags; final RepositoryKind kind; final List<RepoChapter> chapters;
+  const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.streamApiUrl='',this.chapters=const [],this.category='غير مصنف',this.mediaType='',this.language='',this.tags='',this.seriesGroupId='',this.episodeLabel=''});
+  final String title,poster,description,pageUrl,streamUrl,streamApiUrl,category,mediaType,language,tags,seriesGroupId,episodeLabel; final RepositoryKind kind; final List<RepoChapter> chapters;
   factory RepoItem.fromMap(Map<String,dynamic> m,RepositoryKind kind){
     final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
     final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
@@ -267,12 +310,23 @@ class RepositoryStore {
         return (payload['metas'] as List).whereType<Map>().map((raw) {
           final m=Map<String,dynamic>.from(raw);
           final metaId=(m['id']??'').toString();
-          final title=(m['name']??m['title']??'بدون عنوان').toString();
+          final rawTitle=(m['name']??m['title']??'بدون عنوان').toString();
+          dynamic parent=m['seriesTitle']??m['seriesName']??m['showTitle']??m['showName']??m['parentTitle']??m['parentName']??m['series'];
+          if(parent is Map) parent=parent['title']??parent['name']??'';
+          final groupTitle=(parent??'').toString().trim();
+          final groupId=(m['seriesId']??m['series_id']??m['showId']??m['show_id']??m['parentId']??m['parent_id']??'').toString().trim();
+          final groupKey=groupId.isNotEmpty?groupId:(groupTitle.isNotEmpty?groupTitle.toLowerCase():'');
+          final season=(m['season']??'').toString().trim();
+          final episode=(m['episode']??m['episodeNumber']??m['episode_number']??'').toString().trim();
+          final episodeType=(m['type']??'').toString().toLowerCase()=='episode';
+          final isEpisode=groupKey.isNotEmpty&&(season.isNotEmpty||episode.isNotEmpty||episodeType);
+          final title=isEpisode&&groupTitle.isNotEmpty?groupTitle:rawTitle;
           final metaUrl=base.resolve('meta/$type/$metaId.json').toString();
           final streamUrl=base.resolve('stream/$type/$metaId.json').toString();
           final genres=(m['genres'] is List?(m['genres'] as List).join(' '):(m['genres']??'').toString());
           final language=(m['language']??m['lang']??'').toString();
           final country=(m['country'] is List?(m['country'] as List).join(' '):(m['country']??'').toString());
+          final episodeLabel=rawTitle!='بدون عنوان'?rawTitle:'${season.isEmpty?'':'الموسم $season • '}الحلقة ${episode.isEmpty?'؟':episode}';
           return RepoItem(
             title:title,
             kind:RepositoryKind.movies,
@@ -280,10 +334,12 @@ class RepositoryStore {
             language:'$language $country',
             tags:genres+' '+catalogName,
             category:_inferRepoCategory(catalogName+' '+type+' '+(m['genres']??'').toString()+' '+(m['year']??'').toString()),
-            poster:(m['poster']??m['posterShape']??'').toString(),
-            description:(m['description']??m['year']??'').toString(),
+            poster:(m['seriesPoster']??m['showPoster']??m['poster']??m['posterShape']??'').toString(),
+            description:(m['seriesDescription']??m['description']??m['year']??'').toString(),
             pageUrl:metaUrl,
             streamApiUrl:streamUrl,
+            seriesGroupId:isEpisode?groupKey:'',
+            episodeLabel:isEpisode?episodeLabel:'',
           );
         }).toList();
       } catch (_) { return <RepoItem>[]; }
@@ -562,7 +618,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         final unique=more.where((e)=>seen.add('${e.title}|${e.poster}|${e.streamApiUrl}')).toList();
         if(unique.isEmpty){_nextSkip.remove(source.id);}
         else{
-          setState(()=>items[source.id]=[...old,...unique]);
+          setState(()=>items[source.id]=_groupSeriesEpisodes([...old,...unique]));
           _visibleCounts[source.id]=(_visibleCounts[source.id]??20)+unique.length;
           _nextSkip[source.id]=skip+20;
         }
@@ -638,7 +694,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       final result=await RepositoryStore.fetch(source);
       _lastChecked[source.id]=DateTime.now();
       if(mounted)setState((){
-        items[source.id]=result;
+        items[source.id]=_groupSeriesEpisodes(result);
         _visibleCounts[source.id]=result.length<20?result.length:20;
         errors.remove(source.id);
         if(result.any((x)=>x.streamApiUrl.isNotEmpty))_nextSkip[source.id]=20;
@@ -867,7 +923,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
   List<Map<String,dynamic>> streams=[];
   List<RepoChapter> episodes=[];
   String? error;
-  @override void initState(){super.initState();if(widget.item.streamApiUrl.isNotEmpty&&widget.item.pageUrl.isNotEmpty)_loadEpisodes();}
+  @override void initState(){super.initState();if(widget.item.chapters.isEmpty&&widget.item.streamApiUrl.isNotEmpty&&widget.item.pageUrl.isNotEmpty)_loadEpisodes();}
   Future<void> _loadEpisodes() async {
     if(episodesLoading||widget.item.pageUrl.isEmpty)return;
     setState(()=>episodesLoading=true);
