@@ -282,7 +282,7 @@ class RepositoryStore {
     return out.skip(skip).take(40).toList();
   }
 
-  static Future<List<RepoItem>> _fetchStremioCatalogs(String manifestBody, RepositorySource source,{int skip=0}) async {
+  static Future<List<RepoItem>> _fetchStremioCatalogs(String manifestBody, RepositorySource source,{int skip=0,String searchQuery=''}) async {
     final manifest=jsonDecode(manifestBody);
     if(manifest is! Map || manifest['catalogs'] is! List) {
       throw Exception('ملف الإضافة لا يحتوي قائمة كتالوجات Stremio.');
@@ -298,7 +298,12 @@ class RepositoryStore {
       final id=(catalog['id']??'').toString();
       final catalogName=(catalog['name']??id).toString();
       if((type!='movie' && type!='series') || id.isEmpty) return <RepoItem>[];
-      final endpoint=base.resolve('catalog/$type/$id.json').replace(queryParameters:{'skip':skip.toString()});
+      final extra=(catalog['extra'] is List?(catalog['extra'] as List).whereType<Map>().map((e)=>(e['name']??'').toString()).toSet():<String>{});
+      final pathParts=<String>[];
+      if(searchQuery.trim().isNotEmpty&&extra.contains('search')) pathParts.add('search=${Uri.encodeComponent(searchQuery.trim())}');
+      if(skip>0&&extra.contains('skip')) pathParts.add('skip=$skip');
+      final suffix=pathParts.isEmpty?'':'/'+pathParts.join('/');
+      final endpoint=base.resolve('catalog/$type/$id$suffix.json');
       try {
         final response=await http.get(endpoint,headers:const {
           'Accept':'application/json',
@@ -350,7 +355,7 @@ class RepositoryStore {
     return out;
   }
 
-  static Future<List<RepoItem>> fetch(RepositorySource source,{int skip=0}) async {
+  static Future<List<RepoItem>> fetch(RepositorySource source,{int skip=0,String searchQuery=''}) async {
     if(!_httpUrl(source.url)) throw Exception('رابط غير صالح');
     var fetchUri=Uri.parse(source.url);
     if(source.kind==RepositoryKind.manga && fetchUri.path.toLowerCase().endsWith('/index.pb')) {
@@ -427,7 +432,36 @@ class RepositoryStore {
       }
     }
     if(data is Map && data['resources'] is List && data['catalogs'] is List) {
-      return _fetchStremioCatalogs(body,source,skip:skip);
+      return _fetchStremioCatalogs(body,source,skip:skip,searchQuery:searchQuery);
+    }
+    // CloudStream repository manifests point to plugin-list JSON files. We can
+    // discover and describe the available providers, but .cs3/.jar execution
+    // requires the native CloudStream runtime and is deliberately not faked.
+    if(data is Map && data['manifestVersion']==1 && data['pluginLists'] is List) {
+      final out=<RepoItem>[];
+      for(final rawList in (data['pluginLists'] as List)) {
+        final listUrl=(rawList is String?rawList:(rawList is Map?(rawList['url']??rawList['list']??'').toString():'')).trim();
+        if(!_httpUrl(listUrl)) continue;
+        try {
+          final listResponse=await http.get(Uri.parse(listUrl),headers:const {'Accept':'application/json','User-Agent':'LoveVerse-ExtensionCatalog/1.0'}).timeout(const Duration(seconds:20));
+          if(listResponse.statusCode<200||listResponse.statusCode>=300) continue;
+          final pluginData=jsonDecode(utf8.decode(listResponse.bodyBytes,allowMalformed:true));
+          final plugins=pluginData is List?pluginData:(pluginData is Map?(pluginData['plugins']??pluginData['extensions']??pluginData['data']):null);
+          if(plugins is! List) continue;
+          for(final rawPlugin in plugins.whereType<Map>()) {
+            final p=Map<String,dynamic>.from(rawPlugin);
+            final pluginUrl=(p['url']??p['file']??p['pluginUrl']??p['download']??'').toString();
+            final name=(p['name']??p['id']??'إضافة CloudStream').toString();
+            final lang=(p['language']??p['lang']??'غير محدد').toString();
+            out.add(RepoItem(title:name,kind:source.kind,poster:(p['icon']??p['iconUrl']??'').toString(),
+              description:'إضافة CloudStream • $lang • ${p['version']??p['versionName']??''} • ملف ثنائي يحتاج محرك CloudStream الأصلي',
+              pageUrl:_httpUrl(pluginUrl)?Uri.parse(listUrl).resolve(pluginUrl).toString():listUrl,
+              category:'إضافات CloudStream',mediaType:'cloudstream-extension',language:lang,tags:(p['description']??'').toString()));
+          }
+        } catch (_) {}
+      }
+      if(out.isEmpty) throw Exception('تم التعرف على مستودع CloudStream لكن تعذر قراءة قوائم الإضافات.');
+      return out.skip(skip).take(200).toList();
     }
     if(data is Map || data is List) {
       dynamic list=data;
@@ -566,6 +600,42 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     setState(()=>target.contains(key)?target.remove(key):target.add(key));
     await _persistPersonalLibrary();
   }
+  Future<void> _searchRemoteCatalogs() async {
+    final term=_query.trim();
+    if(term.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اكتب اسم فيلم أو مسلسل أولاً.')));return;}
+    var searched=0,failed=0;
+    for(final source in sources){
+      if(!mounted)return;
+      try{
+        final result=await RepositoryStore.fetch(source,searchQuery:term);
+        if(result.isNotEmpty){setState(()=>items[source.id]=_groupSeriesEpisodes(result));searched++;}
+      }catch(_){failed++;}
+    }
+    if(!mounted)return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('اكتمل البحث داخل الكتالوجات: $searched مستودع أعاد نتائج${failed>0?' • تعذر فحص $failed':''}.')));
+  }
+
+  Future<void> _addPresetRepositories() async {
+    if(widget.kind!=RepositoryKind.movies)return;
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    if(uid==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('سجّل الدخول أولاً.')));return;}
+    const presets=<({String name,String url})>[
+      (name:'3arabi CloudStream',url:'https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json'),
+      (name:'ReCloudStream Extensions',url:'https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json'),
+      (name:'Arabian Addons',url:'https://arabian.yamado.workers.dev/manifest.json'),
+      (name:'Arabian Sources',url:'https://arabian.yamado.workers.dev/sources/manifest.json'),
+    ];
+    var added=0;
+    for(final preset in presets){
+      if(sources.any((s)=>s.url==preset.url))continue;
+      try{
+        await RepositoryStore.add(RepositorySource(id:'${uid}_preset_${preset.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),'_')}',name:preset.name,url:preset.url,kind:RepositoryKind.movies,ownerUid:uid));
+        added++;
+      }catch(_){ }
+    }
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(added==0?'المستودعات الأربعة مضافة مسبقاً أو تعذرت الإضافة.':'تمت إضافة $added مستودعات إلى المكتبة المشتركة.')));
+  }
+
   Future<void> _recordSearch(String value) async {
     final v=value.trim();if(v.length<2)return;
     _searchHistory.remove(v);_searchHistory.insert(0,v);
@@ -778,6 +848,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
           IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
+          if(widget.kind==RepositoryKind.movies)IconButton(tooltip:'إضافة المستودعات الأربعة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add)),
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
           IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
         ]),
@@ -806,7 +877,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                   ]))),
                   TextField(onChanged:(value)=>setState(()=>_sourceQuery=value.trim()),decoration:const InputDecoration(prefixIcon:Icon(Icons.dns_outlined),hintText:'ابحث باسم المستودع أو رابطه')),
                   const SizedBox(height:8),
-                  TextField(controller:_search,onChanged:(value){_searchDebounce?.cancel();_searchDebounce=Timer(const Duration(milliseconds:250),(){if(mounted){setState(()=>_query=value.trim().toLowerCase());_recordSearch(value);}});},decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث عن فيلم أو مسلسل أو أنمي')),
+                  TextField(controller:_search,onChanged:(value){_searchDebounce?.cancel();_searchDebounce=Timer(const Duration(milliseconds:250),(){if(mounted){setState(()=>_query=value.trim().toLowerCase());_recordSearch(value);}});},decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'ابحث عن فيلم أو مسلسل أو أنمي',suffixIcon:IconButton(tooltip:'بحث داخل كتالوجات الإضافات',onPressed:_searchRemoteCatalogs,icon:const Icon(Icons.travel_explore)))),
                   if(widget.kind==RepositoryKind.movies)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Wrap(spacing:6,runSpacing:5,children:categories.map((c)=>ChoiceChip(label:Text(c),selected:_category==c,onSelected:(_)=>setState(()=>_category=c))).toList())),
                   Wrap(spacing:8,runSpacing:6,children:[
                     FilterChip(label:const Text('المفضلة فقط'),selected:_favoritesOnly,onSelected:(v)=>setState(()=>_favoritesOnly=v),avatar:const Icon(Icons.favorite,size:16)),
@@ -1032,6 +1103,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
         if(item.poster.startsWith('http'))Image.network(item.poster,height:210,fit:BoxFit.cover),
         Text(item.title,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
         Text(item.description),
+        if(item.mediaType=='cloudstream-extension')Card(color:const Color(0xFF4A3822),child:Padding(padding:const EdgeInsets.all(12),child:Text('تم اكتشاف بيانات هذه الإضافة من مستودع CloudStream. ملفها الثنائي لا يمكن تشغيله بعد داخل التطبيق؛ يحتاج دمج محرك CloudStream الأصلي. لن نعرضها كسيرفر تشغيل وهمي.',style:const TextStyle(color:Colors.orangeAccent)))),
         if(episodesLoading)const Padding(padding:EdgeInsets.all(16),child:Center(child:CircularProgressIndicator())),
         if(episodes.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text('الحلقات (${episodes.length})',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
         ...episodes.map((episode)=>Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_repoAccent),title:Text(episode.title),subtitle:const Text('تشغيل الحلقة'),trailing:const Icon(Icons.chevron_left),onTap:()=>_playEpisode(episode)))),
