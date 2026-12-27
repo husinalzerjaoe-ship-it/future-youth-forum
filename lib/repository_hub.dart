@@ -32,8 +32,8 @@ class RepositorySource {
   factory RepositorySource.fromMap(Map<String,dynamic> m)=>RepositorySource(id:(m['id']??'').toString(),name:(m['name']??'مستودع').toString(),url:(m['url']??'').toString(),kind:m['kind']=='manga'?RepositoryKind.manga:RepositoryKind.movies,ownerUid:(m['ownerUid']??'').toString());
 }
 class RepoChapter {
-  const RepoChapter(this.title,this.url,{this.pages=const []});
-  final String title,url; final List<String> pages;
+  const RepoChapter(this.title,this.url,{this.pages=const [],this.streamApiUrl='' });
+  final String title,url,streamApiUrl; final List<String> pages;
 }
 class RepoItem {
   const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.streamApiUrl='',this.chapters=const [],this.category='غير مصنف'});
@@ -41,8 +41,8 @@ class RepoItem {
   factory RepoItem.fromMap(Map<String,dynamic> m,RepositoryKind kind){
     final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
     final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
-    if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const []));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
-    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['cover']??m['coverUrl']??m['image']??meta['cover']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:_inferRepoCategory((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString()+' '+(m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString()),chapters:chapters);
+    if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const [],streamApiUrl:(e['streamApiUrl']??e['stream_api_url']??'').toString()));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
+    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['poster_url']??m['cover']??m['coverUrl']??m['cover_url']??m['thumbnail']??m['thumbnailUrl']??m['image']??m['imageUrl']??m['image_url']??meta['cover']??meta['image']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:_inferRepoCategory((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString()+' '+(m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString()),chapters:chapters);
   }
 }
 class RepositoryStore {
@@ -172,7 +172,7 @@ class RepositoryStore {
       out.add(RepoItem(title:label.isEmpty?'مانجا':label,kind:source.kind,
         poster:im.isEmpty?'':im.first,pageUrl:url));
     }
-    if(out.isNotEmpty) return out;
+    if(out.isNotEmpty) return out.skip(0).take(1000).toList();
     throw Exception('تعذر فهم صفحة المستودع. جرّب رابط API أو رابط صفحة الفهرس/الفصل مباشرة.');
   }
 
@@ -346,7 +346,7 @@ class RepositoryStore {
       }
       if(list is List) {
         final out=<RepoItem>[];
-        for(final e in list) {
+        for(final e in (list is List ? list.take(2000) : const [])) {
           if(e is Map) {
             final m=Map<String,dynamic>.from(e);
             // OPDS 2 image/link objects.
@@ -365,7 +365,7 @@ class RepositoryStore {
             out.add(RepoItem.fromMap(m,source.kind));
           }
         }
-        if(out.isNotEmpty) return out;
+        if(out.isNotEmpty) return out.skip(skip).take(40).toList();
       }
     }
     if(body.startsWith('<') && (body.contains('<feed') || body.contains('<entry'))) {
@@ -538,7 +538,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         items[source.id]=result;
         _visibleCounts[source.id]=result.length<20?result.length:20;
         errors.remove(source.id);
-        if(result.any((x)=>x.streamApiUrl.isNotEmpty))_nextSkip[source.id]=20;
+        if(result.length>=40)_nextSkip[source.id]=40;
         else _nextSkip.remove(source.id);
       });
     }catch(error){
@@ -590,6 +590,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                   ...sources.map((source){
                     final list=items[source.id]??const <RepoItem>[];
                     final visible=(_visibleCounts[source.id]??20).clamp(0,list.length);
+                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).take(visible).toList(growable:false);
+                    final mangaItems=list.where((e)=>query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query)).take(visible).toList(growable:false);
                     final error=errors[source.id];
                     return Card(
                       child:ExpansionTile(
@@ -612,12 +614,11 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                             GridView.builder(
                               shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
                               padding:const EdgeInsets.fromLTRB(10,4,10,14),
-                              itemCount:list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).length,
+                              itemCount:queryItems.length,
                               gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount:2,childAspectRatio:.57,crossAxisSpacing:12,mainAxisSpacing:14),
                               itemBuilder:(context,index){
-                                final visibleItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&(query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query))&&(_category=='الكل'||e.category==_category)).toList();
-                                final item=visibleItems[index];
+                                final item=queryItems[index];
                                 return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(
                                   onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:item,tvMode:widget.tvMode))),
                                   child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -640,7 +641,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                               },
                             )
                           else
-                            ...list.where((e)=>query.isEmpty||e.title.toLowerCase().contains(query)||e.description.toLowerCase().contains(query)).take(visible).map((item)=>ListTile(
+                            ...mangaItems.map((item)=>ListTile(
                               leading:item.poster.startsWith('http')
                                 ?Image.network(item.poster,width:55,height:72,cacheWidth:180,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book))
                                 :const Icon(Icons.menu_book),
@@ -788,5 +789,5 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     try{final q=await FirebaseFirestore.instance.collection('mangaReadRooms').where('roomCode',isEqualTo:code.text.trim()).where('active',isEqualTo:true).limit(1).get();if(q.docs.isEmpty)throw Exception('لم يتم العثور على الغرفة');final d=q.docs.first,data=d.data();if(data['mangaTitle']!=widget.manga||data['chapterTitle']!=widget.chapter.title)throw Exception('الغرفة لفصل مختلف');await d.reference.update({'members':FieldValue.arrayUnion([FirebaseAuth.instance.currentUser!.uid])});if(mounted)setState((){room=d.id;page=(data['pageIndex'] as num?)?.toInt()??0;});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر الانضمام: '+e.toString())));}
   }
   Future<void> _setPage(int n) async {final p=n.clamp(0,pages.length-1).toInt();setState(()=>page=p);if(room!=null)await FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).update({'pageIndex':p,'updatedAt':FieldValue.serverTimestamp()});}
-  @override Widget build(BuildContext context){return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.chapter.title),actions:[if(room==null)IconButton(onPressed:_create,icon:const Icon(Icons.group_add)),if(room==null)IconButton(onPressed:_join,icon:const Icon(Icons.login))]),body:pages.isEmpty?Center(child:pagesLoading?const CircularProgressIndicator():const Text('لا توجد صفحات صور قابلة للقراءة في هذا الفصل.',textAlign:TextAlign.center)):Column(children:[if(room!=null)StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).snapshots(),builder:(c,s){final d=s.data?.data();if(d==null)return const SizedBox.shrink();final remote=(d['pageIndex'] as num?)?.toInt()??0;if(remote!=page&&remote>=0&&remote<pages.length){WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)setState(()=>page=remote);});}return Container(width:double.infinity,padding:const EdgeInsets.all(8),color:Colors.deepPurple.withValues(alpha:.3),child:Text('مزامنة مباشرة • '+((d['members'] as List?)?.length??1).toString()+' قارئ',textAlign:TextAlign.center));}),Expanded(child:InteractiveViewer(minScale:1,maxScale:4,child:Center(child:Image.network(pages[page],fit:BoxFit.contain,loadingBuilder:(_,child,p)=>p==null?child:const CircularProgressIndicator(),errorBuilder:(_,__,___)=>const Text('تعذر تحميل الصفحة'))))),Padding(padding:const EdgeInsets.all(12),child:Row(children:[IconButton(onPressed:page>0?()=>_setPage(page-1):null,icon:const Icon(Icons.chevron_right)),Expanded(child:Text('الصفحة '+(page+1).toString()+' من '+pages.length.toString(),textAlign:TextAlign.center)),IconButton(onPressed:page<pages.length-1?()=>_setPage(page+1):null,icon:const Icon(Icons.chevron_left))]))])));}
+  @override Widget build(BuildContext context){return Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:Text(widget.chapter.title),actions:[if(room==null)IconButton(onPressed:_create,icon:const Icon(Icons.group_add)),if(room==null)IconButton(onPressed:_join,icon:const Icon(Icons.login))]),body:pages.isEmpty?Center(child:pagesLoading?const CircularProgressIndicator():const Text('لا توجد صفحات صور قابلة للقراءة في هذا الفصل.',textAlign:TextAlign.center)):Column(children:[if(room!=null)StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('mangaReadRooms').doc(room).snapshots(),builder:(c,s){final d=s.data?.data();if(d==null)return const SizedBox.shrink();final remote=(d['pageIndex'] as num?)?.toInt()??0;if(remote!=page&&remote>=0&&remote<pages.length){WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)setState(()=>page=remote);});}return Container(width:double.infinity,padding:const EdgeInsets.all(8),color:Colors.deepPurple.withValues(alpha:.3),child:Text('مزامنة مباشرة • '+((d['members'] as List?)?.length??1).toString()+' قارئ',textAlign:TextAlign.center));}),Expanded(child:Container(color:Colors.black, width:double.infinity, child:PageView.builder(itemCount:pages.length, onPageChanged:(n)=>_setPage(n), itemBuilder:(context,index)=>InteractiveViewer(minScale:1,maxScale:4,child: SizedBox.expand(child:Image.network(pages[index],width:double.infinity,height:double.infinity,fit:BoxFit.contain,cacheWidth:1200,loadingBuilder:(_,child,p)=>p==null?child:const Center(child:CircularProgressIndicator()),errorBuilder:(_,__,___)=>const Center(child:Text('تعذر تحميل الصفحة'))))))),Padding(padding:const EdgeInsets.all(12),child:Row(children:[IconButton(onPressed:page>0?()=>_setPage(page-1):null,icon:const Icon(Icons.chevron_right)),Expanded(child:Text('الصفحة '+(page+1).toString()+' من '+pages.length.toString(),textAlign:TextAlign.center)),IconButton(onPressed:page<pages.length-1?()=>_setPage(page+1):null,icon:const Icon(Icons.chevron_left))]))])));}
 }
