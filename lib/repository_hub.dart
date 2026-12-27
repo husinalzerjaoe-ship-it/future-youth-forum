@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:xml/xml.dart' as xml;
+import 'compatible_extension_engine.dart';
 import 'universal_media_player.dart';
 import 'watch_party.dart';
 
@@ -477,6 +478,35 @@ class RepositoryStore {
         }
         if(out.isNotEmpty) return out;
       }
+    }
+    if(CompatibleProviderCatalog.isManifest(data)) {
+      final providers=CompatibleProviderCatalog.providers(data);
+      final out=<RepoItem>[];
+      for(final provider in providers) {
+        final endpoint=CompatibleProviderCatalog.catalogUri(fetchUri,provider);
+        if(endpoint==null) continue;
+        try {
+          final response=await http.get(endpoint,headers:const {
+            'Accept':'application/json',
+            'User-Agent':'LoveVerse-CompatibleProvider/1.0'
+          }).timeout(const Duration(seconds:20));
+          if(response.statusCode<200||response.statusCode>=300) continue;
+          final payload=jsonDecode(utf8.decode(response.bodyBytes,allowMalformed:true));
+          for(final raw in CompatibleProviderCatalog.parseItems(payload)) {
+            final mapped=Map<String,dynamic>.from(raw);
+            final item=RepoItem.fromMap(mapped,source.kind);
+            out.add(RepoItem(
+              title:item.title,kind:item.kind,poster:item.poster,
+              description:item.description,pageUrl:item.pageUrl,
+              streamUrl:item.streamUrl,streamApiUrl:item.streamApiUrl,
+              chapters:item.chapters,category:item.category,
+              mediaType:item.mediaType,language:item.language,tags:item.tags,
+            ));
+          }
+        } catch (_) {}
+      }
+      if(out.isEmpty) throw Exception('تم التعرف على صيغة مزوّدات LoveVerse لكن لم تُرجع أي عناوين قابلة للقراءة.');
+      return out.skip(skip).take(40).toList();
     }
     if(data is Map && data['resources'] is List && data['catalogs'] is List) {
       return _fetchStremioCatalogs(body,source,skip:skip,searchQuery:searchQuery);
