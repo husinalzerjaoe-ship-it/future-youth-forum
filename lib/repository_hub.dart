@@ -127,6 +127,70 @@ class RepoItem {
     return RepoItem(mediaType:mediaTypeText,language:'$languageText $countryText',tags:genreText,title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['poster_url']??m['cover']??m['coverUrl']??m['cover_url']??m['thumbnail']??m['thumbnailUrl']??m['image']??m['imageUrl']??m['image_url']??meta['cover']??meta['image']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:_inferRepoCategory((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString()+' '+(m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString()),chapters:chapters);
   }
 }
+
+/// Normalizes an OPDS 2.0 publication into the fields consumed by RepoItem.
+/// Relative links are resolved against the catalog URL and only HTTP(S) URLs
+/// are retained. Reading-order links become chapter entries for the reader.
+Map<String,dynamic> normalizeOpds2Publication(Map<String,dynamic> input, Uri baseUri) {
+  final m=Map<String,dynamic>.from(input);
+  final metadata=m['metadata'] is Map
+      ? Map<String,dynamic>.from(m['metadata'] as Map)
+      : <String,dynamic>{};
+  final links=m['links'] is List
+      ? (m['links'] as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList()
+      : <Map<String,dynamic>>[];
+  String relOf(Map link) => (link['rel'] is List
+      ? (link['rel'] as List).join(' ')
+      : (link['rel']??'')).toString().toLowerCase();
+  String hrefOf(Map link) {
+    final raw=(link['href']??link['url']??'').toString();
+    final uri=Uri.tryParse(raw);
+    if(uri==null||raw.trim().isEmpty)return '';
+    final resolved=baseUri.resolveUri(uri);
+    return (resolved.scheme=='http'||resolved.scheme=='https')&&resolved.host.isNotEmpty
+        ? resolved.toString() : '';
+  }
+  if((m['poster']??m['cover']??metadata['cover'])==null) {
+    dynamic image;
+    final images=m['images'] is List ? m['images'] as List : const [];
+    if(images.isNotEmpty)image=images.first;
+    if(image==null) {
+      for(final link in links) {
+        final rel=relOf(link);
+        if(rel.contains('cover')||rel.contains('image')||rel.contains('thumbnail')){image=link;break;}
+      }
+    }
+    if(image is Map) {
+      final resolved=hrefOf(image);
+      m['poster']=resolved.isNotEmpty?resolved:(image['href']??image['url']??'');
+    } else if(image is String) {
+      m['poster']=image;
+    }
+  }
+  if(m['chapters']==null && m['readingOrder']==null) {
+    final reading= m['readingOrder'] is List ? m['readingOrder'] as List : <dynamic>[];
+    final chapterLinks=links.where((x)=>relOf(x).contains('chapter') ||
+      (x['title']??'').toString().toLowerCase().contains('chapter')).toList();
+    if(chapterLinks.isNotEmpty) {
+      m['chapters']=chapterLinks.map((x)=>{'title':x['title']??'فصل','url':hrefOf(x)}).toList();
+    }
+    if(reading.isNotEmpty)m['readingOrder']=reading;
+  }
+  if((m['pageUrl']??m['url']??m['link'])==null) {
+    for(final link in links) {
+      final rel=relOf(link);
+      if(rel.contains('self')||rel.contains('alternate')) {
+        final resolved=hrefOf(link);
+        if(resolved.isNotEmpty){m['pageUrl']=resolved;break;}
+      }
+    }
+  }
+  if(m['description']==null) m['description']=metadata['description']??metadata['subtitle']??'';
+  if(m['language']==null) m['language']=metadata['language'];
+  if(m['title']==null && metadata['title']!=null)m['title']=metadata['title'];
+  return m;
+}
+
 class RepositoryStore {
   static const key='loveverse_repositories_v1';
   static CollectionReference<Map<String,dynamic>> get _shared =>
@@ -565,34 +629,7 @@ class RepositoryStore {
         for(final e in (list is List ? list.take(2000) : const [])) {
           if(e is Map) {
             final m=Map<String,dynamic>.from(e);
-            // OPDS 2.0 publication metadata, images, acquisition links and reading order.
-            final metadata=m['metadata'] is Map ? Map<String,dynamic>.from(m['metadata'] as Map) : <String,dynamic>{};
-            final imgs=m['images'] is List ? m['images'] as List : const [];
-            final links=m['links'] is List ? (m['links'] as List).whereType<Map>().toList() : <Map>[];
-            String linkHref(Map link) => _absolute(source.url,(link['href']??link['url']??'').toString());
-            String relOf(Map link) => (link['rel'] is List ? (link['rel'] as List).join(' ') : (link['rel']??'')).toString().toLowerCase();
-            if((m['poster']??m['cover']??metadata['cover'])==null) {
-              dynamic image;
-              if(imgs.isNotEmpty) image=imgs.first;
-              image ??= links.cast<Map?>().firstWhere((x)=>x!=null && (relOf(x).contains('cover') || relOf(x).contains('image') || relOf(x).contains('thumbnail')),orElse:()=>null);
-              if(image is Map) m['poster']=linkHref(image).isNotEmpty?linkHref(image):(image['href']??image['url']??'');
-              else if(image is String) m['poster']=image;
-            }
-            if(m['chapters']==null && m['readingOrder']==null && links.isNotEmpty) {
-              final chapterLinks=links.where((x)=>relOf(x).contains('chapter') || (x['title']??'').toString().toLowerCase().contains('chapter')).toList();
-              if(chapterLinks.isNotEmpty) m['chapters']=chapterLinks.map((x)=> {
-                'title':x['title']??'فصل','url':linkHref(x)
-              }).toList();
-            }
-            if((m['pageUrl']??m['url']??m['link'])==null) {
-              final detail=links.cast<Map?>().firstWhere((x)=>x!=null && (relOf(x).contains('self') || relOf(x).contains('alternate')),orElse:()=>null);
-              if(detail!=null) m['pageUrl']=linkHref(detail);
-            }
-            if((m['description']??metadata['description'])==null && metadata['subtitle']!=null) {
-              m['description']=metadata['subtitle'];
-            }
-            if(m['language']==null && metadata['language']!=null) m['language']=metadata['language'];
-            out.add(RepoItem.fromMap(m,source.kind));
+            out.add(RepoItem.fromMap(normalizeOpds2Publication(m,Uri.parse(source.url)),source.kind));
           }
         }
         if(out.isNotEmpty) return out.skip(skip).take(40).toList();
