@@ -511,33 +511,36 @@ class RepositoryStore {
     if(data is Map && data['resources'] is List && data['catalogs'] is List) {
       return _fetchStremioCatalogs(body,source,skip:skip,searchQuery:searchQuery);
     }
-    // CloudStream repository manifests point to plugin-list JSON files. We can
-    // discover and describe the available providers, but .cs3/.jar execution
-    // requires the native CloudStream runtime and is deliberately not faked.
-    if(data is Map && data['manifestVersion']==1 && data['pluginLists'] is List) {
+    // CloudStream repository manifests expose metadata in repo.json and
+    // plugins.json. This catalog layer never treats .cs3 files as runnable.
+    final cloudStreamManifest = CloudStreamRepositoryManifest.parse(data, fetchUri);
+    if(cloudStreamManifest != null) {
       final out=<RepoItem>[];
-      for(final rawList in (data['pluginLists'] as List)) {
-        final listUrl=(rawList is String?rawList:(rawList is Map?(rawList['url']??rawList['list']??'').toString():'')).trim();
-        if(!_httpUrl(listUrl)) continue;
+      for(final listUri in cloudStreamManifest.pluginLists) {
         try {
-          final listResponse=await http.get(Uri.parse(listUrl),headers:const {'Accept':'application/json','User-Agent':'LoveVerse-ExtensionCatalog/1.0'}).timeout(const Duration(seconds:20));
-          if(listResponse.statusCode<200||listResponse.statusCode>=300) continue;
-          final pluginData=jsonDecode(utf8.decode(listResponse.bodyBytes,allowMalformed:true));
-          final plugins=pluginData is List?pluginData:(pluginData is Map?(pluginData['plugins']??pluginData['extensions']??pluginData['data']):null);
-          if(plugins is! List) continue;
-          for(final rawPlugin in plugins.whereType<Map>()) {
-            final p=Map<String,dynamic>.from(rawPlugin);
-            final pluginUrl=(p['url']??p['file']??p['pluginUrl']??p['download']??'').toString();
-            final name=(p['name']??p['id']??'إضافة CloudStream').toString();
-            final lang=(p['language']??p['lang']??'غير محدد').toString();
-            out.add(RepoItem(title:name,kind:source.kind,poster:(p['icon']??p['iconUrl']??'').toString(),
-              description:'إضافة CloudStream • $lang • ${p['version']??p['versionName']??''} • ملف ثنائي يحتاج محرك CloudStream الأصلي',
-              pageUrl:_httpUrl(pluginUrl)?Uri.parse(listUrl).resolve(pluginUrl).toString():listUrl,
-              category:'إضافات CloudStream',mediaType:'cloudstream-extension',language:lang,tags:(p['description']??'').toString()));
+          final response=await http.get(listUri,headers:const {
+            'Accept':'application/json',
+            'User-Agent':'LoveVerse-ExtensionCatalog/1.0'
+          }).timeout(const Duration(seconds:20));
+          if(response.statusCode<200||response.statusCode>=300) continue;
+          final pluginData=jsonDecode(utf8.decode(response.bodyBytes,allowMalformed:true));
+          for(final plugin in CloudStreamPluginInfo.parseList(pluginData,listUri)) {
+            if(!plugin.isEnabled) continue;
+            out.add(RepoItem(
+              title:plugin.name,
+              kind:source.kind,
+              poster:plugin.iconUrl,
+              description:'إضافة CloudStream • ${plugin.language} • v${plugin.version} • تحتاج محرك توافق للمصادر',
+              pageUrl:plugin.url,
+              category:'إضافات CloudStream',
+              mediaType:'cloudstream-extension',
+              language:plugin.language,
+              tags:'${plugin.description} ${plugin.tvTypes.join(' ')} ${plugin.fileHash}',
+            ));
           }
         } catch (_) {}
       }
-      if(out.isEmpty) throw Exception('تم التعرف على مستودع CloudStream لكن تعذر قراءة قوائم الإضافات.');
+      if(out.isEmpty) throw Exception('تم التعرف على مستودع CloudStream لكن لم نجد إضافات مفعّلة قابلة للقراءة.');
       return out.skip(skip).take(200).toList();
     }
     if(data is Map || data is List) {
