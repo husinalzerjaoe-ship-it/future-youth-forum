@@ -668,7 +668,7 @@ class _AuthPageState extends State<AuthPage> {
                         : Text(registering ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     )),
-                    if (true) ...[
+                    ...[
                       const SizedBox(height: 14),
                       SizedBox(
                         height: 52,
