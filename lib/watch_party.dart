@@ -602,7 +602,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
   Future<void> _webCommand(String command,[double value=0]) async {
     if(!_webReady||_web==null)return;
-    try{await _web!.runJavaScript("window.__loveVerseSyncCommand&&window.__loveVerseSyncCommand('$command',\${value.toString()});");}catch(_){}
+    try{await _web!.runJavaScript("window.__loveVerseSyncCommand&&window.__loveVerseSyncCommand('$command',${value.toString()});");}catch(_){}
   }
 
   double _targetPosition(Map<String, dynamic> data) {
