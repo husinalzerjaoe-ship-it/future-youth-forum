@@ -17,6 +17,31 @@ bool _httpUrl(String s) { final u=Uri.tryParse(s.trim()); return u!=null && (u.s
 String _normalizeRepoSearch(String value) => value.toLowerCase()
     .replaceAll(RegExp('[ًٌٍَُِّْٰـ]'), '')
     .replaceAll(RegExp(r'[أإآ]'), 'ا').replaceAll('ى','ي').replaceAll('ة','ه');
+const _movieSections=<String>['الكل','أفلام عربية','مسلسلات عربية','أفلام أجنبية','مسلسلات أجنبية','أكشن','رعب','كوميديا','دراما','رومانسي','مغامرات','خيال علمي','أنمي','شونين','شوجو','سينين','جوسي','إيسيكاي','أنمي رياضي'];
+bool _repoCategoryMatches(RepoItem item,String selected) {
+  if(selected=='الكل') return true;
+  final raw=_normalizeRepoSearch('${item.title} ${item.description} ${item.category} ${item.tags} ${item.mediaType}');
+  final lang=_normalizeRepoSearch(item.language);
+  final type=_normalizeRepoSearch(item.mediaType);
+  final isSeries=type=='series'||RegExp(r'series|tv|مسلسل').hasMatch(raw);
+  final isMovie=type=='movie'||RegExp(r'movie|film|فيلم').hasMatch(raw);
+  final isAnime=RegExp(r'anime|انمي|ياباني|japanese').hasMatch(raw);
+  final arabic=RegExp(r'\bar\b|arabic|عربي|العراق|سوريا|مصر|السعوديه|الكويت|الامارات|لبنان|الاردن|المغرب|تونس|الجزائر').hasMatch(lang+' '+raw);
+  final foreign=lang.isNotEmpty&&!RegExp(r'\bar\b|arabic|عربي').hasMatch(lang)&&!RegExp(r'العراق|سوريا|مصر|السعوديه|الكويت|الامارات|لبنان|الاردن|المغرب|تونس|الجزائر').hasMatch(lang);
+  if(selected=='أفلام عربية') return isMovie&&arabic;
+  if(selected=='مسلسلات عربية') return isSeries&&arabic;
+  if(selected=='أفلام أجنبية') return isMovie&&foreign;
+  if(selected=='مسلسلات أجنبية') return isSeries&&foreign;
+  if(selected=='أنمي') return isAnime;
+  if(selected=='شونين') return isAnime&&RegExp(r'shounen|shonen|شونين').hasMatch(raw);
+  if(selected=='شوجو') return isAnime&&RegExp(r'shoujo|شوجو').hasMatch(raw);
+  if(selected=='سينين') return isAnime&&RegExp(r'seinen|سينين').hasMatch(raw);
+  if(selected=='جوسي') return isAnime&&RegExp(r'josei|جوسي').hasMatch(raw);
+  if(selected=='إيسيكاي') return isAnime&&RegExp(r'isekai|ايسيكاي').hasMatch(raw);
+  if(selected=='أنمي رياضي') return isAnime&&RegExp(r'sports|sport|رياضي').hasMatch(raw);
+  const terms={'أكشن':r'action|اكشن','رعب':r'horror|رعب','كوميديا':r'comedy|كوميديا','دراما':r'drama|دراما','رومانسي':r'romance|romantic|رومانسي','مغامرات':r'adventure|مغامرات','خيال علمي':r'sci.?fi|science fiction|خيال علمي'};
+  return terms[selected]!=null&&RegExp(terms[selected]!).hasMatch(raw);
+}
 bool _repoMatches(RepoItem item,String query) {
   if(query.isEmpty)return true;
   final haystack=_normalizeRepoSearch('${item.title} ${item.description} ${item.category}');
@@ -44,13 +69,18 @@ class RepoChapter {
   final String title,url,streamApiUrl; final List<String> pages;
 }
 class RepoItem {
-  const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.streamApiUrl='',this.chapters=const [],this.category='غير مصنف'});
-  final String title,poster,description,pageUrl,streamUrl,streamApiUrl,category; final RepositoryKind kind; final List<RepoChapter> chapters;
+  const RepoItem({required this.title,required this.kind,this.poster='',this.description='',this.pageUrl='',this.streamUrl='',this.streamApiUrl='',this.chapters=const [],this.category='غير مصنف',this.mediaType='',this.language='',this.tags=''});
+  final String title,poster,description,pageUrl,streamUrl,streamApiUrl,category,mediaType,language,tags; final RepositoryKind kind; final List<RepoChapter> chapters;
   factory RepoItem.fromMap(Map<String,dynamic> m,RepositoryKind kind){
     final meta=m['metadata'] is Map?Map<String,dynamic>.from(m['metadata'] as Map):<String,dynamic>{};
     final raw=m['chapters']??m['chapterList']??m['chapter_list']??m['episodes']??m['volumes']; final chapters=<RepoChapter>[];
     if(raw is List){for(var i=0;i<raw.length;i++){final e=raw[i];if(e is Map){final p=e['pages']??e['images']??e['pageUrls']??e['page_urls'];final chapterUrl=(e['url']??e['link']??e['href']??'').toString();chapters.add(RepoChapter((e['title']??e['name']??('الفصل '+(i+1).toString())).toString(),chapterUrl,pages:p is List?p.map((x)=>x is Map?(x['url']??x['src']??x['href']??'').toString():x.toString()).where(_httpUrl).toList():const [],streamApiUrl:(e['streamApiUrl']??e['stream_api_url']??'').toString()));}else if(e is String&&_httpUrl(e)){chapters.add(RepoChapter('الفصل '+(i+1).toString(),e));}}}
-    return RepoItem(title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['poster_url']??m['cover']??m['coverUrl']??m['cover_url']??m['thumbnail']??m['thumbnailUrl']??m['image']??m['imageUrl']??m['image_url']??meta['cover']??meta['image']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:_inferRepoCategory((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString()+' '+(m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString()),chapters:chapters);
+    String textValue(dynamic v)=>v is List?v.join(' '):(v??'').toString();
+    final genreText=textValue(m['genres']??meta['genres']??m['genre']??m['tags']??'');
+    final languageText=textValue(m['language']??m['lang']??meta['language']??meta['lang']??'');
+    final countryText=textValue(m['country']??meta['country']??'');
+    final mediaTypeText=(m['type']??meta['type']??'').toString();
+    return RepoItem(mediaType:mediaTypeText,language:'$languageText $countryText',tags:genreText,title:(m['title']??m['name']??meta['title']??'بدون عنوان').toString(),kind:kind,poster:(m['poster']??m['posterUrl']??m['poster_url']??m['cover']??m['coverUrl']??m['cover_url']??m['thumbnail']??m['thumbnailUrl']??m['image']??m['imageUrl']??m['image_url']??meta['cover']??meta['image']??'').toString(),description:(m['description']??m['overview']??meta['description']??'').toString(),pageUrl:(m['pageUrl']??m['detailUrl']??m['url']??m['link']??'').toString(),streamUrl:(m['streamUrl']??m['videoUrl']??m['sourceUrl']??m['playUrl']??'').toString(),streamApiUrl:(m['streamApiUrl']??'').toString(),category:_inferRepoCategory((m['category']??m['genre']??m['type']??m['group']??m['catalog']??'').toString()+' '+(m['title']??m['name']??meta['title']??'').toString()+' '+(m['description']??m['overview']??'').toString()),chapters:chapters);
   }
 }
 class RepositoryStore {
@@ -240,9 +270,15 @@ class RepositoryStore {
           final title=(m['name']??m['title']??'بدون عنوان').toString();
           final metaUrl=base.resolve('meta/$type/$metaId.json').toString();
           final streamUrl=base.resolve('stream/$type/$metaId.json').toString();
+          final genres=(m['genres'] is List?(m['genres'] as List).join(' '):(m['genres']??'').toString());
+          final language=(m['language']??m['lang']??'').toString();
+          final country=(m['country'] is List?(m['country'] as List).join(' '):(m['country']??'').toString());
           return RepoItem(
             title:title,
             kind:RepositoryKind.movies,
+            mediaType:type,
+            language:'$language $country',
+            tags:genres+' '+catalogName,
             category:_inferRepoCategory(catalogName+' '+type+' '+(m['genres']??'').toString()+' '+(m['year']??'').toString()),
             poster:(m['poster']??m['posterShape']??'').toString(),
             description:(m['description']??m['year']??'').toString(),
@@ -575,7 +611,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   Widget build(BuildContext context) {
     final allItems=items.values.expand((x)=>x).toList();
     final query=_normalizeRepoSearch(_query);
-    final categories=<String>{'الكل',...allItems.map((e)=>e.category).where((e)=>e.isNotEmpty)}.toList();
+    final categories=widget.kind==RepositoryKind.movies?_movieSections:<String>['الكل',...allItems.map((e)=>e.category).where((e)=>e.isNotEmpty).toSet()];
     return Directionality(
       textDirection:TextDirection.rtl,
       child:Scaffold(
@@ -606,7 +642,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                   ...sources.map((source){
                     final list=items[source.id]??const <RepoItem>[];
                     final visible=(_visibleCounts[source.id]??20).clamp(0,list.length);
-                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&(_category=='الكل'||e.category==_category)).take(visible).toList(growable:false);
+                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&_repoCategoryMatches(e,_category)).take(visible).toList(growable:false);
                     final mangaItems=list.where((e)=>_repoMatches(e,query)).take(visible).toList(growable:false);
                     final error=errors[source.id];
                     return Card(
