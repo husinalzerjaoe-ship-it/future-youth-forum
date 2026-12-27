@@ -77,5 +77,52 @@ void main() {
       expect(plugins.first.isEnabled, isTrue);
       expect(plugins.last.isEnabled, isFalse);
     });
+
+    test('recognizes Anime3rb provider names', () {
+      expect(Anime3rbAdapter.matchesPlugin('Anime3rb'), isTrue);
+      expect(Anime3rbAdapter.matchesPlugin('Anim3rb'), isTrue);
+      expect(Anime3rbAdapter.matchesPlugin('Other provider'), isFalse);
+    });
+
+    test('parses Anime3rb title cards and episode cards', () {
+      final base = Uri.parse('https://anime3rb.com/');
+      final home = Anime3rbAdapter.parseHome('''
+        <a class="video-card" href="/anime/demo">
+          <h3 class="title-name">Demo Anime</h3>
+          <img src="/covers/demo.jpg"><p class="number">الحلقة 12</p>
+        </a>
+      ''', base);
+      expect(home, hasLength(1));
+      expect(home.single.title, 'Demo Anime');
+      expect(home.single.url, 'https://anime3rb.com/anime/demo');
+      expect(home.single.poster, 'https://anime3rb.com/covers/demo.jpg');
+
+      final episodes = Anime3rbAdapter.parseEpisodes('''
+        <div class="video-list">
+          <a href="/watch/demo-12"><div class="video-data"><span>الحلقة 12</span><span>الحلقة الأخيرة</span></div></a>
+        </div>
+      ''', base);
+      expect(episodes, hasLength(1));
+      expect(episodes.single.number, 12);
+      expect(episodes.single.url, 'https://anime3rb.com/watch/demo-12');
+    });
+
+    test('extracts player URL and excludes premium sources', () {
+      final episode = Anime3rbAdapter.parsePlayerUrl(
+        r'<iframe src="https:\\/\\/video.vid3rb.com\\/player\\/abc?x=1&amp;y=2"></iframe>',
+        Uri.parse('https://anime3rb.com/watch/1'),
+      );
+      expect(episode, 'https://video.vid3rb.com/player/abc?x=1&y=2');
+
+      final streams = Anime3rbAdapter.parsePlayerSources('''
+        var video_sources = [
+          {"src":"https://cdn.example/free.m3u8","label":"1080p","premium":false},
+          {"src":"https://cdn.example/paid.m3u8","label":"4K","premium":true}
+        ];
+      ''', Uri.parse('https://video.vid3rb.com/player/abc'));
+      expect(streams, hasLength(1));
+      expect(streams.single.url, 'https://cdn.example/free.m3u8');
+      expect(streams.single.quality, 1080);
+    });
   });
 }
