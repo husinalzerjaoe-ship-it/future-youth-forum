@@ -550,30 +550,30 @@ class _PremiumMediaHubPageState extends State<PremiumMediaHubPage> {
               const Icon(Icons.graphic_eq, color: Color(0xFFBDAEFF)),
               const SizedBox(width: 6),
               Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              IconButton(tooltip: shuffle ? 'إيقاف التبديل العشوائي' : 'تشغيل التبديل العشوائي',
-                onPressed: () => appAudioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all),
-                color: shuffle ? const Color(0xFFBDAEFF) : null, icon: const Icon(Icons.shuffle_rounded)),
-              IconButton(tooltip: repeat == AudioServiceRepeatMode.one ? 'تكرار المقطع' : repeat == AudioServiceRepeatMode.all ? 'تكرار القائمة' : 'التكرار متوقف',
-                onPressed: () => appAudioHandler.setRepeatMode(
-                  repeat == AudioServiceRepeatMode.none ? AudioServiceRepeatMode.all :
-                  repeat == AudioServiceRepeatMode.all ? AudioServiceRepeatMode.one : AudioServiceRepeatMode.none),
-                color: repeat == AudioServiceRepeatMode.none ? null : const Color(0xFFBDAEFF),
-                icon: Icon(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded)),
-              PopupMenuButton<double>(
-                tooltip: 'سرعة التشغيل',
-                initialValue: speed,
-                onSelected: appAudioHandler.setSpeed,
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 0.5, child: Text('0.5x')),
-                  PopupMenuItem(value: 0.75, child: Text('0.75x')),
-                  PopupMenuItem(value: 1.0, child: Text('1.0x')),
-                  PopupMenuItem(value: 1.25, child: Text('1.25x')),
-                  PopupMenuItem(value: 1.5, child: Text('1.5x')),
-                  PopupMenuItem(value: 1.75, child: Text('1.75x')),
-                  PopupMenuItem(value: 2.0, child: Text('2.0x')),
+              PopupMenuButton<String>(
+                tooltip: 'إعدادات الموسيقى',
+                onSelected: (value) {
+                  if (value == 'shuffle') {
+                    appAudioHandler.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all);
+                  } else if (value == 'repeat') {
+                    appAudioHandler.setRepeatMode(
+                      repeat == AudioServiceRepeatMode.none ? AudioServiceRepeatMode.all :
+                      repeat == AudioServiceRepeatMode.all ? AudioServiceRepeatMode.one : AudioServiceRepeatMode.none);
+                  } else if (value.startsWith('speed:')) {
+                    final selected = double.tryParse(value.substring(6));
+                    if (selected != null) appAudioHandler.setSpeed(selected);
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'shuffle', child: Text(shuffle ? 'إيقاف التبديل العشوائي' : 'تبديل عشوائي')),
+                  PopupMenuItem(value: 'repeat', child: Text(repeat == AudioServiceRepeatMode.none ? 'تكرار القائمة' : repeat == AudioServiceRepeatMode.all ? 'تكرار المقطع' : 'إيقاف التكرار')),
+                  const PopupMenuDivider(),
+                  for (final value in const [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0])
+                    PopupMenuItem(value: 'speed:$value', child: Text('سرعة $value×${value == speed ? ' ✓' : ''}')),
                 ],
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: Text('${speed.toStringAsFixed(2)}x', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Icon(Icons.tune_rounded, color: shuffle || repeat != AudioServiceRepeatMode.none ? const Color(0xFFBDAEFF) : null)),
               ),
+              Text('${speed.toStringAsFixed(2)}x', style: const TextStyle(fontSize: 10)),
               IconButton(tooltip: 'السابق', onPressed: appAudioHandler.skipToPrevious, icon: const Icon(Icons.skip_previous_rounded)),
               IconButton(tooltip: 'تشغيل/إيقاف', onPressed: () => playing ? appAudioHandler.pause() : appAudioHandler.play(), icon: Icon(playing ? Icons.pause : Icons.play_arrow)),
               IconButton(tooltip: 'التالي', onPressed: appAudioHandler.skipToNext, icon: const Icon(Icons.skip_next_rounded)),
