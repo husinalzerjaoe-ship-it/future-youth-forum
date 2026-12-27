@@ -60,6 +60,8 @@ class UniversalMediaPlayerPage extends StatefulWidget {
     this.initialUrl = '',
     this.title = 'المشغّل الشامل',
     this.forceWeb = false,
+    this.initialReferer = '',
+    this.initialUserAgent = '',
   });
   final String initialUrl;
   final String title;
@@ -89,6 +91,8 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
   void initState() {
     super.initState();
     _url.text = widget.initialUrl;
+    _referer.text = widget.initialReferer;
+    _userAgent.text = widget.initialUserAgent;
     if (widget.initialUrl.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _play());
     }
