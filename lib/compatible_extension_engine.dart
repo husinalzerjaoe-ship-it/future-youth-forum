@@ -243,6 +243,11 @@ class Anime3rbAdapter {
     return pattern.firstMatch(tag)?.group(1);
   }
 
+  static String _asciiDigits(String value) => value
+      .replaceAll('٠', '0').replaceAll('١', '1').replaceAll('٢', '2')
+      .replaceAll('٣', '3').replaceAll('٤', '4').replaceAll('٥', '5')
+      .replaceAll('٦', '6').replaceAll('٧', '7').replaceAll('٨', '8')
+      .replaceAll('٩', '9');
   static List<Anime3rbTitle> parseHome(String html, Uri base) {
     final out = <Anime3rbTitle>[];
     final seen = <String>{};
@@ -286,7 +291,7 @@ class Anime3rbAdapter {
           .map((m) => _clean(m.group(1) ?? '')).where((x) => x.isNotEmpty).toList();
       final text = _clean(block);
       final numberText = parts.isNotEmpty ? parts.first : text;
-      final number = int.tryParse(numberText.replaceAll(RegExp(r'[^0-9]'), ''));
+      final number = int.tryParse(_asciiDigits(numberText).replaceAll(RegExp(r'[^0-9]'), ''));
       final title = parts.length > 1 ? parts[1] : (numberText.isNotEmpty ? numberText : 'حلقة');
       final imgTag = RegExp(r'<img\b[^>]*>', caseSensitive: false)
           .firstMatch(block)?.group(0) ?? '';
