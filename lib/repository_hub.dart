@@ -1186,6 +1186,60 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     }
   }
 
+  Future<void> _showRepositoryManagement() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheet).size.height * .78,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Row(children: [
+                    const Expanded(child: Text('إدارة المستودعات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                    Text('${sources.length} مصدر'),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: () { Navigator.pop(sheet); _add(); },
+                      icon: const Icon(Icons.add), label: const Text('إضافة'),
+                    ),
+                  ]),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.separated(
+                    itemCount: sources.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final source = sources[index];
+                      final error = errors[source.id];
+                      final owned = source.ownerUid == FirebaseAuth.instance.currentUser?.uid ||
+                          FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com';
+                      return ListTile(
+                        leading: CircleAvatar(child: Icon(error == null ? Icons.dns : Icons.warning_amber_rounded)),
+                        title: Text(source.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(error ?? '${items[source.id]?.length ?? 0} عنصر • ${source.url}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                        trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(tooltip: 'تحديث', onPressed: () => _refresh(source), icon: const Icon(Icons.refresh)),
+                          if (owned) IconButton(tooltip: 'حذف', onPressed: () => _delete(source), icon: const Icon(Icons.delete_outline)),
+                        ]),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final allItems=items.values.expand((x)=>x).toList();
@@ -1200,6 +1254,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
           IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
+          IconButton(tooltip:'إدارة كل المستودعات',onPressed:_showRepositoryManagement,icon:const Icon(Icons.settings_suggest_outlined)),
           if(widget.kind==RepositoryKind.movies)IconButton(tooltip:'فحص مصادر المكتبة المفتوحة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add)),
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
           IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
@@ -1251,9 +1306,10 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                     return Card(
                       child:ExpansionTile(
                         initiallyExpanded:true,
+                        enabled:false,
                         leading:CircleAvatar(backgroundColor:error==null?const Color(0xFF284B43):const Color(0xFF553B35),child:Icon(error==null?Icons.dns:Icons.warning_amber_rounded,color:error==null?Colors.greenAccent:Colors.orangeAccent)),
                         title:Text(source.name,style:const TextStyle(fontWeight:FontWeight.bold)),
-                        subtitle:Text(error??'${list.length} عنصر • ${_refreshingSources.contains(source.id)?'جاري الفحص':'اضغط لاستعراض المحتوى'}',maxLines:1,overflow:TextOverflow.ellipsis),
+                        subtitle:Text(error??'${list.length} عنصر • ${_refreshingSources.contains(source.id)?'جاري الفحص':'المحتوى ظاهر بالقائمة'}',maxLines:1,overflow:TextOverflow.ellipsis),
                         children:[
                           Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
                             Expanded(child:Text(source.url,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white54))),
