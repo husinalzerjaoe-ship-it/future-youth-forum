@@ -66,6 +66,8 @@ class UniversalMediaPlayerPage extends StatefulWidget {
   final String initialUrl;
   final String title;
   final bool forceWeb;
+  final String initialReferer;
+  final String initialUserAgent;
 
   @override
   State<UniversalMediaPlayerPage> createState() =>
