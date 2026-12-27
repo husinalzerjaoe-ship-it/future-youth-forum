@@ -1224,7 +1224,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                         leading: CircleAvatar(child: Icon(error == null ? Icons.dns : Icons.warning_amber_rounded)),
                         title: Text(source.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: Text(error ?? '${items[source.id]?.length ?? 0} عنصر • ${source.url}', maxLines: 2, overflow: TextOverflow.ellipsis),
-                        trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                           IconButton(tooltip: 'تحديث', onPressed: () => _refresh(source), icon: const Icon(Icons.refresh)),
                           if (owned) IconButton(tooltip: 'حذف', onPressed: () => _delete(source), icon: const Icon(Icons.delete_outline)),
                         ]),
