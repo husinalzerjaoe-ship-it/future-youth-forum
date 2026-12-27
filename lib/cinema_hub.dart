@@ -27,7 +27,14 @@ class _CinemaHubPageState extends State<CinemaHubPage> {
 
   Future<void> _loadFavorites() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    if (uid == null || FirebaseAuth.instance.currentUser?.isAnonymous == true) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final saved = prefs.getStringList('cinema_guest_favorites_v1') ?? const <String>[];
+        if (mounted) setState(() => _favorites.addAll(saved));
+      } catch (_) {}
+      return;
+    }
     try {
       final s = await FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaFavorites').get();
       if (mounted) setState(() => _favorites.addAll(s.docs.map((d) => d.id)));
@@ -35,8 +42,18 @@ class _CinemaHubPageState extends State<CinemaHubPage> {
   }
 
   Future<void> _favorite(_Film film) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    final user = FirebaseAuth.instance.currentUser;
+    final uid = user?.uid;
+    if (uid == null || user?.isAnonymous == true) {
+      final prefs = await SharedPreferences.getInstance();
+      if (_favorites.contains(film.id)) {
+        setState(() => _favorites.remove(film.id));
+      } else {
+        setState(() => _favorites.add(film.id));
+      }
+      await prefs.setStringList('cinema_guest_favorites_v1', _favorites.toList());
+      return;
+    }
     final ref = FirebaseFirestore.instance.collection('users').doc(uid).collection('cinemaFavorites').doc(film.id);
     try {
       if (_favorites.contains(film.id)) { await ref.delete(); setState(() => _favorites.remove(film.id)); }
