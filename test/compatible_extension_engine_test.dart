@@ -152,6 +152,7 @@ void main() {
       expect(addon.catalogs.first['id'], 'popular');
       expect(StremioAddonManifest.isSafeResourceSegment('hentai'), isTrue);
       expect(StremioAddonManifest.isSafeResourceSegment('anime-tv_2'), isTrue);
+      expect(StremioAddonManifest.isSafeResourceSegment('kitsu:12345'), isTrue);
       expect(StremioAddonManifest.isSafeResourceSegment('../movie'), isFalse);
       expect(StremioAddonManifest.isSafeResourceSegment('movie/extra'), isFalse);
       expect(StremioAddonManifest.isSafeResourceSegment(''), isFalse);
