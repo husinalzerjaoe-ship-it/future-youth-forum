@@ -401,14 +401,15 @@ class RepositoryStore {
 
   static Future<List<RepoItem>> _fetchStremioCatalogs(String manifestBody, RepositorySource source,{int skip=0,String searchQuery=''}) async {
     final manifest=jsonDecode(manifestBody);
-    if(manifest is! Map || manifest['catalogs'] is! List) {
-      throw Exception('ملف الإضافة لا يحتوي قائمة كتالوجات Stremio.');
+    final addon=StremioAddonManifest.parse(manifest);
+    if(addon==null || !addon.supportsResource('catalog')) {
+      throw Exception('ملف الإضافة لا يعلن مورد catalog صالحاً وفق صيغة Stremio.');
     }
     final manifestUri=Uri.parse(source.url);
     final base=manifestUri.path.toLowerCase().endsWith('manifest.json')
         ? manifestUri.resolve('.')
         : manifestUri.resolve('manifest.json').resolve('.');
-    final catalogs=(manifest['catalogs'] as List).whereType<Map>().toList();
+    final catalogs=addon.catalogs;
     if(catalogs.isEmpty) throw Exception('الإضافة لا تحتوي كتالوجات.');
     final requests=catalogs.map((catalog) async {
       final type=(catalog['type']??'').toString();
