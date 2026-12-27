@@ -182,7 +182,7 @@ class _WatchPartyLobbyPageState extends State<WatchPartyLobbyPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('أنشئ غرفة وشاهدوا معاً', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            const Text('يدعم YouTube وروابط MP4 / M3U8 والمواقع الخارجية. تشغيل المواقع الخارجية يكون بفتحها على كل جهاز وقد لا يتزامن الفيديو.'),
+            const Text('يدعم YouTube وروابط الفيديو المباشرة وصفحات السيرفر. نحاول مزامنة مشغلات HTML5 داخل صفحات المواقع؛ بعض المشغلات المحمية أو داخل iframe خارجي قد لا تسمح بالتحكم.'),
             const SizedBox(height: 12),
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم الغرفة', border: OutlineInputBorder())),
             const SizedBox(height: 10),
@@ -568,7 +568,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
  try{
   if(window.__loveVerseSyncTimer)clearInterval(window.__loveVerseSyncTimer);
   const pick=function(){
-   let videos=Array.from(document.querySelectorAll('video'));
+   const docs=[document];
+   Array.from(document.querySelectorAll('iframe')).forEach(frame=>{try{if(frame.contentDocument)docs.push(frame.contentDocument);}catch(e){}});
+   let videos=docs.flatMap(doc=>Array.from(doc.querySelectorAll('video')));
    videos=videos.filter(v=>v.readyState>=1||v.currentSrc||v.src);
    videos.sort((a,b)=>(b.videoWidth*b.videoHeight)-(a.videoWidth*a.videoHeight));
    return videos[0]||null;
