@@ -15,6 +15,34 @@ if not GRADLE.exists():
     raise SystemExit("Android app Gradle file not found")
 
 text = GRADLE.read_text(encoding="utf-8")
+
+# Godot and libVLC both bundle the Android C++ shared runtime. Keep one
+# packaged copy to prevent :app:mergeReleaseNativeLibs duplicate-path failure.
+if "libc++_shared.so" not in text:
+    if GRADLE.name.endswith(".kts"):
+        android_match = re.search(r"android\\s*\\{", text)
+        if not android_match:
+            raise SystemExit("Gradle android block not found for native packaging")
+        pos = android_match.end()
+        text = text[:pos] + """
+    packaging {
+        jniLibs {
+            pickFirsts += "**/libc++_shared.so"
+        }
+    }
+""" + text[pos:]
+    else:
+        android_match = re.search(r"android\\s*\\{", text)
+        if not android_match:
+            raise SystemExit("Gradle android block not found for native packaging")
+        pos = android_match.end()
+        text = text[:pos] + """
+    packagingOptions {
+        jniLibs {
+            pickFirst 'lib/**/libc++_shared.so'
+        }
+    }
+""" + text[pos:]
 dep_lines = [
     'implementation("org.godotengine:godot:4.7.2.stable")',
     'implementation("androidx.core:core-splashscreen:1.2.0")',
