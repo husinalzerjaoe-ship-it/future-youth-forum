@@ -202,7 +202,9 @@ class RepositoryStore {
   /// Public starter catalogs are available in guest mode. CloudStream entries
   /// expose repository metadata only; .cs3 execution requires a real runtime.
   static List<RepositorySource> builtInSources(RepositoryKind kind) {
-    if(kind!=RepositoryKind.movies)return const <RepositorySource>[];
+    if(kind==RepositoryKind.manga) return const <RepositorySource>[
+      RepositorySource(id:'builtin_mangadex',name:'MangaDex — كتالوج مانجا عالمي',url:'https://api.mangadex.org/manga',kind:RepositoryKind.manga),
+    ];
     return const <RepositorySource>[
       RepositorySource(id:'builtin_internet_archive',name:'Internet Archive — أفلام أرشيفية',url:'https://archive.org/advancedsearch.php',kind:RepositoryKind.movies),
       RepositorySource(id:'builtin_3arabi_cloudstream',name:'3arabi CloudStream — فهرس الإضافات',url:'https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json',kind:RepositoryKind.movies),
@@ -497,6 +499,19 @@ class RepositoryStore {
   static Future<List<RepoItem>> fetch(RepositorySource source,{int skip=0,String searchQuery=''}) async {
     if(!_httpUrl(source.url)) throw Exception('رابط غير صالح');
     var fetchUri=Uri.parse(source.url);
+    final isMangaDex=source.kind==RepositoryKind.manga &&
+        fetchUri.host.toLowerCase()=='api.mangadex.org' &&
+        fetchUri.path.toLowerCase()=='/manga';
+    if(isMangaDex) {
+      final params=<String,String>{
+        'limit':'40',
+        'offset':skip.toString(),
+        'includes[]':'cover_art',
+        'order[followedCount]':'desc',
+      };
+      if(searchQuery.trim().isNotEmpty) params['title']=searchQuery.trim();
+      fetchUri=fetchUri.replace(queryParameters:params);
+    }
     final isInternetArchive=fetchUri.host.toLowerCase()=='archive.org' &&
         fetchUri.path.toLowerCase().contains('advancedsearch.php');
     if(isInternetArchive) {
@@ -520,6 +535,65 @@ class RepositoryStore {
     if(r.statusCode<200||r.statusCode>=300) throw Exception('HTTP '+r.statusCode.toString());
     final body=utf8.decode(r.bodyBytes,allowMalformed:true).trim();
     if(body.isEmpty) throw Exception('المستودع فارغ');
+    if(isMangaDex) {
+      final decoded=jsonDecode(body);
+      final raw=decoded is Map && decoded['data'] is List
+          ? (decoded['data'] as List).whereType<Map>().toList()
+          : <Map>[];
+      if(raw.isEmpty) throw Exception('MangaDex لم يُرجع نتائج لهذا البحث.');
+      final out=<RepoItem>[];
+      for(final entry in raw) {
+        final attributes=entry['attributes'] is Map
+            ? Map<String,dynamic>.from(entry['attributes'] as Map)
+            : <String,dynamic>{};
+        final id=(entry['id']??'').toString();
+        if(id.isEmpty) continue;
+        final titles=attributes['title'] is Map
+            ? Map<String,dynamic>.from(attributes['title'] as Map)
+            : <String,dynamic>{};
+        final title=(titles['en']??titles['ja-ro']??titles.values.firstOrNull??'مانجا').toString();
+        final descriptions=attributes['description'] is Map
+            ? Map<String,dynamic>.from(attributes['description'] as Map)
+            : <String,dynamic>{};
+        final description=(descriptions['en']??descriptions['ar']??descriptions.values.firstOrNull??'').toString();
+        var cover='';
+        final relationships=entry['relationships'] is List
+            ? (entry['relationships'] as List).whereType<Map>()
+            : const <Map>[];
+        for(final relation in relationships) {
+          if(relation['type']!='cover_art') continue;
+          final coverId=(relation['id']??'').toString();
+          final coverAttributes=relation['attributes'] is Map
+              ? Map<String,dynamic>.from(relation['attributes'] as Map)
+              : <String,dynamic>{};
+          final file=(coverAttributes['fileName']??'').toString();
+          if(coverId.isNotEmpty&&file.isNotEmpty) {
+            cover='https://uploads.mangadex.org/covers/$id/$file.256.jpg';
+            break;
+          }
+        }
+        final tags=attributes['tags'] is List
+            ? (attributes['tags'] as List).whereType<Map>().map((tag) {
+                final a=tag['attributes'] is Map ? tag['attributes'] as Map : const {};
+                final names=a['name'] is Map ? a['name'] as Map : const {};
+                return (names['en']??names['ar']??'').toString();
+              }).where((x)=>x.isNotEmpty).join(' • ')
+            : '';
+        out.add(RepoItem(
+          title:title,
+          kind:RepositoryKind.manga,
+          poster:cover,
+          description:description,
+          pageUrl:'https://mangadex.org/title/$id',
+          category:tags.isEmpty?'مانجا':tags,
+          mediaType:'manga',
+          language:(attributes['originalLanguage']??'').toString(),
+          tags:tags,
+        ));
+      }
+      if(out.isEmpty) throw Exception('لم أجد عناوين مانجا قابلة للعرض في نتيجة MangaDex.');
+      return out;
+    }
     if(isInternetArchive) {
       final decoded=jsonDecode(body);
       final docs=decoded is Map && decoded['response'] is Map &&
