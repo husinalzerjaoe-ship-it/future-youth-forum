@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
 import 'package:xml/xml.dart' as xml;
 import 'universal_media_player.dart';
 import 'watch_party.dart';
@@ -15,9 +16,9 @@ bool _httpUrl(String s) { final u=Uri.tryParse(s.trim()); return u!=null && (u.s
 
 class RepositorySource {
   const RepositorySource({required this.id,required this.name,required this.url,required this.kind});
-  final String id,name,url; final RepositoryKind kind;
-  Map<String,dynamic> toMap()=>{'id':id,'name':name,'url':url,'kind':kind.name};
-  factory RepositorySource.fromMap(Map<String,dynamic> m)=>RepositorySource(id:(m['id']??'').toString(),name:(m['name']??'مستودع').toString(),url:(m['url']??'').toString(),kind:m['kind']=='manga'?RepositoryKind.manga:RepositoryKind.movies);
+  final String id,name,url; final RepositoryKind kind; final String ownerUid;
+  Map<String,dynamic> toMap()=>{'id':id,'name':name,'url':url,'kind':kind.name,'ownerUid':ownerUid};
+  factory RepositorySource.fromMap(Map<String,dynamic> m)=>RepositorySource(id:(m['id']??'').toString(),name:(m['name']??'مستودع').toString(),url:(m['url']??'').toString(),kind:m['kind']=='manga'?RepositoryKind.manga:RepositoryKind.movies,ownerUid:(m['ownerUid']??'').toString());
 }
 class RepoChapter {
   const RepoChapter(this.title,this.url,{this.pages=const []});
@@ -35,8 +36,53 @@ class RepoItem {
 }
 class RepositoryStore {
   static const key='loveverse_repositories_v1';
-  static Future<List<RepositorySource>> load() async {final p=await SharedPreferences.getInstance();final out=<RepositorySource>[];for(final s in p.getStringList(key)??const <String>[]){try{final m=jsonDecode(s);if(m is Map)out.add(RepositorySource.fromMap(Map<String,dynamic>.from(m)));}catch(_){}}return out;}
-  static Future<void> save(List<RepositorySource> values) async {final p=await SharedPreferences.getInstance();await p.setStringList(key,values.map((e)=>jsonEncode(e.toMap())).toList());}
+  static CollectionReference<Map<String,dynamic>> get _shared =>
+      FirebaseFirestore.instance.collection('repositorySources');
+
+  static Future<List<RepositorySource>> _loadLegacyLocal() async {
+    final p=await SharedPreferences.getInstance();
+    final out=<RepositorySource>[];
+    for(final raw in p.getStringList(key)??const <String>[]){try{
+      final m=jsonDecode(raw);
+      if(m is Map)out.add(RepositorySource.fromMap(Map<String,dynamic>.from(m)));
+    }catch(_){}}
+    return out;
+  }
+
+  static Future<void> migrateLegacyIfNeeded() async {
+    final cloud=await _shared.limit(1).get();
+    if(cloud.docs.isNotEmpty)return;
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    if(uid==null)return;
+    final legacy=await _loadLegacyLocal();
+    for(final source in legacy){
+      if(!_httpUrl(source.url))continue;
+      await _shared.doc(source.id).set({
+        'id':source.id,'name':source.name,'url':source.url,
+        'kind':source.kind.name,'ownerUid':uid,
+        'createdAt':FieldValue.serverTimestamp(),
+        'updatedAt':FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
+  static Stream<QuerySnapshot<Map<String,dynamic>>> watch(RepositoryKind kind) =>
+      _shared.where('kind',isEqualTo:kind.name).snapshots();
+
+  static Future<void> add(RepositorySource source) async {
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    if(uid==null)throw StateError('سجّل الدخول أولاً.');
+    await _shared.doc(source.id).set({
+      'id':source.id,'name':source.name,'url':source.url,
+      'kind':source.kind.name,'ownerUid':uid,
+      'createdAt':FieldValue.serverTimestamp(),
+      'updatedAt':FieldValue.serverTimestamp(),
+    });
+  }
+
+  static Future<void> delete(RepositorySource source) async {
+    await _shared.doc(source.id).delete();
+  }
   static String _text(String input) => input
       .replaceAll(RegExp(r'<[^>]+>'), ' ')
       .replaceAll('&amp;', '&').replaceAll('&quot;', '"')
@@ -305,98 +351,230 @@ class RepositoryCategoryPage extends StatefulWidget {
   @override State<RepositoryCategoryPage> createState()=>_RepositoryCategoryPageState();
 }
 class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
-  List<RepositorySource> sources=[];final Map<String,List<RepoItem>> items={};final Map<String,String> errors={};final Map<String,int> _nextSkip={};final ScrollController _scroll=ScrollController();bool loading=true,_loadingMore=false;
+  List<RepositorySource> sources=[];
+  final Map<String,List<RepoItem>> items={};
+  final Map<String,String> errors={};
+  final Map<String,int> _nextSkip={};
+  final Map<String,int> _visibleCounts={};
+  final ScrollController _scroll=ScrollController();
+  StreamSubscription<QuerySnapshot<Map<String,dynamic>>>? _sourceSub;
+  bool loading=true,_loadingMore=false;
   String get title=>widget.kind==RepositoryKind.movies?'مستودعات الأفلام والمسلسلات':'مستودعات المانجا';
+
   @override void initState(){super.initState();_scroll.addListener(_onScroll);_load();}
-  @override void dispose(){_scroll.dispose();super.dispose();}
-  void _onScroll(){if(!_loadingMore&&_scroll.hasClients&&_scroll.position.maxScrollExtent-_scroll.position.pixels<520){_loadMore();}}
+  @override void dispose(){_sourceSub?.cancel();_scroll.dispose();super.dispose();}
+  void _onScroll(){
+    if(!_loadingMore&&_scroll.hasClients&&
+      _scroll.position.maxScrollExtent-_scroll.position.pixels<520){_loadMore();}
+  }
+
   Future<void> _loadMore() async {
     if(_loadingMore)return;
-    final pending=sources.where((s)=>_nextSkip.containsKey(s.id)).toList();
-    if(pending.isEmpty)return;
-    _loadingMore=true;if(mounted)setState((){});
-    try{for(final source in pending){final skip=_nextSkip[source.id]??20;final more=await RepositoryStore.fetch(source,skip:skip);if(!mounted)return;if(more.isEmpty){_nextSkip.remove(source.id);}else{final old=items[source.id]??const <RepoItem>[];final seen=old.map((e)=>'${e.title}|${e.poster}|${e.streamApiUrl}').toSet();final unique=more.where((e)=>seen.add('${e.title}|${e.poster}|${e.streamApiUrl}')).toList();if(unique.isEmpty){_nextSkip.remove(source.id);}else{setState(()=>items[source.id]=[...old,...unique]);_nextSkip[source.id]=skip+20;}}}}catch(_){}finally{_loadingMore=false;if(mounted)setState((){});}
+    _loadingMore=true;
+    if(mounted)setState((){});
+    try{
+      for(final source in sources){
+        final all=items[source.id]??const <RepoItem>[];
+        final shown=_visibleCounts[source.id]??20;
+        if(shown<all.length)_visibleCounts[source.id]=(shown+20).clamp(0,all.length);
+      }
+      if(mounted)setState((){});
+      final pending=sources.where((s)=>_nextSkip.containsKey(s.id)).toList();
+      for(final source in pending){
+        final skip=_nextSkip[source.id]??20;
+        final more=await RepositoryStore.fetch(source,skip:skip);
+        if(!mounted)return;
+        if(more.isEmpty){_nextSkip.remove(source.id);continue;}
+        final old=items[source.id]??const <RepoItem>[];
+        final seen=old.map((e)=>'${e.title}|${e.poster}|${e.streamApiUrl}').toSet();
+        final unique=more.where((e)=>seen.add('${e.title}|${e.poster}|${e.streamApiUrl}')).toList();
+        if(unique.isEmpty){_nextSkip.remove(source.id);}
+        else{
+          setState(()=>items[source.id]=[...old,...unique]);
+          _visibleCounts[source.id]=(_visibleCounts[source.id]??20)+unique.length;
+          _nextSkip[source.id]=skip+20;
+        }
+      }
+    }catch(_){}
+    finally{_loadingMore=false;if(mounted)setState((){});}
   }
-  Future<void> _load() async {final all=await RepositoryStore.load();sources=all.where((e)=>e.kind==widget.kind).toList();if(mounted)setState(()=>loading=false);for(final s in sources){_refresh(s);}}
-  Future<void> _save() async {final all=await RepositoryStore.load();await RepositoryStore.save([...all.where((e)=>e.kind!=widget.kind),...sources]);}
+
+  Future<void> _load() async {
+    try{
+      await RepositoryStore.migrateLegacyIfNeeded();
+      await _sourceSub?.cancel();
+      _sourceSub=RepositoryStore.watch(widget.kind).listen((snapshot){
+        final next=snapshot.docs.map((d)=>RepositorySource.fromMap(d.data())).toList()
+          ..sort((a,b)=>a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        final previousIds=sources.map((s)=>s.id).toSet();
+        if(mounted)setState(()=>sources=next);
+        if(loading&&mounted)setState(()=>loading=false);
+        for(final source in next){
+          if(!previousIds.contains(source.id)||!items.containsKey(source.id))_refresh(source);
+        }
+        final current=next.map((s)=>s.id).toSet();
+        items.removeWhere((id,_)=>!current.contains(id));
+        errors.removeWhere((id,_)=>!current.contains(id));
+      },onError:(Object error){
+        if(mounted)setState(()=>errors['shared']='تعذر تحميل المستودعات المشتركة: $error');
+      });
+    }catch(error){
+      if(mounted)setState(()=>{loading=false,errors['shared']='تعذر الاتصال بالمستودعات المشتركة: $error'});
+    }
+  }
+
   Future<void> _add() async {
     final name=TextEditingController(),url=TextEditingController();
-    final ok=await showDialog<bool>(context:context,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:const Text('إضافة مستودع'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'اسم المستودع')),TextField(controller:url,decoration:const InputDecoration(labelText:'رابط JSON أو M3U'),keyboardType:TextInputType.url)]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('إضافة'))])));
-    if(ok!=true)return;if(name.text.trim().isEmpty||!_httpUrl(url.text)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أدخل اسماً ورابط HTTP صحيحاً')));return;}
-    final s=RepositorySource(id:DateTime.now().microsecondsSinceEpoch.toString(),name:name.text.trim(),url:url.text.trim(),kind:widget.kind);setState(()=>sources=[...sources,s]);await _save();await _refresh(s);
+    final ok=await showDialog<bool>(context:context,builder:(c)=>Directionality(
+      textDirection:TextDirection.rtl,child:AlertDialog(
+        title:const Text('إضافة مستودع مشترك'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(controller:name,decoration:const InputDecoration(labelText:'اسم المستودع')),
+          TextField(controller:url,decoration:const InputDecoration(labelText:'رابط JSON أو M3U أو صفحة فهرس'),keyboardType:TextInputType.url),
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),
+          FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('إضافة للجميع')),
+        ],
+      )));
+    if(ok!=true)return;
+    if(name.text.trim().isEmpty||!_httpUrl(url.text)){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أدخل اسماً ورابط HTTP صحيحاً')));
+      return;
+    }
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    if(uid==null)return;
+    final source=RepositorySource(
+      id:'${uid}_${DateTime.now().microsecondsSinceEpoch}',
+      name:name.text.trim(),url:url.text.trim(),kind:widget.kind,ownerUid:uid);
+    try{
+      await RepositoryStore.add(source);
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('انضاف المستودع للمكتبة المشتركة، وراح يظهر لباقي الأعضاء.')));
+    }catch(error){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text('تعذرت إضافة المستودع: $error')));
+    }
   }
-  Future<void> _refresh(RepositorySource s) async {try{final result=await RepositoryStore.fetch(s);if(mounted)setState((){items[s.id]=result;errors.remove(s.id);if(result.any((x)=>x.streamApiUrl.isNotEmpty))_nextSkip[s.id]=20;else _nextSkip.remove(s.id);});}catch(e){if(mounted)setState(()=>errors[s.id]=e.toString());}}
-  Future<void> _delete(RepositorySource s) async {setState(()=>sources.removeWhere((x)=>x.id==s.id));await _save();}
+
+  Future<void> _refresh(RepositorySource source) async {
+    try{
+      final result=await RepositoryStore.fetch(source);
+      if(mounted)setState((){
+        items[source.id]=result;
+        _visibleCounts[source.id]=result.length<20?result.length:20;
+        errors.remove(source.id);
+        if(result.any((x)=>x.streamApiUrl.isNotEmpty))_nextSkip[source.id]=20;
+        else _nextSkip.remove(source.id);
+      });
+    }catch(error){
+      if(mounted)setState(()=>errors[source.id]=error.toString());
+    }
+  }
+
+  Future<void> _delete(RepositorySource source) async {
+    try{
+      await RepositoryStore.delete(source);
+    }catch(error){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text('الحذف متاح لصاحب المستودع أو الإدارة فقط: $error')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(title: Text(title), actions: [
-          IconButton(onPressed: _add, icon: const Icon(Icons.add_link)),
-          IconButton(onPressed: () => sources.forEach(_refresh), icon: const Icon(Icons.refresh)),
+      textDirection:TextDirection.rtl,
+      child:Scaffold(
+        appBar:AppBar(title:Text(title),actions:[
+          IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
+          IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
         ]),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: _add, icon: const Icon(Icons.add), label: const Text('إضافة مستودع'),
-        ),
-        body: loading
-            ? const Center(child: CircularProgressIndicator())
-            : sources.isEmpty
-                ? const Center(child: Text('ما ضفت أي مستودع بعد'))
-                : ListView(
-                    controller:_scroll,
-                    padding: const EdgeInsets.all(12),
-                    children: sources.map((source) {
-                      final list = items[source.id] ?? const <RepoItem>[];
-                      final error = errors[source.id];
-                      return Card(
-                        child: ExpansionTile(
-                          leading: const Icon(Icons.dns, color: _repoAccent),
-                          title: Text(source.name),
-                          subtitle: Text(error ?? '${list.length} عنصر • ${source.url}', maxLines: 2, overflow: TextOverflow.ellipsis),
-                          children: [
-                            Row(children: [
-                              TextButton.icon(onPressed: () => _refresh(source), icon: const Icon(Icons.sync), label: const Text('تحديث')),
-                              TextButton.icon(onPressed: () => _delete(source), icon: const Icon(Icons.delete), label: const Text('حذف')),
-                            ]),
-                            if (error != null) Padding(
-                              padding: const EdgeInsets.all(10),
-                              child: Text(error, style: const TextStyle(color: Colors.orangeAccent)),
-                            ),
-                            if(widget.kind==RepositoryKind.movies)
-                              GridView.builder(
-                                shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
-                                padding:const EdgeInsets.fromLTRB(10,4,10,14),
-                                itemCount:list.length,
-                                gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:.57,crossAxisSpacing:12,mainAxisSpacing:14),
-                                itemBuilder:(context,index){
-                                  final item=list[index];
-                                  return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(
-                                    onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:item))),
-                                    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                                      Expanded(child:Stack(fit:StackFit.expand,children:[
-                                        item.poster.startsWith('http')?Image.network(item.poster,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent))):const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent)),
-                                        Positioned(bottom:8,left:8,child:Container(padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(30)),child:const Icon(Icons.play_arrow,color:Colors.white,size:20))),
-                                      ])),
-                                      Padding(padding:const EdgeInsets.fromLTRB(9,8,9,10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        floatingActionButton:FloatingActionButton.extended(
+          onPressed:_add,icon:const Icon(Icons.add),label:const Text('إضافة مستودع للجميع')),
+        body:loading
+          ? const Center(child:CircularProgressIndicator())
+          : sources.isEmpty
+            ? Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(
+                mainAxisSize:MainAxisSize.min,children:[
+                  const Icon(Icons.dns_outlined,size:54,color:_repoAccent),
+                  const SizedBox(height:12),
+                  const Text('ماكو مستودعات مشتركة بعد. أضف رابطاً حتى يظهر عند كل الأعضاء.'),
+                  const SizedBox(height:12),
+                  FilledButton.icon(onPressed:_add,icon:const Icon(Icons.add_link),label:const Text('إضافة مستودع')),
+                ])))
+            : ListView(
+                controller:_scroll,padding:const EdgeInsets.all(12),
+                children:[
+                  if(errors.containsKey('shared'))Padding(
+                    padding:const EdgeInsets.all(8),child:Text(errors['shared']!,style:const TextStyle(color:Colors.orangeAccent))),
+                  ...sources.map((source){
+                    final list=items[source.id]??const <RepoItem>[];
+                    final visible=(_visibleCounts[source.id]??20).clamp(0,list.length);
+                    final error=errors[source.id];
+                    return Card(
+                      child:ExpansionTile(
+                        initiallyExpanded:true,
+                        leading:const Icon(Icons.dns,color:_repoAccent),
+                        title:Text(source.name),
+                        subtitle:Text(error??'${list.length} عنصر • مشترك مع الأعضاء',maxLines:1,overflow:TextOverflow.ellipsis),
+                        children:[
+                          Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
+                            Expanded(child:Text(source.url,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white54))),
+                            IconButton(onPressed:()=>_refresh(source),icon:const Icon(Icons.refresh)),
+                            if(source.ownerUid==FirebaseAuth.instance.currentUser?.uid||
+                              FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')
+                              IconButton(onPressed:()=>_delete(source),icon:const Icon(Icons.delete_outline)),
+                          ])),
+                          if(error!=null)Padding(padding:const EdgeInsets.all(10),child:Text(error,style:const TextStyle(color:Colors.orangeAccent))),
+                          if(list.isEmpty&&error==null)const Padding(
+                            padding:EdgeInsets.all(18),child:Center(child:CircularProgressIndicator())),
+                          if(widget.kind==RepositoryKind.movies)
+                            GridView.builder(
+                              shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+                              padding:const EdgeInsets.fromLTRB(10,4,10,14),
+                              itemCount:visible,
+                              gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount:2,childAspectRatio:.57,crossAxisSpacing:12,mainAxisSpacing:14),
+                              itemBuilder:(context,index){
+                                final item=list[index];
+                                return Card(clipBehavior:Clip.antiAlias,color:const Color(0xFF211C38),child:InkWell(
+                                  onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:item))),
+                                  child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                                    Expanded(child:Stack(fit:StackFit.expand,children:[
+                                      item.poster.startsWith('http')
+                                        ? Image.network(item.poster,cacheWidth:480,fit:BoxFit.cover,
+                                            errorBuilder:(_,__,___)=>const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent)))
+                                        : const ColoredBox(color:Color(0xFF302747),child:Icon(Icons.movie,size:46,color:_repoAccent)),
+                                      Positioned(bottom:8,left:8,child:Container(
+                                        padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(30)),
+                                        child:const Icon(Icons.play_arrow,color:Colors.white,size:20))),
+                                    ])),
+                                    Padding(padding:const EdgeInsets.fromLTRB(9,8,9,10),child:Column(
+                                      crossAxisAlignment:CrossAxisAlignment.start,children:[
                                         Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:14)),
-                                        if(item.description.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),child:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white60))),
+                                        if(item.description.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),
+                                          child:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white60))),
                                       ])),
-                                    ]),
-                                  ));
-                                },
-                              )
-                            else
-                              ...list.map((item) => ListTile(
-                                leading:item.poster.startsWith('http')?Image.network(item.poster,width:55,height:72,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book)):const Icon(Icons.menu_book),
-                                title:Text(item.title),subtitle:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis),
-                                onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMangaPage(item:item))),
-                              )),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  ),
+                                  ])));
+                              },
+                            )
+                          else
+                            ...list.take(visible).map((item)=>ListTile(
+                              leading:item.poster.startsWith('http')
+                                ?Image.network(item.poster,width:55,height:72,cacheWidth:180,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book))
+                                :const Icon(Icons.menu_book),
+                              title:Text(item.title),subtitle:Text(item.description,maxLines:2,overflow:TextOverflow.ellipsis),
+                              onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMangaPage(item:item))),
+                            )),
+                          if(_loadingMore)const Padding(padding:EdgeInsets.all(12),child:Center(
+                            child:SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2)))),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
       ),
     );
   }
