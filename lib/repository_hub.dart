@@ -1073,8 +1073,99 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
   bool loading=false,episodesLoading=false;
   List<Map<String,dynamic>> streams=[];
   List<RepoChapter> episodes=[];
+  List<RepoItem> providerTitles=[];
   String? error;
-  @override void initState(){super.initState();if(widget.item.chapters.isEmpty&&widget.item.streamApiUrl.isNotEmpty&&widget.item.pageUrl.isNotEmpty)_loadEpisodes();}
+  bool get _isAnime3rbExtension => widget.item.mediaType=='cloudstream-extension' && Anime3rbAdapter.matchesPlugin(widget.item.title);
+  bool get _isAnime3rbTitle => widget.item.mediaType=='anime3rb-title';
+  @override void initState(){super.initState();if(_isAnime3rbExtension)_loadAnime3rbHome();else if(_isAnime3rbTitle)_loadAnime3rbEpisodes();else if(widget.item.chapters.isEmpty&&widget.item.streamApiUrl.isNotEmpty&&widget.item.pageUrl.isNotEmpty)_loadEpisodes();}
+
+  Future<void> _loadAnime3rbHome() async {
+    setState(()=>episodesLoading=true);
+    try {
+      final uri=Uri.parse(Anime3rbAdapter.site);
+      final response=await http.get(uri,headers:const {
+        'Accept':'text/html,application/xhtml+xml',
+        'User-Agent':Anime3rbAdapter.userAgent
+      }).timeout(const Duration(seconds:25));
+      if(response.statusCode<200||response.statusCode>=400) throw Exception('HTTP ${response.statusCode}');
+      final found=Anime3rbAdapter.parseHome(utf8.decode(response.bodyBytes,allowMalformed:true),uri);
+      if(found.isEmpty) throw Exception('الموقع لم يُرجع بطاقات أنمي قابلة للقراءة.');
+      if(mounted)setState(()=>providerTitles=found.map((x)=>RepoItem(
+        title:x.title,kind:RepositoryKind.movies,poster:x.poster,
+        description:x.latestEpisode,pageUrl:x.url,mediaType:'anime3rb-title',
+        category:'أنمي',language:'ar')).toList());
+    } catch(e) { if(mounted)setState(()=>error='تعذر تحميل أنميات Anime3rb: $e'); }
+    finally { if(mounted)setState(()=>episodesLoading=false); }
+  }
+
+  Future<void> _loadAnime3rbEpisodes() async {
+    if(!_httpUrl(widget.item.pageUrl)) return;
+    setState(()=>episodesLoading=true);
+    try {
+      final uri=Uri.parse(widget.item.pageUrl);
+      final response=await http.get(uri,headers:const {
+        'Accept':'text/html,application/xhtml+xml',
+        'User-Agent':Anime3rbAdapter.userAgent
+      }).timeout(const Duration(seconds:25));
+      if(response.statusCode<200||response.statusCode>=400) throw Exception('HTTP ${response.statusCode}');
+      final found=Anime3rbAdapter.parseEpisodes(utf8.decode(response.bodyBytes,allowMalformed:true),uri);
+      if(found.isEmpty) throw Exception('لم نعثر على حلقات قابلة للقراءة في صفحة هذا الأنمي.');
+      if(mounted)setState(()=>episodes=found.map((x)=>RepoChapter(x.title,x.url)).toList());
+    } catch(e) { if(mounted)setState(()=>error='تعذر تحميل الحلقات: $e'); }
+    finally { if(mounted)setState(()=>episodesLoading=false); }
+  }
+
+  Future<void> _playAnime3rbEpisode(RepoChapter episode) async {
+    if(!_httpUrl(episode.url)) return;
+    setState(()=>loading=true);
+    try {
+      final episodeUri=Uri.parse(episode.url);
+      final page=await http.get(episodeUri,headers:const {
+        'Accept':'text/html,application/xhtml+xml',
+        'User-Agent':Anime3rbAdapter.userAgent
+      }).timeout(const Duration(seconds:25));
+      if(page.statusCode<200||page.statusCode>=400) throw Exception('HTTP ${page.statusCode}');
+      final playerUrl=Anime3rbAdapter.parsePlayerUrl(
+        utf8.decode(page.bodyBytes,allowMalformed:true),episodeUri);
+      if(playerUrl==null) throw Exception('صفحة الحلقة لم تعرض مشغّل فيديو معروفاً.');
+      final playerUri=Uri.parse(playerUrl);
+      final playerResponse=await http.get(playerUri,headers:{
+        'Accept':'text/html,application/xhtml+xml',
+        'User-Agent':Anime3rbAdapter.userAgent,
+        'Referer':Anime3rbAdapter.site,
+      }).timeout(const Duration(seconds:25));
+      if(playerResponse.statusCode<200||playerResponse.statusCode>=400) throw Exception('HTTP ${playerResponse.statusCode}');
+      final streams=Anime3rbAdapter.parsePlayerSources(
+        utf8.decode(playerResponse.bodyBytes,allowMalformed:true),playerUri);
+      if(streams.isEmpty) throw Exception('لم يعرض الموقع روابط مجانية قابلة للتشغيل لهذه الحلقة.');
+      if(!mounted)return;
+      final selected=await showModalBottomSheet<Anime3rbStream>(
+        context:context,showDragHandle:true,
+        builder:(sheet)=>Directionality(textDirection:TextDirection.rtl,
+          child:SafeArea(child:ListView(shrinkWrap:true,children:[
+            ListTile(title:Text(episode.title),subtitle:const Text('مصادر المشاهدة المتاحة')),
+            ...streams.map((stream)=>ListTile(
+              leading:const Icon(Icons.play_circle_outline),
+              title:Text(stream.label),
+              subtitle:Text(stream.quality>0?'جودة ${stream.quality}p':'مصدر متاح'),
+              onTap:()=>Navigator.pop(sheet,stream),
+            )),
+          ]))));
+      if(selected!=null&&mounted) {
+        Navigator.push(context,MaterialPageRoute(builder:(_)=>
+          UniversalMediaPlayerPage(
+            initialUrl:selected.url,
+            title:'${widget.item.title} • ${episode.title}',
+            initialReferer:Anime3rbAdapter.playerReferer,
+            initialUserAgent:Anime3rbAdapter.userAgent,
+          )));
+      }
+    } catch(e) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text('تعذر استخراج رابط الحلقة: $e')));
+    } finally { if(mounted)setState(()=>loading=false); }
+  }
+
   Future<void> _loadEpisodes() async {
     if(episodesLoading||widget.item.pageUrl.isEmpty)return;
     setState(()=>episodesLoading=true);
@@ -1143,7 +1234,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تشغيل الحلقة: $e')));}
     finally{if(mounted)setState(()=>loading=false);}
   }
-  Future<void> _play(String url) async {
+  Future<void> _play(String url,{String referer='',String userAgent=''}) async {
     if(!_httpUrl(url))return;
     final mode=await showModalBottomSheet<String>(context:context,showDragHandle:true,builder:(c)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Wrap(children:[
       const ListTile(title:Text('اختَر طريقة التشغيل')),
@@ -1153,7 +1244,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
     ]))));
     if(!mounted||mode==null)return;
     if(mode=='external'){await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);return;}
-    Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server')));
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server',initialReferer:referer,initialUserAgent:userAgent)));
   }
   bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||(_httpUrl(url)&&UniversalMediaLink.classify(url)!=MediaLinkKind.invalid);
   String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';final primary=(s['url']??'').toString().trim(),external=(s['externalUrl']??'').toString().trim();if(_httpUrl(primary))return primary;if(_httpUrl(external))return external;return primary.isNotEmpty?primary:external;}
@@ -1183,10 +1274,20 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
         if(item.poster.startsWith('http'))Image.network(item.poster,height:210,fit:BoxFit.cover),
         Text(item.title,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
         Text(item.description),
-        if(item.mediaType=='cloudstream-extension')Card(color:const Color(0xFF4A3822),child:Padding(padding:const EdgeInsets.all(12),child:Text('تم اكتشاف بيانات هذه الإضافة من مستودع CloudStream. ملفها الثنائي لا يمكن تشغيله بعد داخل التطبيق؛ يحتاج دمج محرك CloudStream الأصلي. لن نعرضها كسيرفر تشغيل وهمي.',style:const TextStyle(color:Colors.orangeAccent)))),
+        if(item.mediaType=='cloudstream-extension'&&!_isAnime3rbExtension)Card(color:const Color(0xFF4A3822),child:Padding(padding:const EdgeInsets.all(12),child:Text('تم اكتشاف بيانات هذه الإضافة من مستودع CloudStream. هذا المزوّد لا يملك موائم استخراج مخصصاً بعد؛ لن نعرضه كسيرفر تشغيل وهمي.',style:const TextStyle(color:Colors.orangeAccent)))),
+        if(_isAnime3rbExtension)const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('موائم Anime3rb: قراءة قائمة الأنميات والحلقات واستخراج المصادر المجانية المتاحة.'))),
         if(episodesLoading)const Padding(padding:EdgeInsets.all(16),child:Center(child:CircularProgressIndicator())),
+
+        if(providerTitles.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text('أنميات Anime3rb (${providerTitles.length})',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
+        ...providerTitles.map((title)=>Card(child:ListTile(
+          leading:title.poster.startsWith('http')?Image.network(title.poster,width:48,height:64,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.animation)):const Icon(Icons.animation),
+          title:Text(title.title),subtitle:Text(title.description.isEmpty?'فتح قائمة الحلقات':title.description),
+          trailing:const Icon(Icons.chevron_left),
+          onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RepositoryMoviePage(item:title,tvMode:widget.tvMode))),
+        ))),
+
         if(episodes.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text('الحلقات (${episodes.length})',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
-        ...episodes.map((episode)=>Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_repoAccent),title:Text(episode.title),subtitle:const Text('تشغيل الحلقة'),trailing:const Icon(Icons.chevron_left),onTap:()=>_playEpisode(episode)))),
+        ...episodes.map((episode)=>Card(child:ListTile(leading:const Icon(Icons.play_circle_fill,color:_repoAccent),title:Text(episode.title),subtitle:const Text('تشغيل الحلقة'),trailing:const Icon(Icons.chevron_left),onTap:()=>_isAnime3rbTitle?_playAnime3rbEpisode(episode):_playEpisode(episode)))),
         ...item.chapters.map((c)=>ListTile(title:Text(c.title),onTap:()=>c.streamApiUrl.isNotEmpty?_playEpisode(c):_play(c.url))),
         if(item.streamApiUrl.isNotEmpty) FilledButton.icon(
           onPressed:loading?null:_loadStreams,
