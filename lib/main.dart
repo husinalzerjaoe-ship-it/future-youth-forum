@@ -588,8 +588,8 @@ class _AuthPageState extends State<AuthPage> {
                   child: const Icon(Icons.groups_rounded, color: Colors.white, size: 54),
                 ),
                 const SizedBox(height: 18),
-                const Text('LoveVerse', textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .2)),
+                Text(kLoveVerseTvBuild ? 'عالم الأفلام والرياضة' : 'عالم الفريدو وفاطمه', textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: .2)),
                 const SizedBox(height: 7),
                 Text('مساحتك • أصدقاؤك • اهتماماتك', textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white.withOpacity(.72), fontSize: 13)),
@@ -668,7 +668,7 @@ class _AuthPageState extends State<AuthPage> {
                         : Text(registering ? 'إنشاء حساب جديد' : 'تسجيل الدخول',
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     )),
-                    if (kLoveVerseTvBuild) ...[
+                    if (true) ...[
                       const SizedBox(height: 14),
                       SizedBox(
                         height: 52,
@@ -688,8 +688,10 @@ class _AuthPageState extends State<AuthPage> {
                               if (mounted) setState(() => busy = false);
                             }
                           },
-                          icon: const Icon(Icons.tv_rounded),
-                          label: const Text('تخطي تسجيل الدخول • دخول كضيف'),
+                          icon: const Icon(Icons.explore_rounded),
+                          label: Text(kLoveVerseTvBuild
+                              ? 'تخطي تسجيل الدخول • دخول كضيف'
+                              : 'تصفح كضيف بدون إنشاء حساب'),
                         ),
                       ),
                     ],
