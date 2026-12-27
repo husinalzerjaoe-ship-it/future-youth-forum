@@ -198,6 +198,19 @@ Map<String,dynamic> normalizeOpds2Publication(Map<String,dynamic> input, Uri bas
 
 class RepositoryStore {
   static const key='loveverse_repositories_v1';
+
+  /// Public starter catalogs are available in guest mode. CloudStream entries
+  /// expose repository metadata only; .cs3 execution requires a real runtime.
+  static List<RepositorySource> builtInSources(RepositoryKind kind) {
+    if(kind!=RepositoryKind.movies)return const <RepositorySource>[];
+    return const <RepositorySource>[
+      RepositorySource(id:'builtin_internet_archive',name:'Internet Archive — أفلام أرشيفية',url:'https://archive.org/advancedsearch.php',kind:RepositoryKind.movies),
+      RepositorySource(id:'builtin_3arabi_cloudstream',name:'3arabi CloudStream — فهرس الإضافات',url:'https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json',kind:RepositoryKind.movies),
+      RepositorySource(id:'builtin_cloudstream_extensions',name:'CloudStream Official Extensions — فهرس',url:'https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json',kind:RepositoryKind.movies),
+      RepositorySource(id:'builtin_arabian_addons',name:'Arabian Addons — Stremio',url:'https://arabian.yamado.workers.dev/manifest.json',kind:RepositoryKind.movies),
+      RepositorySource(id:'builtin_arabian_sources',name:'Arabian Sources — Stremio',url:'https://arabian.yamado.workers.dev/sources/manifest.json',kind:RepositoryKind.movies),
+    ];
+  }
   static CollectionReference<Map<String,dynamic>> get _shared =>
       FirebaseFirestore.instance.collection('repositorySources');
 
@@ -831,24 +844,9 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
 
   Future<void> _addPresetRepositories() async {
     if(widget.kind!=RepositoryKind.movies)return;
-    final uid=FirebaseAuth.instance.currentUser?.uid;
-    if(uid==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('سجّل الدخول أولاً.')));return;}
-    const presets=<({String name,String url})>[
-      (name:'3arabi CloudStream',url:'https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json'),
-      (name:'ReCloudStream Extensions',url:'https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json'),
-      (name:'Arabian Addons',url:'https://arabian.yamado.workers.dev/manifest.json'),
-      (name:'Arabian Sources',url:'https://arabian.yamado.workers.dev/sources/manifest.json'),
-      (name:'Internet Archive — أفلام أرشيفية',url:'https://archive.org/advancedsearch.php'),
-    ];
-    var added=0;
-    for(final preset in presets){
-      if(sources.any((s)=>s.url==preset.url))continue;
-      try{
-        await RepositoryStore.add(RepositorySource(id:'${uid}_preset_${preset.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),'_')}',name:preset.name,url:preset.url,kind:RepositoryKind.movies,ownerUid:uid));
-        added++;
-      }catch(_){ }
-    }
-    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(added==0?'المستودعات الأربعة مضافة مسبقاً أو تعذرت الإضافة.':'تمت إضافة $added مستودعات إلى المكتبة المشتركة.')));
+    await _refreshSources(RepositoryStore.builtInSources(widget.kind));
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content:Text('تم فحص كتالوجات المكتبة المفتوحة. فهارس CloudStream تعرض بيانات الإضافات فقط؛ تشغيل ملفات cs3 يحتاج محركاً متوافقاً.')));
   }
 
   Future<void> _recordSearch(String value) async {
@@ -914,11 +912,22 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
 
   Future<void> _load() async {
     try{
+      final builtIns=RepositoryStore.builtInSources(widget.kind);
+      // Starter catalogs work without account creation or Firestore.
+      if(FirebaseAuth.instance.currentUser==null){
+        if(mounted)setState(()=>sources=builtIns);
+        if(mounted)setState(()=>loading=false);
+        _refreshSources(builtIns);
+        return;
+      }
       await RepositoryStore.migrateLegacyIfNeeded();
       await _sourceSub?.cancel();
       _sourceSub=RepositoryStore.watch(widget.kind).listen((snapshot){
-        final next=snapshot.docs.map((d)=>RepositorySource.fromMap(d.data())).toList()
-          ..sort((a,b)=>a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        final shared=snapshot.docs.map((d)=>RepositorySource.fromMap(d.data())).toList();
+        final next=<RepositorySource>[
+          ...builtIns,
+          ...shared.where((source)=>!builtIns.any((builtin)=>builtin.url==source.url)),
+        ]..sort((a,b)=>a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         final previousIds=sources.map((s)=>s.id).toSet();
         if(mounted)setState(()=>sources=next);
         if(loading&&mounted)setState(()=>loading=false);
@@ -1063,7 +1072,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
           IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
-          if(widget.kind==RepositoryKind.movies)IconButton(tooltip:'إضافة المستودعات الأربعة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add)),
+          if(widget.kind==RepositoryKind.movies)IconButton(tooltip:'فحص مصادر المكتبة المفتوحة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add)),
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
           IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
         ]),
