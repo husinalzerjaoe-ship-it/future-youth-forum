@@ -16,6 +16,7 @@ import 'package:http/http.dart' as http;
 import 'package:youtube_player/youtube_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'universal_media_player.dart';
 import 'media_upload_service.dart';
 import 'jitsi_backup_calls.dart';
@@ -1192,7 +1193,14 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                   child: Stack(fit: StackFit.expand, children: [
                     Container(color: Colors.black,
                       child: _room['sourceType']=='web' && _web!=null
-                        ? WebViewWidget(controller:_web!)
+                        ? (defaultTargetPlatform == TargetPlatform.android
+                    ? WebViewWidget.fromPlatformCreationParams(
+                        params: AndroidWebViewWidgetCreationParams(
+                          controller: _web!.platform,
+                          displayWithHybridComposition: true,
+                        ),
+                      )
+                    : WebViewWidget(controller: _web!))
                         : _youtube != null
                         ? Center(child: YoutubePlayer(controller: _youtube!, aspectRatio: 16 / 9))
                         : _video?.value.isInitialized == true
