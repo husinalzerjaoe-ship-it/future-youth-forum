@@ -150,7 +150,7 @@ Map<String,dynamic> normalizeOpds2Publication(Map<String,dynamic> input, Uri bas
     return (resolved.scheme=='http'||resolved.scheme=='https')&&resolved.host.isNotEmpty
         ? resolved.toString() : '';
   }
-  if((m['poster']??m['cover']??metadata['cover'])==null) {
+  if((m['poster']??m['cover'])==null) {
     dynamic image;
     final images=m['images'] is List ? m['images'] as List : const [];
     if(images.isNotEmpty)image=images.first;
@@ -160,11 +160,10 @@ Map<String,dynamic> normalizeOpds2Publication(Map<String,dynamic> input, Uri bas
         if(rel.contains('cover')||rel.contains('image')||rel.contains('thumbnail')){image=link;break;}
       }
     }
-    if(image is Map) {
-      final resolved=hrefOf(image);
-      m['poster']=resolved.isNotEmpty?resolved:(image['href']??image['url']??'');
-    } else if(image is String) {
-      m['poster']=image;
+    final rawImage=image is Map ? (image['href']??image['url']??'').toString() : image is String ? image : (metadata['cover']??'').toString();
+    if(rawImage.trim().isNotEmpty) {
+      final resolved=hrefOf({'href':rawImage});
+      if(resolved.isNotEmpty)m['poster']=resolved;
     }
   }
   if(m['chapters']==null) {
