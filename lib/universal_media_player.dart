@@ -82,6 +82,8 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
   bool _showAdvanced = false;
   String? _error;
   double _speed = 1;
+  List<MapEntry<String, Uri>> _qualities = <MapEntry<String, Uri>>[];
+  String _qualityLabel = 'تلقائي';
 
   @override
   void initState() {
@@ -136,6 +138,8 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     }
     await _video?.dispose();
     _video = null;
+    _qualities = <MapEntry<String, Uri>>[];
+    _qualityLabel = 'تلقائي';
     setState(() {
       _busy = true;
       _error = null;
@@ -148,8 +152,9 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       return;
     }
     try {
+      final selectedUri = await _resolveQuality(uri);
       final controller = VideoPlayerController.networkUrl(
-        uri,
+        selectedUri,
         httpHeaders: _headers,
       );
       _video = controller;
@@ -163,6 +168,57 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
         _busy = false;
         _error = 'تعذر تشغيل البث المباشر: $e';
       });
+    }
+  }
+
+  Future<Uri> _resolveQuality(Uri uri) async {
+    if (!uri.path.toLowerCase().endsWith('.m3u8')) return uri;
+    try {
+      final response = await http.get(uri, headers: _headers)
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode < 200 || response.statusCode >= 300) return uri;
+      final lines = response.body.split(RegExp(r'\\r?\\n'));
+      final variants = <MapEntry<String, Uri>>[];
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trim();
+        if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
+        final info = line.substring('#EXT-X-STREAM-INF:'.length);
+        final next = lines.skip(i + 1).map((x) => x.trim())
+            .firstWhere((x) => x.isNotEmpty && !x.startsWith('#'), orElse: () => '');
+        if (next.isEmpty) continue;
+        final resolution = RegExp(r'RESOLUTION=\\d+x(\\d+)', caseSensitive: false)
+            .firstMatch(info)?.group(1);
+        final bandwidth = RegExp(r'BANDWIDTH=(\\d+)', caseSensitive: false)
+            .firstMatch(info)?.group(1);
+        final label = resolution != null ? '${resolution}p' :
+            bandwidth != null ? '${(int.parse(bandwidth) / 1000).round()} kbps' : 'جودة متاحة';
+        variants.add(MapEntry(label, uri.resolve(next)));
+      }
+      _qualities = variants;
+      return uri;
+    } catch (_) {
+      return uri;
+    }
+  }
+
+  Future<void> _selectQuality(MapEntry<String, Uri> quality) async {
+    final old = _video;
+    if (old == null) return;
+    final position = old.value.position;
+    final wasPlaying = old.value.isPlaying;
+    await old.pause();
+    await old.dispose();
+    if (!mounted) return;
+    setState(() { _video = null; _busy = true; _error = null; _qualityLabel = quality.key; });
+    try {
+      final controller = VideoPlayerController.networkUrl(quality.value, httpHeaders: _headers);
+      _video = controller;
+      await controller.initialize().timeout(const Duration(seconds: 40));
+      await controller.seekTo(position);
+      if (wasPlaying) await controller.play();
+      if (mounted) setState(() => _busy = false);
+    } catch (e) {
+      if (mounted) setState(() { _busy = false; _error = 'تعذر تغيير الجودة: $e'; });
     }
   }
 
@@ -317,6 +373,18 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
                     IconButton(onPressed: () => _video!.seekTo(
                       _video!.value.position + const Duration(seconds: 10)),
                       icon: const Icon(Icons.forward_10)),
+                    if (_qualities.isNotEmpty)
+                      PopupMenuButton<int>(
+                        tooltip: 'جودة الفيديو',
+                        onSelected: (index) => _selectQuality(_qualities[index]),
+                        itemBuilder: (_) => List.generate(_qualities.length, (i) =>
+                          PopupMenuItem<int>(value: i, child: Text(_qualities[i].key))),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Center(child: Text(_qualityLabel == 'تلقائي' ? 'الجودة' : _qualityLabel,
+                            style: const TextStyle(fontWeight: FontWeight.bold))),
+                        ),
+                      ),
                     PopupMenuButton<double>(
                       initialValue: _speed,
                       onSelected: (v) {
