@@ -338,6 +338,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   WebViewController? _web;
   bool _webReady=false,_webVideoDetected=false,_webIsPlaying=false;
   bool _webFullscreenActive=false;
+  bool _autoFullscreenOpened=false;
   double _webPosition=0,_webDuration=0;
   Timer? _syncTimer;
   Timer? _playerControlsTimer;
@@ -474,6 +475,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _setupPlayer(Map<String, dynamic> data) async {
     _syncTimer?.cancel();
     _viewerPlaybackUnlocked = false;
+    _autoFullscreenOpened=false;
+    _webFullscreenActive=false;
     await _ytSub?.cancel();
     _youtube?.close();
     await _video?.dispose();
@@ -549,6 +552,12 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             }
             if(shouldRefresh&&mounted)setState((){});
             if(changed&&_isHost&&!_applyingRemote)_publish(playing?'playing':'paused');
+            if(playing && !_autoFullscreenOpened && mounted) {
+              _autoFullscreenOpened=true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if(mounted && !_webFullscreenActive) _openFullscreen();
+              });
+            }
           }catch(_){}
         });
         await controller.setNavigationDelegate(NavigationDelegate(
@@ -610,7 +619,15 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             return;
           }
           if (_applyingRemote) return;
-          if (value.playerState == PlayerState.playing) _publish('playing');
+          if (value.playerState == PlayerState.playing) {
+            _publish('playing');
+            if(!_autoFullscreenOpened && mounted) {
+              _autoFullscreenOpened=true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if(mounted) _openFullscreen();
+              });
+            }
+          }
           if (value.playerState == PlayerState.paused) _publish('paused');
         });
       } else {
