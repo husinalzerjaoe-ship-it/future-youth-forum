@@ -524,9 +524,12 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         await _ijkPlayer!.setDataSource(engineUrl);
         await _ijkPlayer!.prepareAsync();
         await _ijkPlayer!.setSpeed(_playbackSpeed);
+        if (_isHost && data['status'] == 'playing') {
+          await _ijkPlayer!.start();
+        }
         if (!mounted) return;
         setState(() => _error = null);
-        await _applyRemoteState(data);
+        if (!_isHost) await _applyRemoteState(data);
         _syncTimer = Timer.periodic(const Duration(seconds: 2), (_) => _publishCurrentPosition());
         return;
       } catch (error) {
@@ -555,9 +558,12 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
           if (referer.isNotEmpty) 'Referer': referer,
         }));
         await _mediaKitPlayer!.setRate(_playbackSpeed);
+        if (_isHost && data['status'] != 'playing') {
+          await _mediaKitPlayer!.pause();
+        }
         if (!mounted) return;
         setState(() => _error = null);
-        await _applyRemoteState(data);
+        if (!_isHost) await _applyRemoteState(data);
         _syncTimer = Timer.periodic(const Duration(seconds: 2), (_) => _publishCurrentPosition());
         return;
       } catch (error) {
@@ -601,7 +607,11 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
           onPageFinished: (_) async {
             if (!mounted) return;
             setState(() => _webReady = true);
-            await _applyRemoteState(data);
+            if (_isHost && data['status'] == 'playing') {
+              await _webCommand('play');
+            } else if (!_isHost) {
+              await _applyRemoteState(data);
+            }
             _syncTimer ??= Timer.periodic(const Duration(seconds: 2), (_) => _publishCurrentPosition());
           },
           onWebResourceError: (error) {
@@ -887,7 +897,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       }
       final remoteSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
       if ((remoteSpeed - _playbackSpeed).abs() > 0.01) {
-        if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+        if (_isShaka && _webReady) {
+          await _webCommand('rate', remoteSpeed);
+        } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
           await _ijkPlayer!.setSpeed(remoteSpeed);
         } else if (_mediaKitPlayer != null) {
           await _mediaKitPlayer!.setRate(remoteSpeed);
