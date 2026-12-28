@@ -1,5 +1,3 @@
-import 'vendor/better_player_hls/hls_playlist_parser.dart';
-import 'vendor/better_player_hls/hls_master_playlist.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'vendor/better_player_hls/hls_master_playlist.dart';
+import 'vendor/better_player_hls/hls_playlist_parser.dart';
 import 'vlc_media_engine.dart';
 import 'media_kit_player.dart';
 

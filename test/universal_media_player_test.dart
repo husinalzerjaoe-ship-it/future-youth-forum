@@ -1,3 +1,6 @@
+import 'package:future_youth_forum/vendor/better_player_hls/hls_playlist_parser.dart';
+import 'package:future_youth_forum/vendor/better_player_hls/hls_master_playlist.dart';
+import 'package:future_youth_forum/vendor/better_player_hls/hls_media_playlist.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:future_youth_forum/universal_media_player.dart';
 
@@ -52,4 +55,47 @@ void main() {
       });
     });
   });
+
+  group('Vendored Better Player HLS parser', () {
+    test('reads all variants and resolves relative stream URLs', () async {
+      const source = '''
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
+360/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720
+720/index.m3u8
+''';
+      final playlist = await HlsPlaylistParser.create().parseString(
+        Uri.parse('https://cdn.example/master.m3u8'),
+        source,
+      );
+      expect(playlist, isA<HlsMasterPlaylist>());
+      final master = playlist as HlsMasterPlaylist;
+      expect(master.variants, hasLength(2));
+      expect(master.variants.map((item) => item.format.height),
+          containsAll([360, 720]));
+      expect(master.variants.map((item) => item.url.toString()), containsAll([
+        'https://cdn.example/360/index.m3u8',
+        'https://cdn.example/720/index.m3u8',
+      ]));
+    });
+
+    test('recognizes a media playlist without master variants', () async {
+      const source = '''
+#EXTM3U
+#EXT-X-TARGETDURATION:10
+#EXT-X-MEDIA-SEQUENCE:1
+#EXTINF:9.5,
+segment-1.ts
+#EXT-X-ENDLIST
+''';
+      final playlist = await HlsPlaylistParser.create().parseString(
+        Uri.parse('https://cdn.example/level/index.m3u8'),
+        source,
+      );
+      expect(playlist, isA<HlsMediaPlaylist>());
+    });
+  });
+
 }
