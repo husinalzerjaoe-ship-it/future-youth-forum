@@ -261,6 +261,13 @@ class SyncedRepositoryCatalogPage extends StatefulWidget {
 
 class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPage> {
   late Future<List<Map<String, dynamic>>> _catalog;
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -309,6 +316,45 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
             'streamUrl': acquisition,
             'pageUrl': linkFor('alternate'),
             'poster': linkFor('image'),
+          });
+        }
+        // RSS 2.0 / Media RSS support in addition to Atom OPDS.
+        for (final item in document.descendants.whereType<xml.XmlElement>()
+            .where((element) => element.name.localName == 'item')) {
+          String rssText(String name) => item.descendants
+              .whereType<xml.XmlElement>()
+              .where((element) => element.name.localName == name)
+              .map((element) => element.innerText.trim())
+              .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+          String rssAttribute(String name) {
+            for (final element in item.descendants.whereType<xml.XmlElement>()) {
+              if (element.name.localName == name) {
+                final value = element.getAttribute('url') ??
+                    element.getAttribute('href') ??
+                    element.getAttribute('src') ?? '';
+                if (value.isNotEmpty) return next.resolve(value).toString();
+              }
+            }
+            return '';
+          }
+          final enclosure = item.descendants.whereType<xml.XmlElement>()
+              .where((element) => element.name.localName == 'enclosure')
+              .map((element) => element.getAttribute('url') ?? '')
+              .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+          final mediaContent = rssAttribute('content');
+          final mediaThumb = rssAttribute('thumbnail');
+          final rawLink = rssText('link');
+          final pageUrl = rawLink.isEmpty ? '' : next.resolve(rawLink).toString();
+          final stream = enclosure.isNotEmpty
+              ? next.resolve(enclosure).toString()
+              : mediaContent;
+          output.add({
+            'title': rssText('title').isEmpty ? 'عنصر' : rssText('title'),
+            'description': rssText('description').isNotEmpty
+                ? rssText('description') : rssText('summary'),
+            'streamUrl': stream,
+            'pageUrl': pageUrl,
+            'poster': mediaThumb,
           });
         }
         final nextLink = document.descendants.whereType<xml.XmlElement>()
@@ -430,7 +476,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: Text(widget.repositoryName)),
+        appBar: AppBar(title: Text(widget.repositoryName), actions: [IconButton(tooltip: 'تحديث الفهرس', onPressed: () => setState(() => _catalog = _loadCatalog()), icon: const Icon(Icons.refresh))]),
         body: FutureBuilder<List<Map<String, dynamic>>>(
           future: _catalog,
           builder: (context, snapshot) {
@@ -439,13 +485,18 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
               child: Text('تعذر قراءة الفهرس: ${snapshot.error}\n\nحالياً هذا المحمّل يدعم فهارس JSON ذات قوائم items/results/data. دعم OPDS وHTML وإضافات كل مزوّد يحتاج محلّلات منفصلة.'),
             ));
             if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-            final items = snapshot.data!;
-            if (items.isEmpty) return const Center(child: Text('الفهرس فارغ'));
-            return ListView.builder(
+            final allItems = snapshot.data!;
+            final query = _search.text.trim().toLowerCase();
+            final items = allItems.where((item) => query.isEmpty ||
+                '${item['title'] ?? ''} ${item['description'] ?? ''}'.toLowerCase().contains(query)).toList();
+            return ListView(
               padding: const EdgeInsets.all(12),
-              itemCount: items.length,
-              itemBuilder: (context, index) {
-                final item = items[index];
+              children: [
+                TextField(controller: _search, onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'ابحث داخل المستودع', border: OutlineInputBorder())),
+                const SizedBox(height: 12),
+                if (allItems.isEmpty) const Center(child: Text('الفهرس فارغ')),
+                if (items.isEmpty && allItems.isNotEmpty) const Center(child: Text('ماكو نتائج مطابقة')),
+                ...items.map((item) {
                 return Card(child: ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.movie_outlined)),
                   title: Text((item['title'] ?? '').toString()),
@@ -457,7 +508,8 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                   ),
                   onTap: () => _startRoom(item),
                 ));
-              },
+                }),
+              ],
             );
           },
         ),
