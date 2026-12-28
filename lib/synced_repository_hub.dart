@@ -7,7 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
-import 'jitsi_backup_calls.dart';
+import 'native_webrtc_audio_room.dart';
 import 'repository_hub.dart';
 import 'universal_media_player.dart';
 import 'package:xml/xml.dart' as xml;
@@ -1000,7 +1000,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(title: Text(_roomName), actions: [
-          IconButton(tooltip: 'غرفة صوتية مباشرة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'synced-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)),
+          IconButton(tooltip: 'اتصال صوتي مستقل', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NativeWebRtcAudioRoomPage(roomId: widget.roomId))), icon: const Icon(Icons.headset_mic_rounded)),
           IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () => Clipboard.setData(ClipboardData(text: _roomCode)), icon: const Icon(Icons.vpn_key)),
           if (_host) IconButton(tooltip: 'إنهاء الغرفة', onPressed: _closeRoom, icon: const Icon(Icons.stop_circle_outlined)),
         ]),
