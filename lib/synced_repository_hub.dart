@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -900,10 +901,38 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
           ]),
           if (!_host) const Text('التحكم بالمشاهدة للمضيف، والتشغيل يتزامن تلقائياً مع الغرفة.'),
           const SizedBox(height: 12),
-          Text('رمز الغرفة: $_roomCode  •  الأعضاء:'),
+          Row(children: [
+            Expanded(child: Text('رمز الغرفة: $_roomCode', style: const TextStyle(fontWeight: FontWeight.bold))),
+            IconButton(tooltip: 'نسخ الرمز', onPressed: () => Clipboard.setData(ClipboardData(text: _roomCode)), icon: const Icon(Icons.copy)),
+          ]),
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _room.collection('members').where('active', isEqualTo: true).snapshots(),
-            builder: (context, snap) => Text(snap.hasData ? snap.data!.docs.length.toString() : '…'),
+            builder: (context, snap) {
+              if (snap.hasError) return Text('تعذر تحميل الأعضاء: ${snap.error}');
+              if (!snap.hasData) return const LinearProgressIndicator();
+              final members = snap.data!.docs;
+              return ExpansionTile(
+                leading: const Icon(Icons.people_alt_outlined),
+                title: Text('الأعضاء المتصلون (${members.length})'),
+                children: members.map((member) {
+                  final uid = member.id;
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.account_circle_outlined),
+                    title: Text(uid == _uid ? 'أنت' : 'عضو ${uid.length > 8 ? uid.substring(0, 8) : uid}'),
+                    subtitle: Text(uid == _room.get().then((s) => s.data()?['hostUid']) ? 'المضيف' : ''),
+                    trailing: _host && uid != _uid ? IconButton(
+                      tooltip: 'إزالة العضو من الغرفة',
+                      icon: const Icon(Icons.person_remove_alt_1),
+                      onPressed: () async {
+                        try { await member.reference.delete(); }
+                        catch (e) { _notice('تعذرت إزالة العضو: $e'); }
+                      },
+                    ) : null,
+                  );
+                }).toList(),
+              );
+            },
           ),
           const Divider(),
           Row(children: [
