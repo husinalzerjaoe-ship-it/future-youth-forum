@@ -579,6 +579,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                         ...item,
                         'title': '${item['title'] ?? ''} • $title',
                         'streamUrl': url,
+                        'streamApiUrl': (chapter['streamApiUrl'] ?? item['streamApiUrl'] ?? '').toString(),
                         'pageUrl': url,
                       };
                       if (_validMedia(url)) {
