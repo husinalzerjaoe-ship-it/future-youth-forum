@@ -71,10 +71,24 @@ jobs:
           test -f firebase.json
           test -f firestore.rules
 
-      # Run emulator tests before deploying Firestore rules from the selected feature branch.
-      # Supabase Storage is a separate service and is not deployed by this workflow.
-      # The selected branch is checked out, emulator tests run, then Firestore rules and indexes deploy.
-      # Firebase Storage has not been initialized for this project. Deploy Firestore
-      # rules now; deploy storage.rules only after a bucket is provisioned.
-      - name: Deploy Firestore security rules
-        run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
+      # Create an immutable ruleset, then update the existing cloud.firestore release.
+      # Updating the release avoids Firebase CLI's HTTP 409 when that release already exists.
+      - name: Publish Firestore ruleset and update active release
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          jq -n --rawfile rules firestore.rules '{source:{files:[{name:"firestore.rules",content:$rules}]}}' > /tmp/ruleset.json
+          RULESET_RESPONSE="$(curl --fail-with-body --silent --show-error \
+            -X POST "https://firebaserules.googleapis.com/v1/projects/futureyouth-69f8a/rulesets" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/ruleset.json)"
+          RULESET_NAME="$(printf '%s' "$RULESET_RESPONSE" | jq -er '.name')"
+          jq -n --arg name "projects/futureyouth-69f8a/releases/cloud.firestore" --arg ruleset "$RULESET_NAME" \
+            '{name:$name,rulesetName:$ruleset}' > /tmp/release.json
+          curl --fail-with-body --silent --show-error \
+            -X PATCH "https://firebaserules.googleapis.com/v1/projects/futureyouth-69f8a/releases/cloud.firestore?updateMask=rulesetName" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/release.json
