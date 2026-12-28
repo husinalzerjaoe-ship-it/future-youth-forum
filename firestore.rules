@@ -2736,6 +2736,20 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','url','updatedAt','active']);
       allow delete: if request.auth != null
         && (request.auth.uid == resource.data.ownerUid || isFounder());
+
+      match /favorites/{memberUid}/items/{itemId} {
+        allow read: if request.auth != null && request.auth.uid == memberUid;
+        allow create, update: if request.auth != null
+          && accountNotBanned()
+          && request.auth.uid == memberUid
+          && request.resource.data.keys().hasOnly(['title','pageUrl','streamUrl','poster','savedAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 300
+          && request.resource.data.pageUrl is string
+          && request.resource.data.streamUrl is string
+          && request.resource.data.poster is string;
+        allow delete: if request.auth != null && request.auth.uid == memberUid;
+      }
     }
 
     match /syncedRepositoryRooms/{roomId} {
