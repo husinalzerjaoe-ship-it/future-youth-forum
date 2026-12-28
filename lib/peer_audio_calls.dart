@@ -74,6 +74,7 @@ class _PeerAudioCallsPageState extends State<PeerAudioCallsPage> {
       for (final collection in ['arcadeRooms', 'gameRooms']) {
         final result = await db.collection(collection)
             .where('roomCode', isEqualTo: code)
+            .where('status', isEqualTo: 'waiting')
             .limit(1)
             .get()
             .timeout(const Duration(seconds: 15));
