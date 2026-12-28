@@ -31,6 +31,7 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
   final _name = TextEditingController();
   final _url = TextEditingController();
   bool _saving = false;
+  RepositoryKind _newRepositoryKind = RepositoryKind.movies;
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
@@ -58,6 +59,7 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
       await _db.collection('syncedRepositories').add({
         'name': name,
         'url': url,
+        'kind': _newRepositoryKind.name,
         'ownerUid': _uid,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
@@ -93,6 +95,16 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المستودع', border: OutlineInputBorder())),
             const SizedBox(height: 10),
             TextField(controller: _url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'رابط المستودع أو الفهرس', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<RepositoryKind>(
+              value: _newRepositoryKind,
+              decoration: const InputDecoration(labelText: 'نوع المستودع', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(value: RepositoryKind.movies, child: Text('أفلام ومسلسلات وأنمي')),
+                DropdownMenuItem(value: RepositoryKind.manga, child: Text('مانغا ومانهوا وويبتون')),
+              ],
+              onChanged: (value) => setState(() => _newRepositoryKind = value ?? RepositoryKind.movies),
+            ),
             const SizedBox(height: 10),
             FilledButton.icon(
               onPressed: _saving ? null : _addRepository,
@@ -142,6 +154,7 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
                           repositoryId: doc.id,
                           repositoryName: (data['name'] ?? 'مستودع').toString(),
                           sourceUrl: (data['url'] ?? '').toString(),
+                          kind: data['kind'] == 'manga' ? RepositoryKind.manga : RepositoryKind.movies,
                         ),
                       )),
                     ),
@@ -285,10 +298,12 @@ class SyncedRepositoryCatalogPage extends StatefulWidget {
     required this.repositoryId,
     required this.repositoryName,
     required this.sourceUrl,
+    this.kind = RepositoryKind.movies,
   });
   final String repositoryId;
   final String repositoryName;
   final String sourceUrl;
+  final RepositoryKind kind;
   @override
   State<SyncedRepositoryCatalogPage> createState() => _SyncedRepositoryCatalogPageState();
 }
@@ -319,7 +334,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     id: widget.repositoryId,
     name: widget.repositoryName,
     url: widget.sourceUrl,
-    kind: RepositoryKind.movies,
+    kind: widget.kind,
   );
 
   Map<String, dynamic> _mapRepoItem(RepoItem item) => <String, dynamic>{
