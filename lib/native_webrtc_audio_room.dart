@@ -131,6 +131,19 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _clearOldCandidates(DocumentReference<Map<String, dynamic>> ref) async {
+    for (final side in ['callerCandidates', 'calleeCandidates']) {
+      final old = await ref.collection(side).get();
+      for (var offset = 0; offset < old.docs.length; offset += 400) {
+        final batch = _db.batch();
+        for (final doc in old.docs.skip(offset).take(400)) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+      }
+    }
+  }
+
   Future<void> _createOffer(String peerUid) async {
     final ref = _calls.doc(_callId(_uid, peerUid));
     try {
@@ -140,6 +153,9 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         if (data['callerUid'] != _uid || data['calleeUid'] != peerUid) return;
         await ref.delete();
       }
+      // Firestore does not cascade-delete subcollections with the parent document.
+      // Remove stale ICE records before reusing this deterministic pair document.
+      await _clearOldCandidates(ref);
       final pc = await _newPeer(peerUid);
       final offer = await pc.createOffer({'offerToReceiveAudio': true, 'offerToReceiveVideo': false});
       // Create the parent signaling document before trickled ICE candidates arrive.
