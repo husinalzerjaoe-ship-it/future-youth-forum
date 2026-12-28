@@ -56,6 +56,51 @@ void main() {
     });
   });
 
+  group('DASH quality parser', () {
+    test('extracts explicit representation BaseURL variants', () {
+      const manifest = '''
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">
+  <Period><AdaptationSet mimeType="video/mp4">
+    <Representation id="low" bandwidth="800000" width="640" height="360">
+      <BaseURL>video/360.mp4</BaseURL>
+    </Representation>
+    <Representation id="high" bandwidth="2500000" width="1920" height="1080">
+      <BaseURL>video/1080.mp4</BaseURL>
+    </Representation>
+  </AdaptationSet></Period>
+</MPD>
+''';
+      final qualities = UniversalDashQualityParser.parse(
+        manifest,
+        Uri.parse('https://cdn.example.com/manifest/main.mpd'),
+      );
+      expect(qualities, hasLength(2));
+      expect(qualities.map((entry) => entry.key).toSet(), {'360p', '1080p'});
+      expect(qualities.map((entry) => entry.value.toString()).toSet(), {
+        'https://cdn.example.com/manifest/video/360.mp4',
+        'https://cdn.example.com/manifest/video/1080.mp4',
+      });
+    });
+
+    test('leaves SegmentTemplate-only manifests adaptive', () {
+      const manifest = '''
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">
+  <Period><AdaptationSet>
+    <SegmentTemplate media="chunk-segment.m4s" initialization="init.mp4"/>
+    <Representation id="adaptive" bandwidth="1200000" height="720"/>
+  </AdaptationSet></Period>
+</MPD>
+''';
+      expect(
+        UniversalDashQualityParser.parse(
+          manifest,
+          Uri.parse('https://cdn.example.com/live/manifest.mpd'),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   group('Vendored Better Player HLS parser', () {
     test('reads all variants and resolves relative stream URLs', () async {
       const source = '''
