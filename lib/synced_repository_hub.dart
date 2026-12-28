@@ -6,6 +6,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'jitsi_backup_calls.dart';
+import 'repository_hub.dart';
+import 'package:xml/xml.dart' as xml;
 
 /// A fully separate repository/room namespace. It deliberately does not use
 /// the legacy watchRooms collection or alter the legacy WatchParty flow.
@@ -267,53 +269,107 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
   }
 
   Future<List<Map<String, dynamic>>> _loadCatalog() async {
-    final response = await http.get(Uri.parse(widget.sourceUrl)).timeout(const Duration(seconds: 20));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('HTTP ${response.statusCode}');
-    }
-    final decoded = jsonDecode(response.body);
-    dynamic entries = decoded;
-    if (decoded is Map) {
-      entries = decoded['items'] ?? decoded['results'] ?? decoded['data'] ??
-          decoded['entries'] ?? decoded['catalog'] ?? decoded['publications'];
-    }
-    if (entries is! List) {
-      throw const FormatException('الفهرس JSON لازم يحتوي قائمة items أو results أو data');
-    }
-    return entries.whereType<Map>().map((entry) {
-      final map = Map<String, dynamic>.from(entry);
-      final links = map['links'];
-      String linkValue(dynamic value) {
-        if (value is String) return value;
-        if (value is Map) return (value['href'] ?? value['url'] ?? '').toString();
-        return '';
+    final output = <Map<String, dynamic>>[];
+    var next = Uri.parse(widget.sourceUrl);
+    final visited = <String>{};
+    for (var page = 0; page < 10; page++) {
+      if (!visited.add(next.toString())) break;
+      final response = await http.get(next).timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('HTTP ${response.statusCode}');
       }
-      String firstLink(List<String> rels) {
-        if (links is List) {
-          for (final item in links.whereType<Map>()) {
-            final rel = (item['rel'] ?? '').toString();
-            if (rels.any((wanted) => rel.contains(wanted))) {
-              final value = linkValue(item);
-              if (value.isNotEmpty) return value;
+      final body = response.body.trim();
+      if (body.startsWith('<')) {
+        final document = xml.XmlDocument.parse(body);
+        for (final entry in document.descendants.whereType<xml.XmlElement>()
+            .where((element) => element.name.localName == 'entry')) {
+          String childText(String name) => entry.descendants
+              .whereType<xml.XmlElement>()
+              .where((element) => element.name.localName == name)
+              .map((element) => element.innerText.trim())
+              .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+          final links = entry.children.whereType<xml.XmlElement>()
+              .where((element) => element.name.localName == 'link').toList();
+          String linkFor(String test) {
+            for (final link in links) {
+              final rel = link.getAttribute('rel') ?? '';
+              if (rel.contains(test)) {
+                final href = link.getAttribute('href') ?? '';
+                final resolved = next.resolve(href);
+                if (resolved.hasAuthority && (resolved.scheme == 'http' || resolved.scheme == 'https')) return resolved.toString();
+              }
+            }
+            return '';
+          }
+          final acquisition = linkFor('acquisition').isNotEmpty
+              ? linkFor('acquisition') : linkFor('enclosure');
+          output.add({
+            'title': childText('title').isEmpty ? 'عنصر' : childText('title'),
+            'description': childText('summary').isNotEmpty ? childText('summary') : childText('content'),
+            'streamUrl': acquisition,
+            'pageUrl': linkFor('alternate'),
+            'poster': linkFor('image'),
+          });
+        }
+        final nextLink = document.descendants.whereType<xml.XmlElement>()
+            .where((element) => element.name.localName == 'link' && element.getAttribute('rel') == 'next')
+            .map((element) => element.getAttribute('href') ?? '')
+            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+        if (nextLink.isEmpty) break;
+        next = next.resolve(nextLink);
+        continue;
+      }
+
+      final decoded = jsonDecode(body);
+      dynamic entries = decoded;
+      if (decoded is Map) {
+        entries = decoded['items'] ?? decoded['results'] ?? decoded['data'] ??
+            decoded['entries'] ?? decoded['catalog'] ?? decoded['publications'];
+      }
+      if (entries is! List) {
+        throw const FormatException('الفهرس لازم يحتوي قائمة JSON أو OPDS 2 أو Atom OPDS');
+      }
+      for (final entry in entries.whereType<Map>()) {
+        final normalized = normalizeOpds2Publication(
+          Map<String, dynamic>.from(entry), next,
+        );
+        final links = normalized['links'];
+        String linkValue(dynamic value) {
+          if (value is String) return value;
+          if (value is Map) return (value['href'] ?? value['url'] ?? '').toString();
+          return '';
+        }
+        String firstLink(List<String> rels) {
+          if (links is List) {
+            for (final item in links.whereType<Map>()) {
+              final rel = (item['rel'] is List ? (item['rel'] as List).join(' ') : item['rel'] ?? '').toString().toLowerCase();
+              if (rels.any((wanted) => rel.contains(wanted))) {
+                final value = linkValue(item);
+                if (value.isNotEmpty) return next.resolve(value).toString();
+              }
             }
           }
+          return '';
         }
-        return '';
+        final stream = (normalized['streamUrl'] ?? normalized['stream_url'] ??
+            normalized['videoUrl'] ?? normalized['url'] ?? normalized['href'] ??
+            firstLink(['stream','video','enclosure','play','acquisition'])).toString();
+        final pageUrl = (normalized['pageUrl'] ?? normalized['page_url'] ??
+            firstLink(['alternate','self'])).toString();
+        final poster = (normalized['poster'] ?? normalized['cover'] ??
+            normalized['thumbnail'] ?? normalized['image'] ??
+            firstLink(['image','cover'])).toString();
+        output.add({
+          'title': (normalized['title'] ?? normalized['name'] ?? normalized['label'] ?? 'عنصر').toString(),
+          'description': (normalized['description'] ?? normalized['summary'] ?? '').toString(),
+          'streamUrl': stream,
+          'pageUrl': pageUrl,
+          'poster': poster,
+        });
       }
-      final title = (map['title'] ?? map['name'] ?? map['label'] ?? 'عنصر').toString();
-      final stream = (map['streamUrl'] ?? map['stream_url'] ?? map['videoUrl'] ??
-          map['url'] ?? map['href'] ?? firstLink(['stream','video','enclosure','play'])).toString();
-      final page = (map['pageUrl'] ?? map['page_url'] ?? firstLink(['alternate','self'])).toString();
-      final poster = (map['poster'] ?? map['cover'] ?? map['thumbnail'] ??
-          map['image'] ?? firstLink(['image','cover'])).toString();
-      return <String, dynamic>{
-        'title': title,
-        'description': (map['description'] ?? map['summary'] ?? '').toString(),
-        'streamUrl': stream,
-        'pageUrl': page,
-        'poster': poster,
-      };
-    }).toList();
+      break;
+    }
+    return output;
   }
 
   bool _validMedia(String value) {
