@@ -241,7 +241,7 @@ class _OpenMediaToolsPageState extends State<OpenMediaToolsPage> {
       final url = line.trim();
       final uri = Uri.tryParse(url);
       if (uri == null || !uri.hasAuthority || (uri.scheme != 'http' && uri.scheme != 'https')) continue;
-      items.add(OpenMediaEntry(title: uri.host, url: url, kind: _kindFor(url)));
+      items.add(OpenMediaEntry(title: uri.host, url: url, kind: OpenMediaToolsPage._kindFor(url)));
     }
     await _addEntries(items);
   }
@@ -286,7 +286,7 @@ class _OpenMediaToolsPageState extends State<OpenMediaToolsPage> {
       final response = await http.get(uri, headers: {'Range': 'bytes=0-1023'})
           .timeout(const Duration(seconds: 15));
       watch.stop();
-      _message('HTTP ' + response.statusCode.toString() + ' • ' + watch.elapsedMilliseconds.toString() + 'ms • ' + _kindFor(raw));
+      _message('HTTP ' + response.statusCode.toString() + ' • ' + watch.elapsedMilliseconds.toString() + 'ms • ' + OpenMediaToolsPage._kindFor(raw));
     } catch (error) {
       _message('فشل الاتصال: ' + error.toString());
     } finally {
