@@ -693,6 +693,24 @@ service cloud.firestore {
           allow update, delete: if false;
         }
       }
+      match /voicePresence/{memberUid} {
+        function isRoomParticipant() {
+          return canAccessRoom() && request.auth != null
+            && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid));
+        }
+        allow read: if isRoomParticipant();
+        allow create: if isRoomParticipant() && accountNotBanned()
+          && request.auth.uid == memberUid
+          && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.active == true
+          && request.resource.data.joinedAt == request.time;
+        allow update: if isRoomParticipant() && request.auth.uid == memberUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+          && request.resource.data.active == true;
+        allow delete: if isRoomParticipant() && request.auth.uid == memberUid;
+      }
+
       match /participants/{userId} {
         allow read: if canAccessRoom();
         allow create, update: if canAccessRoom() && request.auth.uid == userId
@@ -2822,6 +2840,25 @@ service cloud.firestore {
         && request.resource.data.revision is int
         && request.resource.data.active is bool;
       allow delete: if request.auth != null && request.auth.uid == resource.data.hostUid;
+
+      match /voicePresence/{memberUid} {
+        function isActiveRoomMember() {
+          return request.auth != null
+            && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
+        }
+        allow read: if isActiveRoomMember();
+        allow create: if isActiveRoomMember() && accountNotBanned()
+          && request.auth.uid == memberUid
+          && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.active == true
+          && request.resource.data.joinedAt == request.time;
+        allow update: if isActiveRoomMember() && request.auth.uid == memberUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+          && request.resource.data.active == true;
+        allow delete: if isActiveRoomMember() && request.auth.uid == memberUid;
+      }
 
       match /members/{memberUid} {
         allow read: if request.auth != null
