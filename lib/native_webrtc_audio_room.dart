@@ -36,12 +36,24 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
   DocumentReference<Map<String, dynamic>> get _room => _db.collection(widget.collectionName).doc(widget.roomId);
   CollectionReference<Map<String, dynamic>> get _calls => _room.collection('voiceCalls');
   bool get _legacy => widget.collectionName == 'watchRooms';
+  static const _turnUrls = String.fromEnvironment('WEBRTC_TURN_URLS');
+  static const _turnUsername = String.fromEnvironment('WEBRTC_TURN_USERNAME');
+  static const _turnCredential = String.fromEnvironment('WEBRTC_TURN_CREDENTIAL');
+  bool get _turnConfigured => _turnUrls.trim().isNotEmpty &&
+      _turnUsername.trim().isNotEmpty && _turnCredential.trim().isNotEmpty;
   Map<String, dynamic> get _configuration => {
     'iceServers': [
       {'urls': 'stun:stun.l.google.com:19302'},
       {'urls': 'stun:stun1.l.google.com:19302'},
+      if (_turnConfigured)
+        {
+          'urls': _turnUrls.split(RegExp(r'[,;]')).map((v) => v.trim()).where((v) => v.isNotEmpty).toList(),
+          'username': _turnUsername,
+          'credential': _turnCredential,
+        },
     ],
     'sdpSemantics': 'unified-plan',
+    'iceCandidatePoolSize': 4,
   };
 
   String _callId(String a, String b) {
@@ -293,6 +305,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
                 Text('اتصال صوتي جماعي مستقل', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 8),
                 Text('أعضاء الغرفة: ${_members.length + 1} • اتصالات نشطة: ${_peers.values.where((p) => p.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected).length}'),
+                Text(_turnConfigured ? 'اتصال مباشر مع دعم TURN' : 'خادم TURN غير مضبوط؛ بعض الشبكات قد تمنع الاتصال', style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 20),
                 Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
                   FilledButton.icon(onPressed: _toggleMute,
