@@ -1,3 +1,4 @@
+// MODIFIED LOCALLY: upstream Better Player imports were rewritten for this vendored app copy.
 import 'drm_init_data.dart';
 import 'metadata.dart';
 import 'util.dart';
