@@ -482,7 +482,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
           builder: (context, snapshot) {
             if (snapshot.hasError) return Center(child: Padding(
               padding: const EdgeInsets.all(20),
-              child: Text('تعذر قراءة الفهرس: ${snapshot.error}\n\nحالياً هذا المحمّل يدعم فهارس JSON ذات قوائم items/results/data. دعم OPDS وHTML وإضافات كل مزوّد يحتاج محلّلات منفصلة.'),
+              child: Text('تعذر قراءة الفهرس: ${snapshot.error}\n\nيدعم هذا المحمّل JSON وOPDS 2 وAtom OPDS وRSS/Media RSS، مع صفحات متعددة وبحث داخل النتائج. دعم HTML ومحلّلات مزوّدين خاصين ما زال يحتاج إضافات منفصلة.'),
             ));
             if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
             final allItems = snapshot.data!;
@@ -804,13 +804,6 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
           if (!_host) const Text('التحكم بالمشاهدة للمضيف، والتشغيل يتزامن تلقائياً مع الغرفة.'),
           const SizedBox(height: 12),
           Text('رمز الغرفة: $_roomCode  •  الأعضاء:'),
-          FilledButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => JitsiBackupCallsPage(initialRoom: 'fyf-audio-${widget.roomId}'),
-            )),
-            icon: const Icon(Icons.mic),
-            label: const Text('دخول الغرفة الصوتية (صوت فقط)'),
-          ),
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _room.collection('members').where('active', isEqualTo: true).snapshots(),
             builder: (context, snap) => Text(snap.hasData ? snap.data!.docs.length.toString() : '…'),
