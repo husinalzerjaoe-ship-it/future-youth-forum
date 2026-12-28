@@ -11,6 +11,12 @@ import 'repository_hub.dart';
 import 'universal_media_player.dart';
 import 'package:xml/xml.dart' as xml;
 
+bool _validMedia(String value) =>
+    UniversalMediaLink.classify(value) == MediaLinkKind.direct;
+
+bool _isHttpUrl(String value) => UniversalMediaLink.parse(value) != null;
+
+
 /// A fully separate repository/room namespace. It deliberately does not use
 /// the legacy watchRooms collection or alter the legacy WatchParty flow.
 class SyncedRepositoryHubPage extends StatefulWidget {
@@ -383,7 +389,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     final direct = (item['streamUrl'] ?? '').toString();
     if (_validMedia(direct)) return direct;
     final api = (item['streamApiUrl'] ?? '').toString();
-    if (_validMedia(api)) {
+    if (_isHttpUrl(api)) {
       try {
         final response = await http.get(Uri.parse(api), headers: const {
           'Accept': 'application/json, */*',
@@ -407,7 +413,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     }
     final page = (item['pageUrl'] ?? '').toString();
     if (_validMedia(page)) return page;
-    if (_validMedia(page)) {
+    if (_isHttpUrl(page)) {
       final parsed = await RepositoryStore.fetch(RepositorySource(
         id: widget.repositoryId,
         name: widget.repositoryName,
