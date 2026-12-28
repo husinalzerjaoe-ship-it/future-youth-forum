@@ -85,6 +85,12 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
               icon: const Icon(Icons.add),
               label: Text(_saving ? 'جارٍ الحفظ…' : 'إضافة مستودع'),
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _joinByCode,
+              icon: const Icon(Icons.login),
+              label: const Text('الانضمام إلى غرفة برمز'),
+            ),
             const SizedBox(height: 20),
             StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _db.collection('syncedRepositories').orderBy('createdAt', descending: true).snapshots(),
@@ -132,6 +138,47 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _joinByCode() async {
+    final codeController = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('الانضمام إلى غرفة'),
+          content: TextField(
+            controller: codeController,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'رمز الغرفة المكوّن من 6 أرقام'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(context, codeController.text.trim()), child: const Text('بحث')),
+          ],
+        ),
+      ),
+    );
+    codeController.dispose();
+    if (code == null || code.length != 6 || _uid.isEmpty) return;
+    try {
+      final matches = await _db.collection('syncedRepositoryRooms')
+          .where('roomCode', isEqualTo: code)
+          .where('active', isEqualTo: true)
+          .limit(1).get();
+      if (matches.docs.isEmpty) {
+        _notice('ما لكيت غرفة فعّالة بهذا الرمز');
+        return;
+      }
+      if (!mounted) return;
+      Navigator.push(context, MaterialPageRoute(
+        builder: (_) => SyncedRepositoryRoomPage(roomId: matches.docs.first.id),
+      ));
+    } catch (e) {
+      _notice('تعذر البحث عن الغرفة: $e');
+    }
   }
 
   Future<void> _createRoom(String repositoryId, String repositoryName) async {
