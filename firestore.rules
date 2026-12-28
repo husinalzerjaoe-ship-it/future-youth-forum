@@ -2742,11 +2742,12 @@ service cloud.firestore {
         allow create, update: if request.auth != null
           && accountNotBanned()
           && request.auth.uid == memberUid
-          && request.resource.data.keys().hasOnly(['title','pageUrl','streamUrl','poster','savedAt'])
+          && request.resource.data.keys().hasOnly(['title','pageUrl','streamUrl','streamApiUrl','poster','savedAt'])
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 300
           && request.resource.data.pageUrl is string
           && request.resource.data.streamUrl is string
+          && request.resource.data.streamApiUrl is string
           && request.resource.data.poster is string;
         allow delete: if request.auth != null && request.auth.uid == memberUid;
       }
