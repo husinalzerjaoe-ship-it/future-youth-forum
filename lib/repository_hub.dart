@@ -1128,20 +1128,39 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     finally{_loadingMore=false;if(mounted)setState((){});}
   }
 
+  bool get _isFounder =>
+      FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com';
+
   Future<void> _load() async {
-    // Repository feeds are intentionally disabled: do not load built-in,
-    // legacy-local, or shared Firestore repositories into either catalogue.
     await _sourceSub?.cancel();
-    if(!mounted)return;
-    setState((){
-      sources=[];
-      items.clear();
-      errors.clear();
-      loading=false;
+    if(FirebaseAuth.instance.currentUser==null){
+      if(mounted)setState(()=>loading=false);
+      return;
+    }
+    _sourceSub=RepositoryStore.watch(widget.kind).listen((snapshot){
+      final next=snapshot.docs
+          .map((d)=>RepositorySource.fromMap(d.data()))
+          .toList()
+        ..sort((a,b)=>a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      final previousIds=sources.map((s)=>s.id).toSet();
+      if(mounted)setState(()=>sources=next);
+      if(loading&&mounted)setState(()=>loading=false);
+      final pending=next.where((source)=>
+          !previousIds.contains(source.id)||!items.containsKey(source.id)).toList();
+      _refreshSources(pending);
+      final current=next.map((s)=>s.id).toSet();
+      items.removeWhere((id,_)=>!current.contains(id));
+      errors.removeWhere((id,_)=>!current.contains(id));
+    },onError:(Object error){
+      if(mounted)setState((){
+        loading=false;
+        errors['shared']='تعذر تحميل المستودعات المشتركة: $error';
+      });
     });
   }
 
   Future<void> _add() async {
+    if(!_isFounder)return;
     final name=TextEditingController(),url=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(c)=>Directionality(
       textDirection:TextDirection.rtl,child:AlertDialog(
@@ -1247,6 +1266,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   }
 
   Future<void> _delete(RepositorySource source) async {
+    if(!_isFounder)return;
     try{
       await RepositoryStore.delete(source);
     }catch(error){
@@ -1256,6 +1276,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   }
 
   Future<void> _showRepositoryManagement() async {
+    if(!_isFounder)return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1322,9 +1343,14 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       textDirection:TextDirection.rtl,
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
+          if(_isFounder)
+            IconButton(tooltip:'إدارة المستودعات',onPressed:_showRepositoryManagement,icon:const Icon(Icons.settings_suggest_outlined)),
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
         ]),
-        floatingActionButton:null,
+        floatingActionButton:_isFounder
+          ? FloatingActionButton.extended(
+              onPressed:_add,icon:const Icon(Icons.add),label:const Text('إضافة مستودع'))
+          : null,
         body:loading
           ? const Center(child:CircularProgressIndicator())
           : sources.isEmpty
