@@ -276,15 +276,48 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  Future<Uri> _chooseQualityForEngine(Uri uri) async {
+    if (!uri.path.toLowerCase().endsWith('.m3u8')) return uri;
+    await _resolveQuality(uri);
+    if (_qualities.isEmpty || !mounted) return uri;
+    final selected = await showModalBottomSheet<Uri>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              leading: Icon(Icons.high_quality),
+              title: Text('اختيار جودة البث'),
+              subtitle: Text('ينطبق الاختيار على محرك التشغيل المحدد'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome),
+              title: const Text('تلقائي / الجودة الأصلية'),
+              onTap: () => Navigator.pop(sheetContext, uri),
+            ),
+            ..._qualities.map((quality) => ListTile(
+              leading: const Icon(Icons.hd),
+              title: Text(quality.key),
+              onTap: () => Navigator.pop(sheetContext, quality.value),
+            )),
+          ],
+        ),
+      ),
+    );
+    return selected ?? uri;
+  }
+
   Future<void> _openVlcEngine() async {
     final uri = UniversalMediaLink.parse(_url.text);
     if (uri == null || await _detectKind(uri) != MediaLinkKind.direct) {
       _showEngineMessage('محرك VLC يحتاج رابط بث مباشر أو ملف فيديو.');
       return;
     }
+    final selectedUri = await _chooseQualityForEngine(uri);
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => VlcMediaEnginePage(
-        url: uri.toString(),
+        url: selectedUri.toString(),
         title: widget.title,
         referer: _referer.text.trim(),
         userAgent: _userAgent.text.trim(),
@@ -298,9 +331,10 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       _showEngineMessage('محرك MediaKit يحتاج رابط بث مباشر أو ملف فيديو.');
       return;
     }
+    final selectedUri = await _chooseQualityForEngine(uri);
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => MediaKitPlayerPage(
-        url: uri.toString(),
+        url: selectedUri.toString(),
         title: widget.title,
         headers: _headers,
       ),
