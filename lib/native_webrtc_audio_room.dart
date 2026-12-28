@@ -340,7 +340,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('اتصال صوتي مستقل')),
+      appBar: AppBar(title: const Text('صوت الغرفة • اتصال مباشر P2P')),
       body: Center(child: Padding(
         padding: const EdgeInsets.all(24),
         child: _starting
@@ -356,7 +356,12 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
             : Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.graphic_eq, size: 64),
                 const SizedBox(height: 12),
-                Text('اتصال صوتي جماعي مستقل', style: Theme.of(context).textTheme.titleLarge),
+                Text('اتصال صوتي جماعي مباشر P2P', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                const Text(
+                  'الصوت ينتقل مباشرة بين أجهزة أعضاء الغرفة عبر WebRTC. Firestore يُستخدم لتبادل بيانات الاتصال فقط؛ لا يوجد خادم صوت LiveKit أو خدمة بث صوت مدفوعة. يستخدم التطبيق STUN عام للمساعدة على الاتصال، وقد تحتاج بعض الشبكات الصعبة إلى TURN اختياري.',
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 8),
                 Text('أعضاء الغرفة: ${_members.length + 1} • اتصالات نشطة: ${_peers.values.where((p) => p.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected).length}'),
                 Text(_turnConfigured ? 'اتصال مباشر مع دعم TURN' : 'خادم TURN غير مضبوط؛ بعض الشبكات قد تمنع الاتصال', style: Theme.of(context).textTheme.bodySmall),
