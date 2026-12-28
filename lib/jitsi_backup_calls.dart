@@ -46,9 +46,9 @@ class _JitsiBackupCallsPageState extends State<JitsiBackupCallsPage> {
             if (mounted) setState(() { _loading = false; _error = error.description; });
           },
         ));
-      await controller.setMediaPlaybackRequiresUserGesture(false);
       final platform = controller.platform;
       if (platform is AndroidWebViewController) {
+        await platform.setMediaPlaybackRequiresUserGesture(false);
         await platform.setOnPlatformPermissionRequest((request) async {
           if (request.types.isNotEmpty && request.types.every((type) => type.name == 'microphone')) {
             final hasPermission = await _permissionRecorder.hasPermission();
