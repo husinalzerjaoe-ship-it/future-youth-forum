@@ -227,19 +227,32 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     if (old == null) return;
     final position = old.value.position;
     final wasPlaying = old.value.isPlaying;
-    await old.pause();
-    await old.dispose();
-    if (!mounted) return;
-    setState(() { _video = null; _busy = true; _error = null; _qualityLabel = quality.key; });
+    final speed = old.value.playbackSpeed;
+    setState(() { _busy = true; _error = null; });
+    VideoPlayerController? replacement;
     try {
-      final controller = VideoPlayerController.networkUrl(quality.value, httpHeaders: _headers);
-      _video = controller;
-      await controller.initialize().timeout(const Duration(seconds: 40));
-      await controller.seekTo(position);
-      if (wasPlaying) await controller.play();
-      if (mounted) setState(() => _busy = false);
+      replacement = VideoPlayerController.networkUrl(
+        quality.value,
+        httpHeaders: _headers,
+      );
+      await replacement.initialize().timeout(const Duration(seconds: 40));
+      await replacement.setPlaybackSpeed(speed);
+      await replacement.seekTo(position);
+      if (wasPlaying) await replacement.play();
+      if (!mounted) {
+        await replacement.dispose();
+        return;
+      }
+      _video = replacement;
+      _qualityLabel = quality.key;
+      await old.dispose();
+      setState(() => _busy = false);
     } catch (e) {
-      if (mounted) setState(() { _busy = false; _error = 'تعذر تغيير الجودة: $e'; });
+      await replacement?.dispose();
+      if (mounted) setState(() {
+        _busy = false;
+        _error = 'تعذر تغيير الجودة، أبقينا التشغيل السابق: $e';
+      });
     }
   }
 
