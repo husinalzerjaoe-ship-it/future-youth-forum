@@ -595,6 +595,24 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
     }
   }
 
+  Future<void> _toggleReaction(DocumentReference<Map<String, dynamic>> message, String emoji) async {
+    final reaction = message.collection('reactions').doc(_uid);
+    try {
+      final current = await reaction.get();
+      if (current.exists && current.data()?['emoji'] == emoji) {
+        await reaction.delete();
+      } else {
+        await reaction.set({
+          'uid': _uid,
+          'emoji': emoji,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      _notice('تعذر إرسال التفاعل: $e');
+    }
+  }
+
   Future<void> _sendChat() async {
     final text = _chat.text.trim();
     if (text.isEmpty || _uid.isEmpty) return;
@@ -776,9 +794,30 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
             builder: (context, snap) {
               if (snap.hasError) return Text('تعذر تحميل الدردشة: ${snap.error}');
               if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-              return ListView(children: snap.data!.docs.map((d) => ListTile(
-                dense: true, title: Text((d.data()['text'] ?? '').toString()),
-                subtitle: Text(d.data()['uid'] == _uid ? 'أنت' : 'عضو'),
+              return ListView(children: snap.data!.docs.map((d) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: d.reference.collection('reactions').snapshots(),
+                builder: (context, reactions) {
+                  final values = reactions.data?.docs ?? const [];
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    ListTile(
+                      dense: true,
+                      title: Text((d.data()['text'] ?? '').toString()),
+                      subtitle: Text(d.data()['uid'] == _uid ? 'أنت' : 'عضو'),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 14, bottom: 6),
+                      child: Wrap(spacing: 4, children: ['👍', '❤️', '😂', '🔥'].map((emoji) {
+                        final count = values.where((item) => item.data()['emoji'] == emoji).length;
+                        final mine = values.any((item) => item.id == _uid && item.data()['emoji'] == emoji);
+                        return TextButton(
+                          onPressed: () => _toggleReaction(d.reference, emoji),
+                          child: Text('$emoji $count', style: TextStyle(fontWeight: mine ? FontWeight.bold : FontWeight.normal)),
+                        );
+                      }).toList()),
+                    ),
+                    const Divider(height: 1),
+                  ]);
+                },
               )).toList());
             },
           )),
