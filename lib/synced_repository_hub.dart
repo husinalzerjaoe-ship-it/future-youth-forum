@@ -676,9 +676,19 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                           pages = await _loadMangaDexPages(chapter['id'].toString());
                         } catch (e) {
                           if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('تعذر فتح الفصل: $e')),
+                            SnackBar(content: Text('تعذر فتح الفصل من MangaDex: $e')),
                           );
-                          return;
+                        }
+                      }
+                      // Generic manga repositories often expose chapter HTML pages
+                      // instead of a prebuilt image list; reuse the existing parser.
+                      if (widget.kind == RepositoryKind.manga && pages.isEmpty && _isHttpUrl(url)) {
+                        try {
+                          pages = await RepositoryStore.fetchChapterPages(url);
+                        } catch (e) {
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('تعذر استخراج صور الفصل: $e')),
+                          );
                         }
                       }
                       if (widget.kind == RepositoryKind.manga && pages.isNotEmpty) {
