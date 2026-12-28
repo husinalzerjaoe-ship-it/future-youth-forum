@@ -1546,11 +1546,15 @@ test('new synchronized-room WebRTC peer mesh allows pairwise signaling only to a
       uid, active: true, joinedAt: Timestamp.now(),
     });
   }
-  for (const uid of ['alice', 'bob']) {
-    await seed(`syncedRepositoryRooms/voice-room/voicePresence/${uid}`, {
-      uid, active: true, joinedAt: Timestamp.now(),
-    });
-  }
+  // Alice must be able to create her first voice-presence document.
+  // This catches circular rules that accidentally require presence to exist
+  // before allowing that same document to be created.
+  await seed('syncedRepositoryRooms/voice-room/voicePresence/bob', {
+    uid: 'bob', active: true, joinedAt: Timestamp.now(),
+  });
+  await assertSucceeds(setDoc(doc(user('alice'), 'syncedRepositoryRooms/voice-room/voicePresence/alice'), {
+    uid: 'alice', active: true, joinedAt: serverTimestamp(),
+  }));
   const call = doc(user('alice'), 'syncedRepositoryRooms/voice-room/voiceCalls/alice__bob');
   await assertSucceeds(setDoc(call, {
     callerUid: 'alice', calleeUid: 'bob',
