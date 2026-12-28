@@ -658,35 +658,36 @@ service cloud.firestore {
         );
       allow delete: if request.auth != null && (resource.data.hostUid == request.auth.uid || isFounder());
       // Independent WebRTC audio signaling for existing synchronized watch rooms.
-      match /voiceCalls/{callerUid} {
-        function isVoiceMember() { return canAccessRoom() && request.auth != null; }
-        function isVoiceHost() {
-          return request.auth != null
-            && get(/databases/$(database)/documents/watchRooms/$(roomId)).data.hostUid == request.auth.uid;
+      match /voiceCalls/{callId} {
+        function isVoiceMember() {
+          return canAccessRoom() && request.auth != null
+            && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid));
         }
-        allow read: if isVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
-        allow create: if isVoiceMember() && accountNotBanned() && request.auth.uid == callerUid
-          && request.resource.data.keys().hasOnly(['callerUid','offer','status','createdAt'])
+        function isCaller() { return request.auth != null && resource.data.callerUid == request.auth.uid; }
+        function isCallee() { return request.auth != null && resource.data.calleeUid == request.auth.uid; }
+        allow read: if isVoiceMember();
+        allow create: if isVoiceMember() && accountNotBanned()
+          && request.resource.data.keys().hasOnly(['callerUid','calleeUid','offer','status','createdAt'])
           && request.resource.data.callerUid == request.auth.uid
-          && request.resource.data.offer is map
-          && request.resource.data.offer.sdp is string
+          && request.resource.data.calleeUid is string
+          && request.resource.data.calleeUid != request.auth.uid
+          && request.resource.data.offer is map && request.resource.data.offer.sdp is string
           && request.resource.data.status == 'offered';
-        allow update: if isVoiceMember() && isVoiceHost()
+        allow update: if isVoiceMember() && isCallee()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','answeredAt'])
-          && request.resource.data.answer is map
-          && request.resource.data.answer.sdp is string
+          && request.resource.data.answer is map && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
-        allow delete: if isVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
+        allow delete: if isVoiceMember() && (isCaller() || isCallee());
         match /callerCandidates/{candidateId} {
           allow read: if isVoiceMember();
-          allow create: if isVoiceMember() && request.auth.uid == callerUid
+          allow create: if isVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.callerUid
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
         }
         match /calleeCandidates/{candidateId} {
           allow read: if isVoiceMember();
-          allow create: if isVoiceMember() && isVoiceHost()
+          allow create: if isVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.calleeUid
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
@@ -2886,40 +2887,37 @@ service cloud.firestore {
       }
 
       // Peer-to-peer audio signaling: media never passes through Firestore.
-      match /voiceCalls/{callerUid} {
+      match /voiceCalls/{callId} {
         function isActiveVoiceMember() {
           return request.auth != null
             && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
             && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
         }
-        function isVoiceHost() {
-          return request.auth != null
-            && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)).data.hostUid == request.auth.uid;
-        }
-        allow read: if isActiveVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
-        allow create: if isActiveVoiceMember() && request.auth.uid == callerUid
-          && request.resource.data.keys().hasOnly(['callerUid','offer','status','createdAt'])
+        function isCaller() { return request.auth != null && resource.data.callerUid == request.auth.uid; }
+        function isCallee() { return request.auth != null && resource.data.calleeUid == request.auth.uid; }
+        allow read: if isActiveVoiceMember();
+        allow create: if isActiveVoiceMember() && accountNotBanned()
+          && request.resource.data.keys().hasOnly(['callerUid','calleeUid','offer','status','createdAt'])
           && request.resource.data.callerUid == request.auth.uid
-          && request.resource.data.offer is map
-          && request.resource.data.offer.sdp is string
+          && request.resource.data.calleeUid is string
+          && request.resource.data.calleeUid != request.auth.uid
+          && request.resource.data.offer is map && request.resource.data.offer.sdp is string
           && request.resource.data.status == 'offered';
-        allow update: if isActiveVoiceMember() && isVoiceHost()
+        allow update: if isActiveVoiceMember() && isCallee()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','answeredAt'])
-          && request.resource.data.answer is map
-          && request.resource.data.answer.sdp is string
+          && request.resource.data.answer is map && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
-        allow delete: if isActiveVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
-
+        allow delete: if isActiveVoiceMember() && (isCaller() || isCallee());
         match /callerCandidates/{candidateId} {
           allow read: if isActiveVoiceMember();
-          allow create: if isActiveVoiceMember() && request.auth.uid == callerUid
+          allow create: if isActiveVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.callerUid
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
         }
         match /calleeCandidates/{candidateId} {
           allow read: if isActiveVoiceMember();
-          allow create: if isActiveVoiceMember() && isVoiceHost()
+          allow create: if isActiveVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.calleeUid
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
