@@ -848,7 +848,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
         final current = _ijkPlayer!.currentPos;
         final desired = Duration(milliseconds: (target * 1000).round());
-        if ((current - desired).abs() > const Duration(seconds: 1)) {
+        if ((current - desired).inMilliseconds.abs() > 1000) {
           await _ijkPlayer!.seekTo(desired.inMilliseconds);
         }
         if (data['status'] == 'playing' && !_ijkPlayer!.state.isPlaying) {
