@@ -362,7 +362,7 @@ class StremioStreamHeaders {
         final name = entry.key.toString().trim();
         final value = entry.value?.toString().trim() ?? '';
         if (!RegExp(r'^[A-Za-z0-9-]{1,64}$').hasMatch(name) ||
-            value.isEmpty || value.contains('\\r') || value.contains('\\n')) {
+            value.isEmpty || RegExp(r'[\\r\\n]').hasMatch(value) || RegExp(r'\\\\[rn]').hasMatch(value)) {
           continue;
         }
         final lower = name.toLowerCase();
@@ -381,6 +381,114 @@ class StremioStreamHeaders {
       }
     }
     return result;
+  }
+}
+
+/// Converts the standard Stremio stream shapes into targets the app can
+/// actually hand to its current player. Torrent-only entries remain explicit
+/// unsupported targets until a torrent engine is installed.
+class StremioStreamTarget {
+  static String url(Map<String, dynamic> stream) {
+    final ytId = (stream['ytId'] ?? '').toString().trim();
+    if (ytId.isNotEmpty && RegExp(r'^[A-Za-z0-9_-]{6,20}
+/// not execute addon code or bypass authentication/DRM on provider services.
+class StremioAddonManifest {
+  const StremioAddonManifest({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.version,
+    required this.types,
+    required this.resources,
+    required this.catalogs,
+  });
+
+  final String id, name, description, version;
+  final List<String> types, resources;
+  final List<Map<String, dynamic>> catalogs;
+
+  static StremioAddonManifest? parse(dynamic value) {
+    if (value is! Map || value['resources'] is! List ||
+        value['catalogs'] is! List) return null;
+    final resources = <String>{};
+    for (final raw in value['resources'] as List) {
+      if (raw is String) {
+        if (raw.trim().isNotEmpty) resources.add(raw.trim());
+      } else if (raw is Map) {
+        final name = (raw['name'] ?? '').toString().trim();
+        if (name.isNotEmpty) resources.add(name);
+      }
+    }
+    final catalogs = (value['catalogs'] as List)
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((e) => (e['id'] ?? '').toString().trim().isNotEmpty &&
+            (e['type'] ?? '').toString().trim().isNotEmpty)
+        .toList(growable: false);
+    final types = value['types'] is List
+        ? (value['types'] as List).map((e) => e.toString()).toList()
+        : <String>[];
+    return StremioAddonManifest(
+      id: (value['id'] ?? '').toString(),
+      name: (value['name'] ?? 'Stremio addon').toString(),
+      description: (value['description'] ?? '').toString(),
+      version: (value['version'] ?? '').toString(),
+      types: types,
+      resources: resources.toList(growable: false),
+      catalogs: catalogs,
+    );
+  }
+
+  bool supportsResource(String name) => resources.contains(name);
+
+  /// Stremio resource path segments must not be allowed to inject extra URL
+  /// path components. The format permits provider-defined media types, so
+  /// accept safe identifiers instead of hard-coding movie/series only.
+  static bool isSafeResourceSegment(String value) =>
+      RegExp(r'^[A-Za-z0-9._:-]{1,128}$').hasMatch(value);
+}
+).hasMatch(ytId)) {
+      return 'https://www.youtube.com/watch?v=$ytId';
+    }
+    for (final key in const ['url', 'externalUrl']) {
+      final raw = (stream[key] ?? '').toString().trim();
+      final uri = Uri.tryParse(raw);
+      if (uri != null &&
+          (uri.scheme == 'http' || uri.scheme == 'https') &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty) {
+        return uri.toString();
+      }
+    }
+    return '';
+  }
+
+  static bool getIsTorrent(Map<String, dynamic> stream) =>
+      (stream['infoHash'] ?? '').toString().trim().isNotEmpty;
+
+  static bool isPlayable(Map<String, dynamic> stream) => url(stream).isNotEmpty;
+
+  static String label(Map<String, dynamic> stream) {
+    for (final key in const ['name', 'title', 'description']) {
+      final value = (stream[key] ?? '').toString().trim();
+      if (value.isNotEmpty) return value;
+    }
+    final hints = stream['behaviorHints'];
+    if (hints is Map) {
+      final filename = (hints['filename'] ?? '').toString().trim();
+      if (filename.isNotEmpty) return filename;
+    }
+    if (getIsTorrent(stream)) return 'تورنت — يحتاج محرك تورنت';
+    return 'سيرفر تشغيل';
+  }
+
+  static String quality(Map<String, dynamic> stream) {
+    final explicit = (stream['quality'] ?? '').toString().trim();
+    if (explicit.isNotEmpty) return explicit;
+    final source = '${label(stream)} ${stream['url'] ?? ''}';
+    final match = RegExp(r'(2160|1440|1080|720|480|360)p?', caseSensitive: false)
+        .firstMatch(source);
+    return match == null ? '' : '${match.group(1)}p';
   }
 }
 
