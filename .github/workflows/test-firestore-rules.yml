@@ -20,6 +20,7 @@ on:
       - feature/v75-universal-media-player
       - feature/watch-room-reconnect-reactions
       - feature/repository-libraries-sync
+      - feature/v78-comprehensive-single-build
     paths:
       - 'firestore.rules'
       - 'firestore.indexes.json'
