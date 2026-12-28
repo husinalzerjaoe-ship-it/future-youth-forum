@@ -745,7 +745,12 @@ class RepositoryStore {
       return out.skip(skip).take(40).toList();
     }
     dynamic data;
-    try { data=jsonDecode(body); } catch (_) {}
+    try {
+      data=jsonDecode(body);
+      if(data is String) {
+        try { data=jsonDecode(data); } catch (_) {}
+      }
+    } catch (_) {}
     if(source.kind==RepositoryKind.manga && data is Map && data['plugins'] is List) {
       final out=<RepoItem>[];
       for(final rawPlugin in (data['plugins'] as List).whereType<Map>()) {
@@ -822,8 +827,9 @@ class RepositoryStore {
       if(out.isEmpty) throw Exception('تم التعرف على صيغة مزوّدات LoveVerse لكن لم تُرجع أي عناوين قابلة للقراءة.');
       return out.skip(skip).take(40).toList();
     }
-    if(data is Map && data['resources'] is List && data['catalogs'] is List) {
-      return _fetchStremioCatalogs(body,source,skip:skip,searchQuery:searchQuery);
+    if(StremioAddonManifest.isManifest(data)) {
+      final manifest = StremioAddonManifest.unwrap(data);
+      return _fetchStremioCatalogs(jsonEncode(manifest),source,skip:skip,searchQuery:searchQuery);
     }
     // CloudStream repository manifests expose metadata in repo.json and
     // plugins.json. This catalog layer never treats .cs3 files as runnable.

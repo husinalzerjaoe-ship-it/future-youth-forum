@@ -454,11 +454,26 @@ class StremioAddonManifest {
   final List<String> types, resources;
   final List<Map<String, dynamic>> catalogs;
 
+  /// Accept a raw Stremio manifest or a common descriptor wrapper returned by
+  /// addon registries. The add-on itself remains data-only; executable plugins
+  /// are never downloaded or run.
+  static dynamic unwrap(dynamic value) {
+    if (value is Map) {
+      if (value['manifest'] is Map) return value['manifest'];
+      final addon = value['addon'];
+      if (addon is Map && addon['manifest'] is Map) return addon['manifest'];
+    }
+    return value;
+  }
+
+  static bool isManifest(dynamic value) => parse(value) != null;
+
   static StremioAddonManifest? parse(dynamic value) {
-    if (value is! Map || value['resources'] is! List ||
-        value['catalogs'] is! List) return null;
+    final manifest = unwrap(value);
+    if (manifest is! Map || manifest['resources'] is! List ||
+        (manifest['catalogs'] != null && manifest['catalogs'] is! List)) return null;
     final resources = <String>{};
-    for (final raw in value['resources'] as List) {
+    for (final raw in manifest['resources'] as List) {
       if (raw is String) {
         if (raw.trim().isNotEmpty) resources.add(raw.trim());
       } else if (raw is Map) {
@@ -466,20 +481,20 @@ class StremioAddonManifest {
         if (name.isNotEmpty) resources.add(name);
       }
     }
-    final catalogs = (value['catalogs'] as List)
+    final catalogs = (manifest['catalogs'] is List ? manifest['catalogs'] as List : const <dynamic>[])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .where((e) => (e['id'] ?? '').toString().trim().isNotEmpty &&
             (e['type'] ?? '').toString().trim().isNotEmpty)
         .toList(growable: false);
-    final types = value['types'] is List
-        ? (value['types'] as List).map((e) => e.toString()).toList()
+    final types = manifest['types'] is List
+        ? (manifest['types'] as List).map((e) => e.toString()).toList()
         : <String>[];
     return StremioAddonManifest(
-      id: (value['id'] ?? '').toString(),
-      name: (value['name'] ?? 'Stremio addon').toString(),
-      description: (value['description'] ?? '').toString(),
-      version: (value['version'] ?? '').toString(),
+      id: (manifest['id'] ?? '').toString(),
+      name: (manifest['name'] ?? 'Stremio addon').toString(),
+      description: (manifest['description'] ?? '').toString(),
+      version: (manifest['version'] ?? '').toString(),
       types: types,
       resources: resources.toList(growable: false),
       catalogs: catalogs,

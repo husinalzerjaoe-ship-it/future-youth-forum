@@ -33,7 +33,7 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
   bool _saving = false;
   RepositoryKind _newRepositoryKind = RepositoryKind.movies;
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
-  bool get _isFounder => FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com';
+  bool get _canManageRepositories => FirebaseAuth.instance.currentUser != null;
 
   @override
   void dispose() {
@@ -89,7 +89,7 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_isFounder) ...[
+            if (_canManageRepositories) ...[
             const Text('مستودعات مستقلة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
             const SizedBox(height: 6),
             const Text('أضف مستودعاتك هنا. هذا القسم منفصل عن المستودعات القديمة وغرف المزامنة القديمة.'),

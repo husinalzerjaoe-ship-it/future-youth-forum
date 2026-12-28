@@ -220,12 +220,34 @@ void main() {
       expect(StremioAddonManifest.isSafeResourceSegment(''), isFalse);
     });
 
+    test('accepts raw and wrapped Stremio addon manifests with catalog resources', () {
+      final raw = {
+        'id': 'org.arprov.addon',
+        'name': 'ArProv',
+        'version': '0.1.6',
+        'resources': ['catalog', {'name': 'meta'}, {'name': 'stream'}],
+        'types': ['movie', 'series', 'anime'],
+        'catalogs': [
+          {'type': 'movie', 'id': 'arabic-movies', 'name': 'أفلام عربية'},
+          {'type': 'series', 'id': 'arabic-series', 'name': 'مسلسلات عربية'},
+        ],
+      };
+      expect(StremioAddonManifest.isManifest(raw), isTrue);
+      expect(StremioAddonManifest.isManifest({'manifest': raw, 'transportUrl': 'https://example.org/manifest.json'}), isTrue);
+      final parsed = StremioAddonManifest.parse({'addon': {'manifest': raw}});
+      expect(parsed, isNotNull);
+      expect(parsed!.name, 'ArProv');
+      expect(parsed.supportsResource('catalog'), isTrue);
+      expect(parsed.catalogs, hasLength(2));
+    });
+
     test('rejects malformed Stremio manifests without catalog resources', () {
       expect(StremioAddonManifest.parse({
         'resources': ['meta', 'stream'],
         'catalogs': [{'type': 'movie', 'id': 'popular'}],
       })!.supportsResource('catalog'), isFalse);
       expect(StremioAddonManifest.parse({'catalogs': []}), isNull);
+      expect(StremioAddonManifest.parse({'resources': ['catalog'], 'catalogs': 'bad'}), isNull);
     });
   });
 }

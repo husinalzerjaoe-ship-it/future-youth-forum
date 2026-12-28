@@ -29,6 +29,7 @@ on:
       - feature/v68-cinema-universe
       - feature/v69-balanced-complete-upgrade
       - feature/repository-libraries-sync
+      - feature/v79-comprehensive-single-build
     paths:
       - 'firestore.rules'
       - 'storage.rules'

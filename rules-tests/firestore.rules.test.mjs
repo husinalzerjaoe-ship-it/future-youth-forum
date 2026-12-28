@@ -1608,22 +1608,54 @@ test('new synchronized-room WebRTC peer mesh allows pairwise signaling only to a
 });
 
 
-test('synchronized repositories can only be created and deleted by the founder', async () => {
+test('signed-in members can create, update, and delete only their own synchronized repositories', async () => {
   const repository = {
-    name: 'Founder catalog',
-    url: 'https://catalog.example.test/catalog.json',
+    name: 'Alice catalog',
+    url: 'https://catalog.example.test/manifest.json',
     kind: 'movies',
-    ownerUid: 'founder-uid',
+    ownerUid: 'alice',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     active: true,
   };
-  await assertFails(setDoc(doc(user('alice'), 'syncedRepositories/alice-catalog'), {
+  await assertSucceeds(setDoc(doc(user('alice'), 'syncedRepositories/alice-catalog'), repository));
+  await assertSucceeds(getDoc(doc(user('alice'), 'syncedRepositories/alice-catalog')));
+  await assertSucceeds(updateDoc(doc(user('alice'), 'syncedRepositories/alice-catalog'), {
+    name: 'Alice catalog updated', updatedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('bob'), 'syncedRepositories/impersonated'), {
     ...repository, ownerUid: 'alice',
   }));
-  await assertSucceeds(setDoc(doc(founder(), 'syncedRepositories/founder-catalog'), repository));
-  await assertFails(deleteDoc(doc(user('alice'), 'syncedRepositories/founder-catalog')));
-  await assertSucceeds(deleteDoc(doc(founder(), 'syncedRepositories/founder-catalog')));
+  await assertFails(deleteDoc(doc(user('bob'), 'syncedRepositories/alice-catalog')));
+  await assertSucceeds(deleteDoc(doc(user('alice'), 'syncedRepositories/alice-catalog')));
+});
+
+test('new synchronized rooms allow active members to join, chat and react without opening access to outsiders', async () => {
+  await assertSucceeds(setDoc(doc(user('alice'), 'syncedRepositories/alice-catalog'), {
+    name: 'Alice catalog', url: 'https://catalog.example.test/manifest.json',
+    kind: 'movies', ownerUid: 'alice', createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(), active: true,
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'syncedRepositoryRooms/room-a'), {
+    repositoryId: 'alice-catalog', repositoryName: 'Alice catalog',
+    mediaUrl: 'https://media.example.test/movie.m3u8', hostUid: 'alice',
+    roomCode: '123456', status: 'paused', positionMs: 0,
+    playbackSpeed: 1.0, revision: 0, createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(), active: true,
+  }));
+  await assertSucceeds(getDoc(doc(user('bob'), 'syncedRepositoryRooms/room-a')));
+  await assertSucceeds(setDoc(doc(user('bob'), 'syncedRepositoryRooms/room-a/members/bob'), {
+    uid: 'bob', joinedAt: serverTimestamp(), active: true,
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'syncedRepositoryRooms/room-a/messages/hello'), {
+    uid: 'bob', text: 'السلام عليكم', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'syncedRepositoryRooms/room-a/messages/hello/reactions/bob'), {
+    uid: 'bob', emoji: '❤️', createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('mallory'), 'syncedRepositoryRooms/room-a/messages/intruder'), {
+    uid: 'mallory', text: 'not a member', createdAt: serverTimestamp(),
+  }));
 });
 
 test('inactive synchronized-room members cannot create voice signaling calls', async () => {
