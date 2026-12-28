@@ -560,11 +560,89 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     }
   }
 
-  void _showChapters(Map<String, dynamic> item) {
-    final chapters = (item['chapters'] is List ? item['chapters'] as List : const [])
+  Future<List<Map<String, dynamic>>> _loadMangaDexChapters(String titleUrl) async {
+    final uri = Uri.tryParse(titleUrl);
+    if (uri == null || uri.host.toLowerCase() != 'mangadex.org') return [];
+    final parts = uri.pathSegments;
+    final index = parts.indexOf('title');
+    if (index < 0 || index + 1 >= parts.length) return [];
+    final mangaId = parts[index + 1];
+    final url = Uri.parse('https://api.mangadex.org/chapter').replace(query:
+      'manga=${Uri.encodeQueryComponent(mangaId)}'
+      '&translatedLanguage%5B%5D=en&translatedLanguage%5B%5D=ar'
+      '&limit=100&order%5Bchapter%5D=asc&includes%5B%5D=scanlation_group');
+    final response = await http.get(url, headers: const {
+      'Accept': 'application/json',
+      'User-Agent': 'LoveVerseReader/1.0',
+    }).timeout(const Duration(seconds: 25));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('MangaDex HTTP ${response.statusCode}');
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+    final rows = decoded is Map && decoded['data'] is List
+        ? (decoded['data'] as List).whereType<Map>()
+        : const <Map>[];
+    return rows.map((row) {
+      final id = (row['id'] ?? '').toString();
+      final attrs = row['attributes'] is Map ? row['attributes'] as Map : const {};
+      final chapter = (attrs['chapter'] ?? '').toString();
+      final volume = (attrs['volume'] ?? '').toString();
+      final language = (attrs['translatedLanguage'] ?? '').toString();
+      final title = (attrs['title'] ?? '').toString();
+      final label = [
+        if (volume.isNotEmpty) 'مجلد $volume',
+        if (chapter.isNotEmpty) 'فصل $chapter',
+        if (title.isNotEmpty) title,
+        if (language.isNotEmpty) language.toUpperCase(),
+      ].join(' • ');
+      return <String, dynamic>{
+        'id': id,
+        'title': label.isEmpty ? 'فصل مانغا' : label,
+        'url': 'https://mangadex.org/chapter/$id',
+      };
+    }).where((row) => (row['id'] as String).isNotEmpty).toList();
+  }
+
+  Future<List<String>> _loadMangaDexPages(String chapterId) async {
+    final response = await http.get(
+      Uri.parse('https://api.mangadex.org/at-home/server/${Uri.encodeComponent(chapterId)}'),
+      headers: const {'Accept': 'application/json', 'User-Agent': 'LoveVerseReader/1.0'},
+    ).timeout(const Duration(seconds: 25));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('تعذر جلب صفحات الفصل: HTTP ${response.statusCode}');
+    }
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+    if (decoded is! Map || decoded['baseUrl'] is! String ||
+        decoded['chapter'] is! Map) throw Exception('استجابة صفحات MangaDex غير مكتملة');
+    final chapter = decoded['chapter'] as Map;
+    final hash = (chapter['hash'] ?? '').toString();
+    final files = chapter['data'] is List ? chapter['data'] as List : const [];
+    if (hash.isEmpty || files.isEmpty) throw Exception('هذا الفصل لا يحتوي صفحات متاحة');
+    final base = (decoded['baseUrl'] as String).replaceAll(RegExp(r'/+$'), '');
+    return files.map((file) => '$base/data/${Uri.encodeComponent(hash)}/${Uri.encodeComponent(file.toString())}').toList();
+  }
+
+  Future<void> _showChapters(Map<String, dynamic> item) async {
+    var chapters = (item['chapters'] is List ? item['chapters'] as List : const [])
         .whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList();
-    if (chapters.isEmpty) return;
-    showModalBottomSheet<void>(
+    if (chapters.isEmpty && widget.kind == RepositoryKind.manga) {
+      final page = (item['pageUrl'] ?? '').toString();
+      try {
+        chapters = await _loadMangaDexChapters(page);
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تحميل فصول المانغا: $e')),
+        );
+        return;
+      }
+    }
+    if (chapters.isEmpty || !mounted) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('هذا العنصر لا يحتوي قائمة حلقات أو فصول قابلة للقراءة.'),
+      ));
+      return;
+    }
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => Directionality(
@@ -585,15 +663,26 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                   final url = (chapter['url'] ?? '').toString();
                   final title = (chapter['title'] ?? 'الحلقة ${index + 1}').toString();
                   return ListTile(
-                    leading: const Icon(Icons.play_circle_outline),
+                    leading: Icon(widget.kind == RepositoryKind.manga ? Icons.menu_book : Icons.play_circle_outline),
                     title: Text(title),
                     subtitle: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(sheetContext);
-                      final pages = (chapter['pages'] is List ? chapter['pages'] as List : const [])
-                          .map((value) => value.toString())
-                          .where(_isHttpUrl).toList();
+                      var pages = (chapter['pages'] is List ? chapter['pages'] as List : const [])
+                          .map((value) => value.toString()).where(_isHttpUrl).toList();
+                      if (widget.kind == RepositoryKind.manga && pages.isEmpty &&
+                          (chapter['id'] ?? '').toString().isNotEmpty) {
+                        try {
+                          pages = await _loadMangaDexPages(chapter['id'].toString());
+                        } catch (e) {
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('تعذر فتح الفصل: $e')),
+                          );
+                          return;
+                        }
+                      }
                       if (widget.kind == RepositoryKind.manga && pages.isNotEmpty) {
+                        if (!mounted) return;
                         Navigator.push(context, MaterialPageRoute(
                           builder: (_) => _MangaChapterReaderPage(
                             title: '${item['title'] ?? ''} • $title',
