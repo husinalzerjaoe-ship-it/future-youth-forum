@@ -983,20 +983,100 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     await _persistPersonalLibrary();
   }
   Future<void> _showPersonalLibrary() async {
-    final fav=_favorites.toList(),later=_watchlist.toList(),history=_searchHistory.toList();
-    await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(sheet)=>Directionality(
-      textDirection:TextDirection.rtl,child:SafeArea(child:Padding(padding:const EdgeInsets.all(16),child:Column(
-        mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          const Text('مكتبتي الشخصية',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-          const SizedBox(height:8),
-          Text('المفضلة: ${fav.length} • شاهد لاحقاً: ${later.length} • عمليات البحث: ${history.length}'),
-          const Divider(),
-          const Text('آخر عمليات البحث',style:TextStyle(fontWeight:FontWeight.bold)),
-          if(history.isEmpty)const Text('لا يوجد سجل بحث بعد'),
-          ...history.take(8).map((q)=>ListTile(dense:true,leading:const Icon(Icons.history),title:Text(q),onTap:(){Navigator.pop(sheet);_search.text=q;setState(()=>_query=q);})),
-          Align(alignment:Alignment.centerLeft,child:TextButton(onPressed:()async{_searchHistory.clear();await _persistPersonalLibrary();if(sheet.mounted)Navigator.pop(sheet);if(mounted)setState((){});},child:const Text('مسح سجل البحث'))),
-        ],
-      )))));
+    final all=items.values.expand((x)=>x).toList();
+    final favItems=all.where((e)=>_favorites.contains(_itemKey(e))).toList();
+    final laterItems=all.where((e)=>_watchlist.contains(_itemKey(e))).toList();
+    final history=_searchHistory.toList();
+    await showModalBottomSheet<void>(
+      context:context,
+      isScrollControlled:true,
+      showDragHandle:true,
+      builder:(sheet)=>Directionality(
+        textDirection:TextDirection.rtl,
+        child:SafeArea(
+          child:SizedBox(
+            height:MediaQuery.of(sheet).size.height*.72,
+            child:Padding(
+              padding:const EdgeInsets.fromLTRB(16,4,16,16),
+              child:ListView(
+                children:[
+                  const Text('مكتبتي الشخصية',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+                  const SizedBox(height:8),
+                  Text('المفضلة: ${_favorites.length} • شاهد لاحقاً: ${_watchlist.length} • عمليات البحث: ${history.length}'),
+                  const Divider(),
+                  Row(children:[
+                    const Icon(Icons.favorite,color:Colors.pinkAccent),
+                    const SizedBox(width:8),
+                    Expanded(child:Text('المفضلة • ${favItems.length} عمل ظاهر',style:const TextStyle(fontWeight:FontWeight.bold))),
+                  ]),
+                  if(favItems.isEmpty)const ListTile(dense:true,title:Text('ماكو عناصر مفضلة محمّلة حالياً')),
+                  ...favItems.take(12).map((item)=>ListTile(
+                    dense:true,
+                    leading:item.poster.startsWith('http')
+                      ?Image.network(item.poster,width:42,height:58,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.movie))
+                      :const Icon(Icons.movie_outlined),
+                    title:Text(item.title,maxLines:1,overflow:TextOverflow.ellipsis),
+                    subtitle:Text(item.category,maxLines:1),
+                    onTap:(){
+                      Navigator.pop(sheet);
+                      Navigator.push(context,MaterialPageRoute(builder:(_)=>widget.kind==RepositoryKind.movies
+                        ?RepositoryMoviePage(item:item,tvMode:widget.tvMode)
+                        :RepositoryMangaPage(item:item)));
+                    },
+                  )),
+                  const Divider(),
+                  Row(children:[
+                    const Icon(Icons.bookmark_add_outlined,color:Colors.amber),
+                    const SizedBox(width:8),
+                    Expanded(child:Text('شاهد لاحقاً • ${laterItems.length} عمل ظاهر',style:const TextStyle(fontWeight:FontWeight.bold))),
+                  ]),
+                  if(laterItems.isEmpty)const ListTile(dense:true,title:Text('قائمة شاهد لاحقاً فارغة أو عناصرها غير محمّلة')),
+                  ...laterItems.take(12).map((item)=>ListTile(
+                    dense:true,
+                    leading:item.poster.startsWith('http')
+                      ?Image.network(item.poster,width:42,height:58,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.movie))
+                      :const Icon(Icons.movie_outlined),
+                    title:Text(item.title,maxLines:1,overflow:TextOverflow.ellipsis),
+                    subtitle:Text(item.category,maxLines:1),
+                    onTap:(){
+                      Navigator.pop(sheet);
+                      Navigator.push(context,MaterialPageRoute(builder:(_)=>widget.kind==RepositoryKind.movies
+                        ?RepositoryMoviePage(item:item,tvMode:widget.tvMode)
+                        :RepositoryMangaPage(item:item)));
+                    },
+                  )),
+                  const Divider(),
+                  const Text('آخر عمليات البحث',style:TextStyle(fontWeight:FontWeight.bold)),
+                  if(history.isEmpty)const ListTile(dense:true,title:Text('لا يوجد سجل بحث بعد')),
+                  ...history.take(8).map((q)=>ListTile(
+                    dense:true,
+                    leading:const Icon(Icons.history),
+                    title:Text(q),
+                    onTap:(){
+                      Navigator.pop(sheet);
+                      _search.text=q;
+                      setState(()=>_query=q);
+                    },
+                  )),
+                  Align(
+                    alignment:Alignment.centerLeft,
+                    child:TextButton(
+                      onPressed:()async{
+                        _searchHistory.clear();
+                        await _persistPersonalLibrary();
+                        if(sheet.mounted)Navigator.pop(sheet);
+                        if(mounted)setState((){});
+                      },
+                      child:const Text('مسح سجل البحث'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
   Future<void> _loadHidden() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>_hiddenItems.addAll(p.getStringList('loveverse_hidden_repo_items_v1')??const <String>[])); }
   String _itemKey(RepoItem e)=>'${e.title}|${e.pageUrl}|${e.streamUrl}|${e.streamApiUrl}';
