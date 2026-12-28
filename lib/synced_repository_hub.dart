@@ -437,6 +437,52 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
           .collection('favorites').doc(FirebaseAuth.instance.currentUser?.uid ?? '')
           .collection('items');
 
+  void _showFavorites() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.7,
+            child: Column(children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('المفضلة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              ),
+              Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: _favoriteItems().orderBy('savedAt', descending: true).snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) return Center(child: Text('تعذر تحميل المفضلة: ${snapshot.error}'));
+                  if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                  if (snapshot.data!.docs.isEmpty) return const Center(child: Text('ما عندك عناصر محفوظة بعد.'));
+                  return ListView(children: snapshot.data!.docs.map((doc) {
+                    final item = doc.data();
+                    return ListTile(
+                      leading: const Icon(Icons.favorite, color: Colors.pinkAccent),
+                      title: Text((item['title'] ?? 'عنصر').toString()),
+                      subtitle: Text((item['pageUrl'] ?? item['streamUrl'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: IconButton(
+                        tooltip: 'إزالة من المفضلة',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => doc.reference.delete(),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _startRoom(item);
+                      },
+                    );
+                  }).toList());
+                },
+              )),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleFavorite(Map<String, dynamic> item) async {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
@@ -450,6 +496,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
           'title': (item['title'] ?? '').toString(),
           'pageUrl': (item['pageUrl'] ?? '').toString(),
           'streamUrl': (item['streamUrl'] ?? '').toString(),
+          'streamApiUrl': (item['streamApiUrl'] ?? '').toString(),
           'poster': (item['poster'] ?? '').toString(),
           'savedAt': FieldValue.serverTimestamp(),
         });
@@ -572,7 +619,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: Text(widget.repositoryName), actions: [IconButton(tooltip: 'تحديث الفهرس', onPressed: () => setState(() => _catalog = _loadCatalog()), icon: const Icon(Icons.refresh))]),
+        appBar: AppBar(title: Text(widget.repositoryName), actions: [IconButton(tooltip: 'المفضلة', onPressed: _showFavorites, icon: const Icon(Icons.favorite_border)), IconButton(tooltip: 'تحديث الفهرس', onPressed: () => setState(() => _catalog = _loadCatalog()), icon: const Icon(Icons.refresh))]),
         body: FutureBuilder<List<Map<String, dynamic>>>(
           future: _catalog,
           builder: (context, snapshot) {
