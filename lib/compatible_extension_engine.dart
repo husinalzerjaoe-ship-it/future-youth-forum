@@ -390,9 +390,55 @@ class StremioStreamHeaders {
 class StremioStreamTarget {
   static String url(Map<String, dynamic> stream) {
     final ytId = (stream['ytId'] ?? '').toString().trim();
-    if (ytId.isNotEmpty && RegExp(r'^[A-Za-z0-9_-]{6,20}
+    if (ytId.isNotEmpty &&
+        RegExp(r'^[A-Za-z0-9_-]{6,20}$').hasMatch(ytId)) {
+      return 'https://www.youtube.com/watch?v=$ytId';
+    }
+    for (final key in const ['url', 'externalUrl']) {
+      final raw = (stream[key] ?? '').toString().trim();
+      final uri = Uri.tryParse(raw);
+      if (uri != null &&
+          (uri.scheme == 'http' || uri.scheme == 'https') &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty) {
+        return uri.toString();
+      }
+    }
+    return '';
+  }
+
+  static bool getIsTorrent(Map<String, dynamic> stream) =>
+      (stream['infoHash'] ?? '').toString().trim().isNotEmpty;
+
+  static bool isPlayable(Map<String, dynamic> stream) => url(stream).isNotEmpty;
+
+  static String label(Map<String, dynamic> stream) {
+    for (final key in const ['name', 'title', 'description']) {
+      final value = (stream[key] ?? '').toString().trim();
+      if (value.isNotEmpty) return value;
+    }
+    final hints = stream['behaviorHints'];
+    if (hints is Map) {
+      final filename = (hints['filename'] ?? '').toString().trim();
+      if (filename.isNotEmpty) return filename;
+    }
+    if (getIsTorrent(stream)) return 'تورنت — يحتاج محرك تورنت';
+    return 'سيرفر تشغيل';
+  }
+
+  static String quality(Map<String, dynamic> stream) {
+    final explicit = (stream['quality'] ?? '').toString().trim();
+    if (explicit.isNotEmpty) return explicit;
+    final source = '${label(stream)} ${stream['url'] ?? ''}';
+    final match = RegExp(r'(2160|1440|1080|720|480|360)p?', caseSensitive: false)
+        .firstMatch(source);
+    return match == null ? '' : '${match.group(1)}p';
+  }
+}
+
+/// Parsed Stremio addon manifest. This describes HTTP resources only; it does
 /// not execute addon code or bypass authentication/DRM on provider services.
-class StremioAddonManifest {
+
   const StremioAddonManifest({
     required this.id,
     required this.name,
