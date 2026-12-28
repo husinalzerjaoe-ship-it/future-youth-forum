@@ -660,8 +660,10 @@ service cloud.firestore {
       // Independent WebRTC audio signaling for existing synchronized watch rooms.
       match /voiceCalls/{callId} {
         function isVoiceMember() {
+          let presence = /databases/$(database)/documents/watchRooms/$(roomId)/voicePresence/$(request.auth.uid);
           return canAccessRoom() && request.auth != null
-            && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid));
+            && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid))
+            && exists(presence) && get(presence).data.active == true;
         }
         function isCaller() { return request.auth != null && resource.data.callerUid == request.auth.uid; }
         function isCallee() { return request.auth != null && resource.data.calleeUid == request.auth.uid; }
@@ -2843,9 +2845,11 @@ service cloud.firestore {
 
       match /voicePresence/{memberUid} {
         function isActiveRoomMember() {
+          let member = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid);
+          let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.auth.uid);
           return request.auth != null
-            && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
-            && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
+            && exists(member) && get(member).data.active == true
+            && exists(presence) && get(presence).data.active == true;
         }
         allow read: if isActiveRoomMember();
         allow create: if isActiveRoomMember() && accountNotBanned()
