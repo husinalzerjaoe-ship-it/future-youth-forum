@@ -48,8 +48,11 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         throw Exception('الغرفة غير موجودة أو مغلقة.');
       }
       _host = room.data()?['hostUid'] == _uid;
-      final member = await _room.collection('members').doc(_uid).get();
-      if (!member.exists || member.data()?['active'] != true) {
+      final member = widget.collectionName == 'watchRooms'
+          ? await _room.collection('participants').doc(_uid).get()
+          : await _room.collection('members').doc(_uid).get();
+      if (!member.exists ||
+          (widget.collectionName != 'watchRooms' && member.data()?['active'] != true)) {
         throw Exception('يجب دخول غرفة المشاهدة أولاً.');
       }
       _local = await navigator.mediaDevices.getUserMedia({
