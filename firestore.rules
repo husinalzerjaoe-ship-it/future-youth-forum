@@ -2864,7 +2864,9 @@ service cloud.firestore {
         allow update: if isActiveRoomMember() && request.auth.uid == memberUid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
           && request.resource.data.active == true;
-        allow delete: if isActiveRoomMember() && request.auth.uid == memberUid;
+        allow delete: if isActiveRoomMember()
+          && (request.auth.uid == memberUid
+            || get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)).data.hostUid == request.auth.uid);
       }
 
       match /members/{memberUid} {
