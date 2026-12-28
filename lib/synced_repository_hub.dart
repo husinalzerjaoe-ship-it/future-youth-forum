@@ -434,7 +434,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
         id: widget.repositoryId,
         name: widget.repositoryName,
         url: page,
-        kind: RepositoryKind.movies,
+        kind: widget.kind,
       ));
       for (final candidate in parsed) {
         if (_validMedia(candidate.streamUrl)) return candidate.streamUrl;
@@ -575,7 +575,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
             child: Column(children: [
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text('الحلقات والفصول • ${chapters.length}',
+                child: Text('${widget.kind == RepositoryKind.manga ? 'فصول القراءة' : 'الحلقات والفصول'} • ${chapters.length}',
                     style: Theme.of(sheetContext).textTheme.titleLarge),
               ),
               Expanded(child: ListView.builder(
@@ -590,6 +590,18 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                     subtitle: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
                     onTap: () {
                       Navigator.pop(sheetContext);
+                      final pages = (chapter['pages'] is List ? chapter['pages'] as List : const [])
+                          .map((value) => value.toString())
+                          .where(_isHttpUrl).toList();
+                      if (widget.kind == RepositoryKind.manga && pages.isNotEmpty) {
+                        Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => _MangaChapterReaderPage(
+                            title: '${item['title'] ?? ''} • $title',
+                            pages: pages,
+                          ),
+                        ));
+                        return;
+                      }
                       final selected = <String, dynamic>{
                         ...item,
                         'title': '${item['title'] ?? ''} • $title',
@@ -657,7 +669,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                 if (items.isEmpty && allItems.isNotEmpty) const Center(child: Text('ماكو نتائج مطابقة')),
                 ...items.map((item) {
                 return Card(child: ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.movie_outlined)),
+                  leading: CircleAvatar(child: Icon(widget.kind == RepositoryKind.manga ? Icons.menu_book_rounded : Icons.movie_outlined)),
                   title: Text((item['title'] ?? '').toString()),
                   subtitle: Text(
                     '${(item['description'] ?? '').toString()}'
@@ -666,7 +678,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                   trailing: Wrap(spacing: 2, children: [
                     if (item['chapters'] is List && (item['chapters'] as List).isNotEmpty)
                       IconButton(
-                        tooltip: 'عرض الحلقات والفصول',
+                        tooltip: widget.kind == RepositoryKind.manga ? 'قراءة الفصول' : 'عرض الحلقات والفصول',
                         icon: const Icon(Icons.list_alt),
                         onPressed: () => _showChapters(item),
                       ),
@@ -1155,4 +1167,50 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       ),
     );
   }
+}
+
+
+class _MangaChapterReaderPage extends StatefulWidget {
+  const _MangaChapterReaderPage({required this.title, required this.pages});
+  final String title;
+  final List<String> pages;
+  @override
+  State<_MangaChapterReaderPage> createState() => _MangaChapterReaderPageState();
+}
+
+class _MangaChapterReaderPageState extends State<_MangaChapterReaderPage> {
+  final PageController _controller = PageController();
+  int _index = 0;
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: Text(widget.title), actions: [
+        Center(child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text('${_index + 1} / ${widget.pages.length}'),
+        )),
+      ]),
+      body: PageView.builder(
+        controller: _controller,
+        itemCount: widget.pages.length,
+        onPageChanged: (value) => setState(() => _index = value),
+        itemBuilder: (context, index) => InteractiveViewer(
+          minScale: 0.8, maxScale: 4,
+          child: Center(child: Image.network(
+            widget.pages[index],
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, progress) => progress == null
+                ? child
+                : const Center(child: CircularProgressIndicator()),
+            errorBuilder: (context, error, stack) => const Center(
+              child: Text('تعذر تحميل صفحة الفصل من المصدر'),
+            ),
+          )),
+        ),
+      ),
+    ),
+  );
 }
