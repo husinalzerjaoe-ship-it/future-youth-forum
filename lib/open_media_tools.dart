@@ -131,6 +131,7 @@ class OpenMediaToolsPage extends StatefulWidget {
 class _OpenMediaToolsPageState extends State<OpenMediaToolsPage> {
   static const _storageKey = 'open_media_tools_library_v1';
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   final List<OpenMediaEntry> _entries = [];
   String _filter = 'الكل';
   bool _busy = false;
@@ -144,6 +145,7 @@ class _OpenMediaToolsPageState extends State<OpenMediaToolsPage> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -379,12 +381,23 @@ class _OpenMediaToolsPageState extends State<OpenMediaToolsPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _chooseCategory() async {
+    final categories = _entries.map((e) => e.category).toSet().toList()..sort();
+    if (categories.isEmpty) { _message('لا توجد تصنيفات بعد'); return; }
+    final selected = await showDialog<String>(context: context, builder: (c) => AlertDialog(
+      title: const Text('اختر التصنيف'),
+      content: SizedBox(width: double.maxFinite, child: ListView(shrinkWrap: true, children: categories.map((v) => ListTile(title: Text(v), onTap: () => Navigator.pop(c, v))).toList())),
+    ));
+    if (selected != null && mounted) setState(() => _filter = selected);
+  }
+
   List<OpenMediaEntry> get _visible {
     final q = _search.text.trim().toLowerCase();
     return _entries.where((e) {
       final mode = _filter == 'المفضلة' ? e.favorite :
           _filter == 'للمشاهدة لاحقاً' ? e.watchLater :
-          _filter == 'آخر ما شاهدت' ? e.lastOpened > 0 : true;
+          _filter == 'آخر ما شاهدت' ? e.lastOpened > 0 :
+          _filter == 'الكل' ? true : e.category == _filter;
       return mode && (q.isEmpty || e.title.toLowerCase().contains(q) ||
           e.url.toLowerCase().contains(q) || e.category.toLowerCase().contains(q));
     }).toList()..sort((a, b) => b.lastOpened.compareTo(a.lastOpened));
@@ -432,12 +445,13 @@ class _OpenMediaToolsPageState extends State<OpenMediaToolsPage> {
           _tool('المفضلة', Icons.favorite, () => setState(() => _filter = 'المفضلة'), color: Colors.pinkAccent),
           _tool('شاهد لاحقاً', Icons.watch_later, () => setState(() => _filter = 'للمشاهدة لاحقاً')),
           _tool('سجل المشاهدة', Icons.history, () => setState(() => _filter = 'آخر ما شاهدت')),
-          _tool('تنظيم حسب التصنيف', Icons.category, () => setState(() => _filter = 'الكل')),
-          _tool('بحث داخل المكتبة', Icons.search, () => FocusScope.of(context).requestFocus(FocusNode())),
+          _tool('تنظيم حسب التصنيف', Icons.category, _chooseCategory),
+          _tool('بحث داخل المكتبة', Icons.search, () => _searchFocus.requestFocus()),
         ]),
         const SizedBox(height: 16),
         TextField(
           controller: _search,
+          focusNode: _searchFocus,
           onChanged: (_) => setState(() {}),
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
