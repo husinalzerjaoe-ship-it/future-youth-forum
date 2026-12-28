@@ -1053,7 +1053,11 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         final shared=snapshot.docs.map((d)=>RepositorySource.fromMap(d.data())).toList();
         final next=<RepositorySource>[
           ...builtIns,
-          ...shared.where((source)=>!builtIns.any((builtin)=>builtin.url==source.url)),
+          // The movie catalogue intentionally stays on the single primary
+          // Arabian Addons source; old shared movie sources are not loaded
+          // into the grid. Manga repositories remain user-extensible.
+          if(widget.kind==RepositoryKind.manga)
+            ...shared.where((source)=>!builtIns.any((builtin)=>builtin.url==source.url)),
         ]..sort((a,b)=>a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         final previousIds=sources.map((s)=>s.id).toSet();
         if(mounted)setState(()=>sources=next);
@@ -1252,9 +1256,11 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       textDirection:TextDirection.rtl,
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
-          IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
+          if(widget.kind==RepositoryKind.manga)
+            IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
           IconButton(tooltip:'إدارة كل المستودعات',onPressed:_showRepositoryManagement,icon:const Icon(Icons.settings_suggest_outlined)),
-          if(widget.kind==RepositoryKind.movies)IconButton(tooltip:'فحص مصادر المكتبة المفتوحة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add)),
+          if(widget.kind==RepositoryKind.manga)
+            IconButton(tooltip:'فحص مصادر المكتبة المفتوحة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add)),
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
           IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
         ]),
