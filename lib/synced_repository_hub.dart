@@ -370,6 +370,58 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     }
   }
 
+  void _showChapters(Map<String, dynamic> item) {
+    final chapters = (item['chapters'] is List ? item['chapters'] as List : const [])
+        .whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList();
+    if (chapters.isEmpty) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.72,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text('الحلقات والفصول • ${chapters.length}',
+                    style: Theme.of(sheetContext).textTheme.titleLarge),
+              ),
+              Expanded(child: ListView.builder(
+                itemCount: chapters.length,
+                itemBuilder: (context, index) {
+                  final chapter = chapters[index];
+                  final url = (chapter['url'] ?? '').toString();
+                  final title = (chapter['title'] ?? 'الحلقة ${index + 1}').toString();
+                  return ListTile(
+                    leading: const Icon(Icons.play_circle_outline),
+                    title: Text(title),
+                    subtitle: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      final selected = <String, dynamic>{
+                        ...item,
+                        'title': '${item['title'] ?? ''} • $title',
+                        'streamUrl': url,
+                        'pageUrl': url,
+                      };
+                      if (_validMedia(url)) {
+                        _startRoom(selected);
+                      } else {
+                        _openPage(selected);
+                      }
+                    },
+                  );
+                },
+              )),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openPage(Map<String, dynamic> item) {
     final pageUrl = (item['pageUrl'] ?? '').toString();
     if (!_validMedia(pageUrl)) {
@@ -416,8 +468,17 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                 return Card(child: ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.movie_outlined)),
                   title: Text((item['title'] ?? '').toString()),
-                  subtitle: Text((item['description'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    '${(item['description'] ?? '').toString()}'
+                    '${(item['chapters'] is List && (item['chapters'] as List).isNotEmpty) ? ' • ${(item['chapters'] as List).length} حلقة/فصل' : ''}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
                   trailing: Wrap(spacing: 2, children: [
+                    if (item['chapters'] is List && (item['chapters'] as List).isNotEmpty)
+                      IconButton(
+                        tooltip: 'عرض الحلقات والفصول',
+                        icon: const Icon(Icons.list_alt),
+                        onPressed: () => _showChapters(item),
+                      ),
                     if ((item['pageUrl'] ?? '').toString().isNotEmpty)
                       IconButton(
                         tooltip: 'فتح صفحة المصدر',
@@ -431,7 +492,9 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                     ),
                   ]),
                   onTap: () {
-                    if (_validMedia((item['streamUrl'] ?? '').toString())) {
+                    if (item['chapters'] is List && (item['chapters'] as List).isNotEmpty) {
+                      _showChapters(item);
+                    } else if (_validMedia((item['streamUrl'] ?? '').toString())) {
                       _startRoom(item);
                     } else {
                       _openPage(item);
