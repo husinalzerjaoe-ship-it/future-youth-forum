@@ -112,6 +112,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
       }
     }
     _peers.clear();
+    _members = {};
     _pendingIce.clear();
     _handledOffers.clear();
     await _local?.dispose();
