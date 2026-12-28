@@ -924,6 +924,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   final List<String> _searchHistory=<String>[];
   String _sortMode='source';
   bool _favoritesOnly=false;
+  bool _watchlistOnly=false;
   Timer? _searchDebounce;
   final Set<String> _refreshingSources=<String>{};
   String _category='الكل';
@@ -1264,8 +1265,10 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
           IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
         ]),
-        floatingActionButton:FloatingActionButton.extended(
-          onPressed:_add,icon:const Icon(Icons.add),label:const Text('إضافة مستودع للجميع')),
+        floatingActionButton:widget.kind==RepositoryKind.manga
+          ? FloatingActionButton.extended(
+              onPressed:_add,icon:const Icon(Icons.add),label:const Text('إضافة مستودع للجميع'))
+          : null,
         body:loading
           ? const Center(child:CircularProgressIndicator())
           : sources.isEmpty
@@ -1293,16 +1296,19 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                   if(widget.kind==RepositoryKind.movies)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Wrap(spacing:6,runSpacing:5,children:categories.map((c)=>ChoiceChip(label:Text(c),selected:_category==c,onSelected:(_)=>setState(()=>_category=c))).toList())),
                   Wrap(spacing:8,runSpacing:6,children:[
                     FilterChip(label:const Text('المفضلة فقط'),selected:_favoritesOnly,onSelected:(v)=>setState(()=>_favoritesOnly=v),avatar:const Icon(Icons.favorite,size:16)),
+                    FilterChip(label:const Text('شاهد لاحقاً'),selected:_watchlistOnly,onSelected:(v)=>setState(()=>_watchlistOnly=v),avatar:const Icon(Icons.bookmark_add_outlined,size:16)),
                     ChoiceChip(label:const Text('ترتيب المستودعات'),selected:_sortMode=='source',onSelected:(_)=>setState(()=>_sortMode='source')),
                     ChoiceChip(label:const Text('الأعلى تقييماً'),selected:_sortMode=='rating',onSelected:(_)=>setState(()=>_sortMode='rating')),
                     ChoiceChip(label:const Text('أبجدياً'),selected:_sortMode=='alpha',onSelected:(_)=>setState(()=>_sortMode='alpha')),
+                    if(_favoritesOnly||_watchlistOnly||_category!='الكل'||_query.isNotEmpty)
+                      ActionChip(avatar:const Icon(Icons.filter_alt_off,size:16),label:const Text('مسح الفلاتر'),onPressed:()=>setState(()=>{_favoritesOnly=false;_watchlistOnly=false;_category='الكل';_query='';_search.clear();})),
                   ]),
                   if(errors.containsKey('shared'))Padding(
                     padding:const EdgeInsets.all(8),child:Text(errors['shared']!,style:const TextStyle(color:Colors.orangeAccent))),
                   ...filteredSources.map((source){
                     final list=items[source.id]??const <RepoItem>[];
                     final visible=(_visibleCounts[source.id]??20).clamp(0,list.length);
-                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&_repoCategoryMatches(e,_category)&&(!_favoritesOnly||_favorites.contains(_itemKey(e)))).toList();
+                    final queryItems=list.where((e)=>!_hiddenItems.contains(_itemKey(e))&&_repoMatches(e,query)&&_repoCategoryMatches(e,_category)&&(!_favoritesOnly||_favorites.contains(_itemKey(e)))&&(!_watchlistOnly||_watchlist.contains(_itemKey(e)))).toList();
                     if(_sortMode=='rating')queryItems.sort((a,b)=>(_ratings[_itemKey(b)]??0).compareTo(_ratings[_itemKey(a)]??0));
                     if(_sortMode=='alpha')queryItems.sort((a,b)=>a.title.toLowerCase().compareTo(b.title.toLowerCase()));
                     final displayItems=queryItems.take(visible).toList(growable:false);
