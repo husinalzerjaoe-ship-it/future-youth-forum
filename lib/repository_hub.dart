@@ -201,17 +201,8 @@ class RepositoryStore {
 
   /// Public starter catalogs are available in guest mode. CloudStream entries
   /// expose repository metadata only; .cs3 execution requires a real runtime.
-  static List<RepositorySource> builtInSources(RepositoryKind kind) {
-    if(kind==RepositoryKind.manga) return const <RepositorySource>[
-      RepositorySource(id:'builtin_mangadex',name:'MangaDex — كتالوج مانجا عالمي',url:'https://api.mangadex.org/manga',kind:RepositoryKind.manga),
-    ];
-    // Keep one primary movie catalogue to avoid duplicate/competing source
-    // grids. Additional repositories remain available through explicit user
-    // management rather than being silently preloaded as built-ins.
-    return const <RepositorySource>[
-      RepositorySource(id:'builtin_arabian_addons',name:'Arabian Addons — Stremio',url:'https://arabian.yamado.workers.dev/manifest.json',kind:RepositoryKind.movies),
-    ];
-  }
+  static List<RepositorySource> builtInSources(RepositoryKind kind) =>
+      const <RepositorySource>[];
   static CollectionReference<Map<String,dynamic>> get _shared =>
       FirebaseFirestore.instance.collection('repositorySources');
 
@@ -1138,41 +1129,16 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   }
 
   Future<void> _load() async {
-    try{
-      final builtIns=RepositoryStore.builtInSources(widget.kind);
-      // Starter catalogs work without account creation or Firestore.
-      if(FirebaseAuth.instance.currentUser==null){
-        if(mounted)setState(()=>sources=builtIns);
-        if(mounted)setState(()=>loading=false);
-        _refreshSources(builtIns);
-        return;
-      }
-      await RepositoryStore.migrateLegacyIfNeeded();
-      await _sourceSub?.cancel();
-      _sourceSub=RepositoryStore.watch(widget.kind).listen((snapshot){
-        final shared=snapshot.docs.map((d)=>RepositorySource.fromMap(d.data())).toList();
-        final next=<RepositorySource>[
-          ...builtIns,
-          // The movie catalogue intentionally stays on the single primary
-          // Arabian Addons source; old shared movie sources are not loaded
-          // into the grid. Manga repositories remain user-extensible.
-          if(widget.kind==RepositoryKind.manga)
-            ...shared.where((source)=>!builtIns.any((builtin)=>builtin.url==source.url)),
-        ]..sort((a,b)=>a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-        final previousIds=sources.map((s)=>s.id).toSet();
-        if(mounted)setState(()=>sources=next);
-        if(loading&&mounted)setState(()=>loading=false);
-        final pending=next.where((source)=>!previousIds.contains(source.id)||!items.containsKey(source.id)).toList();
-        _refreshSources(pending);
-        final current=next.map((s)=>s.id).toSet();
-        items.removeWhere((id,_)=>!current.contains(id));
-        errors.removeWhere((id,_)=>!current.contains(id));
-      },onError:(Object error){
-        if(mounted)setState(()=>errors['shared']='تعذر تحميل المستودعات المشتركة: $error');
-      });
-    }catch(error){
-      if(mounted)setState((){loading=false;errors['shared']='تعذر الاتصال بالمستودعات المشتركة: $error';});
-    }
+    // Repository feeds are intentionally disabled: do not load built-in,
+    // legacy-local, or shared Firestore repositories into either catalogue.
+    await _sourceSub?.cancel();
+    if(!mounted)return;
+    setState((){
+      sources=[];
+      items.clear();
+      errors.clear();
+      loading=false;
+    });
   }
 
   Future<void> _add() async {
@@ -1356,19 +1322,9 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       textDirection:TextDirection.rtl,
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
-          IconButton(tooltip:'اختيار عمل عشوائي',onPressed:_surpriseMe,icon:const Icon(Icons.casino_outlined)),
-          if(widget.kind==RepositoryKind.manga)
-            IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
-          IconButton(tooltip:'إدارة كل المستودعات',onPressed:_showRepositoryManagement,icon:const Icon(Icons.settings_suggest_outlined)),
-          if(widget.kind==RepositoryKind.manga)
-            IconButton(tooltip:'فحص مصادر المكتبة المفتوحة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add)),
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
-          IconButton(onPressed:()=>sources.forEach(_refresh),icon:const Icon(Icons.refresh)),
         ]),
-        floatingActionButton:widget.kind==RepositoryKind.manga
-          ? FloatingActionButton.extended(
-              onPressed:_add,icon:const Icon(Icons.add),label:const Text('إضافة مستودع للجميع'))
-          : null,
+        floatingActionButton:null,
         body:loading
           ? const Center(child:CircularProgressIndicator())
           : sources.isEmpty
