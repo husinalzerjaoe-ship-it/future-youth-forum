@@ -6,9 +6,12 @@ import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'vlc_media_engine.dart';
+import 'media_kit_player.dart';
 
 /// URL classification shared by the cinema UI and tests.
 enum MediaLinkKind { direct, webPage, invalid }
+
+enum _UniversalPlayerEngine { automatic, app, web, vlc, mediaKit, external }
 
 class UniversalMediaLink {
   static const _directExtensions = <String>{
@@ -93,6 +96,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
   double _speed = 1;
   List<MapEntry<String, Uri>> _qualities = <MapEntry<String, Uri>>[];
   String _qualityLabel = 'تلقائي';
+  _UniversalPlayerEngine _selectedEngine = _UniversalPlayerEngine.automatic;
 
   @override
   void initState() {
@@ -159,7 +163,10 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       _error = null;
       _web = null;
     });
-    _webMode = widget.forceWeb || await _detectKind(uri) == MediaLinkKind.webPage;
+    _webMode = widget.forceWeb ||
+        _selectedEngine == _UniversalPlayerEngine.web ||
+        (_selectedEngine == _UniversalPlayerEngine.automatic &&
+            await _detectKind(uri) == MediaLinkKind.webPage);
     if (!mounted) return;
     if (_webMode) {
       _openWeb(uri);
@@ -271,7 +278,10 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
 
   Future<void> _openVlcEngine() async {
     final uri = UniversalMediaLink.parse(_url.text);
-    if (uri == null || UniversalMediaLink.classify(uri.toString()) != MediaLinkKind.direct) return;
+    if (uri == null || UniversalMediaLink.classify(uri.toString()) != MediaLinkKind.direct) {
+      _showEngineMessage('محرك VLC يحتاج رابط بث مباشر أو ملف فيديو.');
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => VlcMediaEnginePage(
         url: uri.toString(),
@@ -280,6 +290,42 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
         userAgent: _userAgent.text.trim(),
       ),
     ));
+  }
+
+  Future<void> _openMediaKitEngine() async {
+    final uri = UniversalMediaLink.parse(_url.text);
+    if (uri == null || UniversalMediaLink.classify(uri.toString()) != MediaLinkKind.direct) {
+      _showEngineMessage('محرك MediaKit يحتاج رابط بث مباشر أو ملف فيديو.');
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MediaKitPlayerPage(
+        url: uri.toString(),
+        title: widget.title,
+        headers: _headers,
+      ),
+    ));
+  }
+
+  void _showEngineMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _chooseEngine(_UniversalPlayerEngine engine) async {
+    if (engine == _UniversalPlayerEngine.vlc) {
+      await _openVlcEngine();
+      return;
+    }
+    if (engine == _UniversalPlayerEngine.mediaKit) {
+      await _openMediaKitEngine();
+      return;
+    }
+    if (engine == _UniversalPlayerEngine.external) {
+      await _openExternal();
+      return;
+    }
+    setState(() => _selectedEngine = engine);
+    await _play();
   }
 
   @override
@@ -294,16 +340,61 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
                 onPressed: () => setState(() => _showAdvanced = !_showAdvanced),
                 icon: const Icon(Icons.tune),
               ),
-              if (widget.allowAlternateEngine)
-                IconButton(
-                  tooltip: 'التجربة بمحرك VLC البديل',
-                  onPressed: _openVlcEngine,
-                  icon: const Icon(Icons.video_settings_outlined),
-                ),
-              IconButton(
-                tooltip: 'فتح خارج التطبيق',
-                onPressed: _openExternal,
-                icon: const Icon(Icons.open_in_new),
+              PopupMenuButton<_UniversalPlayerEngine>(
+                tooltip: 'اختيار مشغّل الفيديو',
+                icon: const Icon(Icons.video_settings_outlined),
+                onSelected: _chooseEngine,
+                itemBuilder: (_) => <PopupMenuEntry<_UniversalPlayerEngine>>[
+                  const PopupMenuItem(
+                    value: _UniversalPlayerEngine.automatic,
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.auto_awesome),
+                      title: Text('تلقائي (الأنسب للرابط)'),
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: _UniversalPlayerEngine.app,
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.smart_display),
+                      title: Text('مشغّل التطبيق'),
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: _UniversalPlayerEngine.web,
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.web),
+                      title: Text('مشغّل صفحة السيرفر'),
+                    ),
+                  ),
+                  if (widget.allowAlternateEngine)
+                    const PopupMenuItem(
+                      value: _UniversalPlayerEngine.vlc,
+                      child: ListTile(
+                        dense: true,
+                        leading: Icon(Icons.video_library),
+                        title: Text('VLC'),
+                      ),
+                    ),
+                  const PopupMenuItem(
+                    value: _UniversalPlayerEngine.mediaKit,
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.movie_filter_outlined),
+                      title: Text('MediaKit (محرك إضافي)'),
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: _UniversalPlayerEngine.external,
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.open_in_new),
+                      title: Text('مشغّل خارجي'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
