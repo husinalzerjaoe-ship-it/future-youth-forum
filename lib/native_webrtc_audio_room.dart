@@ -4,10 +4,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-/// Independent audio-only WebRTC room. Firestore is used only for SDP/ICE
-/// signaling; media itself is peer-to-peer. The host is the mesh relay point.
+/// Audio-only peer mesh. Firestore carries signaling only; audio travels over
+/// WebRTC. For N participants every pair negotiates one connection.
 class NativeWebRtcAudioRoomPage extends StatefulWidget {
-  const NativeWebRtcAudioRoomPage({super.key, required this.roomId, this.collectionName = 'syncedRepositoryRooms'});
+  const NativeWebRtcAudioRoomPage({
+    super.key,
+    required this.roomId,
+    this.collectionName = 'syncedRepositoryRooms',
+  });
   final String roomId;
   final String collectionName;
   @override
@@ -18,17 +22,20 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
   final _db = FirebaseFirestore.instance;
   final Map<String, RTCPeerConnection> _peers = {};
   final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>> _iceSubs = {};
-  final Set<String> _handled = {};
+  final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>> _callSubs = {};
+  final Map<String, List<RTCIceCandidate>> _pendingIce = {};
+  final Set<String> _handledOffers = {};
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _membersSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _callsSub;
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _ownCallSub;
   MediaStream? _local;
-  bool _host = false, _muted = false, _speakerOn = true, _starting = true;
+  Set<String> _members = {};
+  bool _muted = false, _speakerOn = true, _starting = true, _leaving = false;
   String? _error;
-  String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
-  DocumentReference<Map<String, dynamic>> get _room =>
-      _db.collection(widget.collectionName).doc(widget.roomId);
-  CollectionReference<Map<String, dynamic>> get _calls => _room.collection('voiceCalls');
 
+  String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
+  DocumentReference<Map<String, dynamic>> get _room => _db.collection(widget.collectionName).doc(widget.roomId);
+  CollectionReference<Map<String, dynamic>> get _calls => _room.collection('voiceCalls');
+  bool get _legacy => widget.collectionName == 'watchRooms';
   Map<String, dynamic> get _configuration => {
     'iceServers': [
       {'urls': 'stun:stun.l.google.com:19302'},
@@ -37,6 +44,11 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     'sdpSemantics': 'unified-plan',
   };
 
+  String _callId(String a, String b) {
+    final ids = [a, b]..sort();
+    return '${ids[0]}__${ids[1]}';
+  }
+
   @override
   void initState() { super.initState(); _start(); }
 
@@ -44,15 +56,11 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     try {
       if (_uid.isEmpty) throw Exception('سجّل الدخول أولاً.');
       final room = await _room.get();
-      if (!room.exists || room.data()?['active'] != true) {
-        throw Exception('الغرفة غير موجودة أو مغلقة.');
-      }
-      _host = room.data()?['hostUid'] == _uid;
-      final member = widget.collectionName == 'watchRooms'
+      if (!room.exists || room.data()?['active'] != true) throw Exception('الغرفة غير موجودة أو مغلقة.');
+      final member = _legacy
           ? await _room.collection('participants').doc(_uid).get()
           : await _room.collection('members').doc(_uid).get();
-      if (!member.exists ||
-          (widget.collectionName != 'watchRooms' && member.data()?['active'] != true)) {
+      if (!member.exists || (!_legacy && member.data()?['active'] != true)) {
         throw Exception('يجب دخول غرفة المشاهدة أولاً.');
       }
       _local = await navigator.mediaDevices.getUserMedia({
@@ -60,93 +68,110 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         'video': false,
       });
       await Helper.setSpeakerphoneOn(true);
-      if (_host) {
-        _callsSub = _calls.snapshots().listen(_onCalls, onError: _showError);
-      } else {
-        await _createHostCall();
-      }
+      _membersSub = (_legacy
+          ? _room.collection('participants').snapshots()
+          : _room.collection('members').where('active', isEqualTo: true).snapshots())
+          .listen(_onMembers, onError: _showError);
+      _callsSub = _calls.snapshots().listen(_onCalls, onError: _showError);
       if (mounted) setState(() => _starting = false);
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _starting = false; });
     }
   }
 
-  Future<RTCPeerConnection> _newPeer(String peerUid, {required bool caller}) async {
+  Future<RTCPeerConnection> _newPeer(String peerUid) async {
     final pc = await createPeerConnection(_configuration);
-    for (final track in _local?.getTracks() ?? <MediaStreamTrack>[]) {
+    for (final track in _local?.getAudioTracks() ?? <MediaStreamTrack>[]) {
       await pc.addTrack(track, _local!);
     }
     pc.onIceCandidate = (candidate) async {
       if (candidate.candidate == null) return;
-      final side = caller ? 'callerCandidates' : 'calleeCandidates';
+      final caller = _uid.compareTo(peerUid) < 0 ? _uid : peerUid;
+      final callee = caller == _uid ? peerUid : _uid;
+      final side = _uid == caller ? 'callerCandidates' : 'calleeCandidates';
       try {
-        await _calls.doc(peerUid).collection(side).add({
+        await _calls.doc(_callId(caller, callee)).collection(side).add({
           'candidate': candidate.candidate,
           'sdpMid': candidate.sdpMid,
           'sdpMLineIndex': candidate.sdpMLineIndex,
           'createdAt': FieldValue.serverTimestamp(),
         });
-      } catch (_) {}
+      } catch (e) { _showError(e); }
     };
-    pc.onConnectionState = (state) {
-      if (mounted) setState(() {});
-    };
+    pc.onConnectionState = (_) { if (mounted) setState(() {}); };
     _peers[peerUid] = pc;
     return pc;
   }
 
-  Future<void> _createHostCall() async {
-    final ref = _calls.doc(_uid);
-    final pc = await _newPeer(_uid, caller: true);
-    final offer = await pc.createOffer({'offerToReceiveAudio': true, 'offerToReceiveVideo': false});
-    await pc.setLocalDescription(offer);
-    await ref.set({
-      'callerUid': _uid,
-      'offer': {'type': offer.type, 'sdp': offer.sdp},
-      'status': 'offered',
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    _ownCallSub = ref.snapshots().listen((snap) async {
-      final data = snap.data();
-      final answer = data?['answer'];
-      if (answer is Map && answer['sdp'] is String &&
-          (await pc.getRemoteDescription()) == null) {
-        await pc.setRemoteDescription(RTCSessionDescription(
-          answer['sdp'] as String, answer['type']?.toString() ?? 'answer'));
+  Future<void> _onMembers(QuerySnapshot<Map<String, dynamic>> snapshot) async {
+    final next = snapshot.docs.map((d) => d.id).where((id) => id != _uid).toSet();
+    final departed = _members.difference(next);
+    for (final peer in departed) {
+      await _closePeer(peer, removeSignal: true);
+    }
+    _members = next;
+    for (final peer in next) {
+      // Deterministic offerer prevents two devices negotiating the same pair.
+      if (_uid.compareTo(peer) < 0 && !_peers.containsKey(peer)) {
+        await _createOffer(peer);
       }
-    }, onError: _showError);
-    _iceSubs[_uid] = ref.collection('calleeCandidates').snapshots().listen((snap) async {
-      for (final change in snap.docChanges.where((c) => c.type == DocumentChangeType.added)) {
-        final d = change.doc.data();
-        try {
-          await pc.addCandidate(RTCIceCandidate(
-            d['candidate']?.toString(), d['sdpMid']?.toString(),
-            (d['sdpMLineIndex'] as num?)?.toInt()));
-        } catch (_) {}
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _createOffer(String peerUid) async {
+    final ref = _calls.doc(_callId(_uid, peerUid));
+    try {
+      final existing = await ref.get();
+      if (existing.exists) {
+        final data = existing.data() ?? {};
+        if (data['callerUid'] != _uid || data['calleeUid'] != peerUid) return;
+        await ref.delete();
       }
-    });
+      final pc = await _newPeer(peerUid);
+      final offer = await pc.createOffer({'offerToReceiveAudio': true, 'offerToReceiveVideo': false});
+      await pc.setLocalDescription(offer);
+      await ref.set({
+        'callerUid': _uid,
+        'calleeUid': peerUid,
+        'offer': {'type': offer.type, 'sdp': offer.sdp},
+        'status': 'offered',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      _callSubs[peerUid] = ref.snapshots().listen((snap) async {
+        final answer = snap.data()?['answer'];
+        if (answer is Map && answer['sdp'] is String && await pc.getRemoteDescription() == null) {
+          await pc.setRemoteDescription(RTCSessionDescription(
+            answer['sdp'] as String, answer['type']?.toString() ?? 'answer'));
+          await _flushIce(peerUid, pc);
+        }
+      }, onError: _showError);
+      _listenIce(peerUid, ref, pc, 'calleeCandidates');
+    } catch (e) {
+      await _closePeer(peerUid, removeSignal: false);
+      _showError(e);
+    }
   }
 
   Future<void> _onCalls(QuerySnapshot<Map<String, dynamic>> snapshot) async {
     for (final change in snapshot.docChanges) {
-      final uid = change.doc.id;
+      final data = change.doc.data();
+      final caller = data['callerUid']?.toString() ?? '';
+      final callee = data['calleeUid']?.toString() ?? '';
+      if (caller.isEmpty || callee != _uid || caller == _uid) continue;
+      final peer = caller;
       if (change.type == DocumentChangeType.removed) {
-        final departed = _peers.remove(uid);
-        await departed?.close();
-        await _iceSubs.remove(uid)?.cancel();
-        await _iceSubs.remove('callee-$uid')?.cancel();
-        if (mounted) setState(() {});
+        await _closePeer(peer, removeSignal: false);
         continue;
       }
-      if (uid == _uid || _handled.contains(uid)) continue;
-      final data = change.doc.data();
       final offer = data['offer'];
-      if (offer is! Map || offer['sdp'] is! String) continue;
-      _handled.add(uid);
+      if (offer is! Map || offer['sdp'] is! String || _handledOffers.contains(peer)) continue;
+      _handledOffers.add(peer);
       try {
-        final pc = await _newPeer(uid, caller: false);
+        final pc = await _newPeer(peer);
         await pc.setRemoteDescription(RTCSessionDescription(
           offer['sdp'] as String, offer['type']?.toString() ?? 'offer'));
+        await _flushIce(peer, pc);
         final answer = await pc.createAnswer({'offerToReceiveAudio': true, 'offerToReceiveVideo': false});
         await pc.setLocalDescription(answer);
         await change.doc.reference.update({
@@ -154,18 +179,53 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
           'status': 'connected',
           'answeredAt': FieldValue.serverTimestamp(),
         });
-        _iceSubs[uid] = change.doc.reference.collection('callerCandidates').snapshots().listen((snap) async {
-          for (final c in snap.docChanges.where((x) => x.type == DocumentChangeType.added)) {
-            final d = c.doc.data();
-            try { await pc.addCandidate(RTCIceCandidate(d['candidate']?.toString(), d['sdpMid']?.toString(), (d['sdpMLineIndex'] as num?)?.toInt())); } catch (_) {}
-          }
-        });
+        _listenIce(peer, change.doc.reference, pc, 'callerCandidates');
       } catch (e) {
-        _handled.remove(uid);
+        _handledOffers.remove(peer);
         _showError(e);
       }
     }
     if (mounted) setState(() {});
+  }
+
+  void _listenIce(String peer, DocumentReference<Map<String, dynamic>> ref,
+      RTCPeerConnection pc, String collection) {
+    final key = '$peer:$collection';
+    _iceSubs[key]?.cancel();
+    _iceSubs[key] = ref.collection(collection).snapshots().listen((snap) async {
+      for (final change in snap.docChanges.where((c) => c.type == DocumentChangeType.added)) {
+        final d = change.doc.data();
+        final candidate = RTCIceCandidate(
+          d['candidate']?.toString(), d['sdpMid']?.toString(),
+          (d['sdpMLineIndex'] as num?)?.toInt());
+        if (await pc.getRemoteDescription() == null) {
+          (_pendingIce[peer] ??= []).add(candidate);
+        } else {
+          try { await pc.addCandidate(candidate); } catch (_) {}
+        }
+      }
+    }, onError: _showError);
+  }
+
+  Future<void> _flushIce(String peer, RTCPeerConnection pc) async {
+    final queued = _pendingIce.remove(peer) ?? [];
+    for (final candidate in queued) {
+      try { await pc.addCandidate(candidate); } catch (_) {}
+    }
+  }
+
+  Future<void> _closePeer(String peer, {required bool removeSignal}) async {
+    await _callSubs.remove(peer)?.cancel();
+    for (final key in ['$peer:callerCandidates', '$peer:calleeCandidates']) {
+      await _iceSubs.remove(key)?.cancel();
+    }
+    await _peers.remove(peer)?.close();
+    _pendingIce.remove(peer);
+    _handledOffers.remove(peer);
+    if (removeSignal) {
+      final ref = _calls.doc(_callId(_uid, peer));
+      try { await ref.delete(); } catch (_) {}
+    }
   }
 
   void _showError(Object e) {
@@ -187,22 +247,22 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
   }
 
   Future<void> _leave() async {
-    try {
-      await _ownCallSub?.cancel();
-      await _callsSub?.cancel();
-      for (final sub in _iceSubs.values) { await sub.cancel(); }
-      for (final pc in _peers.values) { await pc.close(); }
-      _peers.clear();
-      await _local?.dispose();
-      _local = null;
-      if (!_host && _uid.isNotEmpty) await _calls.doc(_uid).delete();
-    } catch (_) {}
+    if (_leaving) return;
+    _leaving = true;
+    await _membersSub?.cancel();
+    await _callsSub?.cancel();
+    for (final peer in _peers.keys.toList()) {
+      await _closePeer(peer, removeSignal: true);
+    }
+    await _local?.dispose();
+    _local = null;
   }
 
   @override
   void dispose() {
-    _ownCallSub?.cancel();
+    _membersSub?.cancel();
     _callsSub?.cancel();
+    for (final sub in _callSubs.values) { sub.cancel(); }
     for (final sub in _iceSubs.values) { sub.cancel(); }
     for (final pc in _peers.values) { pc.close(); }
     _local?.dispose();
@@ -229,21 +289,17 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
             : Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.graphic_eq, size: 64),
                 const SizedBox(height: 12),
-                Text(_host ? 'أنت مضيف الاتصال الصوتي' : 'متصل بغرفة الصوت', style: Theme.of(context).textTheme.titleLarge),
+                Text('اتصال صوتي جماعي مستقل', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 8),
-                Text('اتصالات نشطة: ${_peers.values.where((p) => p.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected).length}'),
+                Text('أعضاء الغرفة: ${_members.length + 1} • اتصالات نشطة: ${_peers.values.where((p) => p.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected).length}'),
                 const SizedBox(height: 20),
                 Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
-                  FilledButton.icon(
-                    onPressed: _toggleMute,
+                  FilledButton.icon(onPressed: _toggleMute,
                     icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                    label: Text(_muted ? 'تشغيل المايك' : 'كتم المايك'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _toggleSpeaker,
+                    label: Text(_muted ? 'تشغيل المايك' : 'كتم المايك')),
+                  OutlinedButton.icon(onPressed: _toggleSpeaker,
                     icon: Icon(_speakerOn ? Icons.volume_up : Icons.hearing_disabled),
-                    label: Text(_speakerOn ? 'السماعة الخارجية' : 'سماعة الهاتف'),
-                  ),
+                    label: Text(_speakerOn ? 'السماعة الخارجية' : 'سماعة الهاتف')),
                 ]),
               ]),
       )),
