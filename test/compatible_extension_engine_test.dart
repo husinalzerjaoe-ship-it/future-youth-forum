@@ -156,6 +156,37 @@ void main() {
       expect(headers.containsKey('X-Bad'), isFalse);
     });
 
+    test('normalizes Stremio direct, external and YouTube stream targets', () {
+      expect(StremioStreamTarget.url({
+        'url': 'https://cdn.example/video.m3u8',
+      }), 'https://cdn.example/video.m3u8');
+      expect(StremioStreamTarget.url({
+        'externalUrl': 'https://cdn.example/watch/1',
+      }), 'https://cdn.example/watch/1');
+      expect(StremioStreamTarget.url({
+        'ytId': 'dQw4w9WgXcQ',
+      }), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+      expect(StremioStreamTarget.url({
+        'url': 'javascript:alert(1)',
+        'infoHash': '0123456789abcdef',
+      }), isEmpty);
+    });
+
+    test('labels Stremio stream quality and keeps torrent-only entries distinct', () {
+      expect(StremioStreamTarget.quality({
+        'name': 'Server 1080p',
+      }), '1080p');
+      expect(StremioStreamTarget.getIsTorrent({
+        'infoHash': '0123456789abcdef',
+      }), isTrue);
+      expect(StremioStreamTarget.isPlayable({
+        'infoHash': '0123456789abcdef',
+      }), isFalse);
+      expect(StremioStreamTarget.label({
+        'infoHash': '0123456789abcdef',
+      }), contains('يحتاج محرك تورنت'));
+    });
+
     test('parses Stremio catalog resources in string and object forms', () {
       final addon = StremioAddonManifest.parse({
         'id': 'org.example.addon',
