@@ -845,6 +845,10 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   String _mediaUrl = '';
   String _roomName = '';
   String _hostUid = '';
+  List<MapEntry<String, Uri>> _qualities = [];
+  String _qualityLabel = 'تلقائي';
+  List<_RoomSubtitleCue> _subtitleCues = [];
+  String _subtitleLabel = '';
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
   DocumentReference<Map<String, dynamic>> get _room =>
       _db.collection('syncedRepositoryRooms').doc(widget.roomId);
@@ -870,6 +874,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       }, SetOptions(merge: true));
       _player = VideoPlayerController.networkUrl(Uri.parse(_mediaUrl));
       await _player!.initialize();
+      _qualities = await _fetchRoomQualities(Uri.parse(_mediaUrl));
       _player!.addListener(_onLocalPlayerChanged);
       _roomSub = _room.snapshots().listen(_applyRoomState);
       _memberSub = _room.collection('members').where('active', isEqualTo: true).snapshots().listen((_) {
@@ -893,6 +898,149 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
     if (mounted) setState(() {});
   }
 
+  Future<List<MapEntry<String, Uri>>> _fetchRoomQualities(Uri master) async {
+    if (!master.path.toLowerCase().endsWith('.m3u8')) return [];
+    try {
+      final response = await http.get(master, headers: const {'Accept': '*/*'})
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode < 200 || response.statusCode >= 300) return [];
+      final lines = response.body.split(RegExp(r'\\r?\\n'));
+      final result = <MapEntry<String, Uri>>[];
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trim();
+        if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
+        final info = line.substring('#EXT-X-STREAM-INF:'.length);
+        final next = lines.skip(i + 1).map((v) => v.trim())
+            .firstWhere((v) => v.isNotEmpty && !v.startsWith('#'), orElse: () => '');
+        if (next.isEmpty) continue;
+        final height = RegExp(r'RESOLUTION=\\d+x(\\d+)', caseSensitive: false).firstMatch(info)?.group(1);
+        final bandwidth = RegExp(r'BANDWIDTH=(\\d+)', caseSensitive: false).firstMatch(info)?.group(1);
+        final label = height != null ? '${height}p' :
+            bandwidth != null ? '${(int.parse(bandwidth) / 1000).round()} kbps' : 'جودة متاحة';
+        result.add(MapEntry(label, master.resolve(next)));
+      }
+      return result;
+    } catch (_) { return []; }
+  }
+
+  Future<void> _chooseRoomQuality() async {
+    final master = Uri.tryParse(_mediaUrl);
+    if (master == null || !master.path.toLowerCase().endsWith('.m3u8')) {
+      _notice('اختيار الجودة متاح عندما يكون الرابط HLS بصيغة m3u8');
+      return;
+    }
+    final selected = await showModalBottomSheet<MapEntry<String, Uri>?>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(child: ListView(shrinkWrap: true, children: [
+          const ListTile(title: Text('جودة المشاهدة على جهازك')),
+          ListTile(leading: const Icon(Icons.auto_awesome), title: const Text('تلقائي / الأصلية'),
+            onTap: () => Navigator.pop(sheet, MapEntry('تلقائي', master))),
+          ..._qualities.map((q) => ListTile(
+            leading: const Icon(Icons.hd),
+            title: Text(q.key),
+            onTap: () => Navigator.pop(sheet, q),
+          )),
+        ])),
+      ),
+    );
+    if (selected == null || _player == null) return;
+    final old = _player!;
+    final position = old.value.position;
+    final playing = old.value.isPlaying;
+    final speed = old.value.playbackSpeed;
+    await old.pause();
+    final replacement = VideoPlayerController.networkUrl(selected.value);
+    try {
+      await replacement.initialize().timeout(const Duration(seconds: 40));
+      await replacement.setPlaybackSpeed(speed);
+      await replacement.seekTo(position);
+      if (playing) await replacement.play();
+      old.removeListener(_onLocalPlayerChanged);
+      _player = replacement;
+      replacement.addListener(_onLocalPlayerChanged);
+      _qualityLabel = selected.key;
+      await old.dispose();
+      if (mounted) setState(() {});
+    } catch (e) {
+      await replacement.dispose();
+      if (playing) await old.play();
+      _notice('تعذر تغيير الجودة: $e');
+    }
+  }
+
+  Future<void> _loadRoomSubtitle() async {
+    final input = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (dialog) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إضافة ترجمة خارجية'),
+          content: TextField(
+            controller: input,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: 'رابط SRT أو VTT'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, input.text.trim()), child: const Text('تحميل')),
+          ],
+        ),
+      ),
+    );
+    input.dispose();
+    if (url == null || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasAuthority || !['http', 'https'].contains(uri.scheme)) {
+      _notice('رابط الترجمة غير صالح');
+      return;
+    }
+    try {
+      final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final body = utf8.decode(response.bodyBytes, allowMalformed: true)
+          .replaceFirst('\\uFEFF', '').replaceAll('\\r', '');
+      final cues = <_RoomSubtitleCue>[];
+      final blocks = body.split(RegExp(r'\\n\\s*\\n'));
+      final timePattern = RegExp(r'(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})\\s*-->\\s*(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})');
+      Duration parseTime(Match m, int offset) => Duration(
+        hours: int.parse(m.group(offset)!),
+        minutes: int.parse(m.group(offset + 1)!),
+        seconds: int.parse(m.group(offset + 2)!),
+        milliseconds: int.parse(m.group(offset + 3)!),
+      );
+      for (final block in blocks) {
+        final lines = block.split('\\n');
+        final timeIndex = lines.indexWhere((line) => timePattern.hasMatch(line));
+        if (timeIndex < 0) continue;
+        final match = timePattern.firstMatch(lines[timeIndex])!;
+        final text = lines.skip(timeIndex + 1).join(' ')
+            .replaceAll(RegExp(r'<[^>]*>'), '').replaceAll('\\N', ' ').trim();
+        if (text.isNotEmpty) cues.add(_RoomSubtitleCue(
+          parseTime(match, 1), parseTime(match, 5), text));
+      }
+      if (cues.isEmpty) throw Exception('لم أجد توقيتات ترجمة صالحة داخل الملف');
+      if (!mounted) return;
+      setState(() { _subtitleCues = cues; _subtitleLabel = uri.pathSegments.isEmpty ? 'ترجمة خارجية' : uri.pathSegments.last; });
+      _notice('تم تحميل الترجمة: ${cues.length} سطر');
+    } catch (e) {
+      _notice('تعذر تحميل الترجمة: $e');
+    }
+  }
+
+  String _activeRoomSubtitle() {
+    final position = _player?.value.position ?? Duration.zero;
+    for (final cue in _subtitleCues) {
+      if (position >= cue.start && position <= cue.end) return cue.text;
+    }
+    return '';
+  }
+
   Future<void> _applyRoomState(DocumentSnapshot<Map<String, dynamic>> snapshot) async {
     _lastRoomSnapshot = snapshot;
     final data = snapshot.data();
@@ -907,6 +1055,8 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       }
       final replacement = VideoPlayerController.networkUrl(Uri.parse(_mediaUrl));
       _player = replacement;
+      _qualityLabel = 'تلقائي';
+      _qualities = await _fetchRoomQualities(Uri.parse(_mediaUrl));
       await replacement.initialize();
       replacement.addListener(_onLocalPlayerChanged);
       if (mounted) setState(() {});
@@ -1121,8 +1271,30 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
           if (_host) IconButton(tooltip: 'إنهاء الغرفة', onPressed: _closeRoom, icon: const Icon(Icons.stop_circle_outlined)),
         ]),
         body: ListView(padding: const EdgeInsets.all(12), children: [
-          AspectRatio(aspectRatio: player.value.aspectRatio == 0 ? 16 / 9 : player.value.aspectRatio,
-            child: VideoPlayer(player)),
+          AspectRatio(
+            aspectRatio: player.value.aspectRatio == 0 ? 16 / 9 : player.value.aspectRatio,
+            child: Stack(fit: StackFit.expand, children: [
+              VideoPlayer(player),
+              if (_activeRoomSubtitle().isNotEmpty)
+                Positioned(left: 12, right: 12, bottom: 18,
+                  child: IgnorePointer(child: DecoratedBox(
+                    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.78), borderRadius: BorderRadius.circular(8)),
+                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Text(_activeRoomSubtitle(), textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600))),
+                  )),
+                ),
+            ]),
+          ),
+          Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
+            OutlinedButton.icon(onPressed: _chooseRoomQuality,
+              icon: const Icon(Icons.hd), label: Text(_qualityLabel)),
+            OutlinedButton.icon(onPressed: _loadRoomSubtitle,
+              icon: const Icon(Icons.subtitles), label: Text(_subtitleLabel.isEmpty ? 'إضافة ترجمة' : _subtitleLabel)),
+            if (_subtitleCues.isNotEmpty)
+              TextButton.icon(onPressed: () => setState(() { _subtitleCues = []; _subtitleLabel = ''; }),
+                icon: const Icon(Icons.subtitles_off), label: const Text('إيقاف الترجمة')),
+          ]),
           if (_host)
             Slider(
               min: 0,
@@ -1302,4 +1474,12 @@ class _MangaChapterReaderPageState extends State<_MangaChapterReaderPage> {
       ),
     ),
   );
+}
+
+
+class _RoomSubtitleCue {
+  const _RoomSubtitleCue(this.start, this.end, this.text);
+  final Duration start;
+  final Duration end;
+  final String text;
 }
