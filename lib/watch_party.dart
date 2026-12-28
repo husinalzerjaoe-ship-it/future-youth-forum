@@ -859,7 +859,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       } else if (_mediaKitPlayer != null) {
         final current = _mediaKitPlayer!.state.position;
         final desired = Duration(milliseconds: (target * 1000).round());
-        if ((current - desired).abs() > const Duration(seconds: 1)) {
+        if ((current - desired).inMilliseconds.abs() > 1000) {
           await _mediaKitPlayer!.seek(desired);
         }
         if (data['status'] == 'playing' && !_mediaKitPlayer!.state.playing) {
@@ -1201,8 +1201,14 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   }
 
   Future<void> _seekToPosition(Duration position) async {
-    final duration = _video?.value.duration ?? Duration.zero;
-    final target = position < Duration.zero ? Duration.zero : (position > duration ? duration : position);
+    final duration = _isShaka
+        ? Duration(milliseconds: (_webDuration * 1000).round())
+        : _ijkPlayer?.value.duration ??
+            _mediaKitPlayer?.state.duration ??
+            _video?.value.duration ?? Duration.zero;
+    final nonNegative = position < Duration.zero ? Duration.zero : position;
+    final target = duration > Duration.zero && nonNegative > duration
+        ? duration : nonNegative;
     if (_isShaka && _webReady) {
       await _webCommand('seek', target.inMilliseconds / 1000);
     } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
@@ -1755,7 +1761,7 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
   void _scheduleHide() {
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && (widget.isWeb || widget.ijkPlayer?.state.isPlaying == true || widget.ijkPlayer?.state.isPlaying == true || widget.mediaKitPlayer?.state.playing == true || widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing)) setState(() => _controlsVisible = false);
+      if (mounted && (widget.isWeb || widget.ijkPlayer?.state.isPlaying == true || widget.mediaKitPlayer?.state.playing == true || widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing)) setState(() => _controlsVisible = false);
     });
   }
   void _reveal() { if (!_controlsVisible && mounted) setState(() => _controlsVisible = true); _scheduleHide(); }
