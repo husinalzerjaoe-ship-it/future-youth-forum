@@ -190,7 +190,7 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
             const SizedBox(height: 16),
             const Card(child: Padding(
               padding: EdgeInsets.all(14),
-              child: Text('المزامنة الجديدة مستقلة عن watchRooms؛ والغرف المباشرة وقائمة المحتوى والدردشة والتفاعلات تعمل ضمن مساحة المستودع المتزامن. الصوت يفتح غرفة Jitsi صوت فقط، ويحتاج اتصال الإنترنت والسماح بالمايك.'),
+              child: Text('المزامنة الجديدة مستقلة عن watchRooms؛ والغرف المباشرة وقائمة المحتوى والدردشة والتفاعلات تعمل ضمن مساحة المستودع المتزامن. الصوت الجماعي مستقل عبر WebRTC بين أعضاء الغرفة، ويحتاج السماح بالمايك واتصالاً مستقراً.'),
             )),
           ],
         ),
