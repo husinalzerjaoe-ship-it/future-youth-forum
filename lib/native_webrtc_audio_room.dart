@@ -80,9 +80,15 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         'video': false,
       });
       await Helper.setSpeakerphoneOn(true);
-      _membersSub = (_legacy
-          ? _room.collection('participants').snapshots()
-          : _room.collection('members').where('active', isEqualTo: true).snapshots())
+      // Only people who opened the audio screen join the voice mesh.
+      // Watching the video room alone must never start a microphone call.
+      await _room.collection('voicePresence').doc(_uid).set({
+        'uid': _uid,
+        'active': true,
+        'joinedAt': FieldValue.serverTimestamp(),
+      });
+      _membersSub = _room.collection('voicePresence')
+          .where('active', isEqualTo: true).snapshots()
           .listen(_onMembers, onError: _showError);
       _callsSub = _calls.snapshots().listen(_onCalls, onError: _showError);
       if (mounted) setState(() => _starting = false);
@@ -114,6 +120,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     _peers.clear();
     _members = {};
     _pendingIce.clear();
+    try { await _room.collection('voicePresence').doc(_uid).delete(); } catch (_) {}
     _handledOffers.clear();
     await _local?.dispose();
     _local = null;
