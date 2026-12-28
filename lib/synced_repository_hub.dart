@@ -472,7 +472,22 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   Future<void> _applyRoomState(DocumentSnapshot<Map<String, dynamic>> snapshot) async {
     _lastRoomSnapshot = snapshot;
     final data = snapshot.data();
-    if (data == null || _player == null || !_player!.value.isInitialized) return;
+    if (data == null) return;
+    final nextMediaUrl = (data['mediaUrl'] ?? '').toString();
+    if (nextMediaUrl.isNotEmpty && nextMediaUrl != _mediaUrl) {
+      _mediaUrl = nextMediaUrl;
+      final previous = _player;
+      if (previous != null) {
+        previous.removeListener(_onLocalPlayerChanged);
+        await previous.dispose();
+      }
+      final replacement = VideoPlayerController.networkUrl(Uri.parse(_mediaUrl));
+      _player = replacement;
+      await replacement.initialize();
+      replacement.addListener(_onLocalPlayerChanged);
+      if (mounted) setState(() {});
+    }
+    if (_player == null || !_player!.value.isInitialized) return;
     _applyingRemote = true;
     try {
       var targetMs = (data['positionMs'] as num?)?.toInt() ?? 0;
@@ -522,6 +537,69 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       'uid': _uid, 'text': text, 'createdAt': FieldValue.serverTimestamp(),
     });
   }
+
+  Future<void> _addQueueItem() async {
+    final titleController = TextEditingController();
+    final urlController = TextEditingController();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إضافة إلى قائمة المشاهدة'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: titleController, decoration: const InputDecoration(labelText: 'اسم الفيلم أو الحلقة')),
+            TextField(controller: urlController, keyboardType: TextInputType.url,
+              decoration: const InputDecoration(labelText: 'رابط MP4 أو HLS')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, {
+              'title': titleController.text.trim(), 'url': urlController.text.trim(),
+            }), child: const Text('إضافة')),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+    urlController.dispose();
+    if (result == null) return;
+    final title = result['title'] ?? '';
+    final url = result['url'] ?? '';
+    final uri = Uri.tryParse(url);
+    if (title.isEmpty || uri == null || !uri.hasAuthority ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      _notice('تحقق من اسم المحتوى والرابط');
+      return;
+    }
+    try {
+      await _room.collection('queue').add({
+        'title': title, 'url': url, 'addedBy': _uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      _notice('تعذرت إضافة العنصر للقائمة: $e');
+    }
+  }
+
+  Future<void> _playQueueItem(QueryDocumentSnapshot<Map<String, dynamic>> item) async {
+    if (!_host) return;
+    try {
+      await _room.update({
+        'mediaUrl': item.data()['url'],
+        'status': 'paused',
+        'positionMs': 0,
+        'playbackSpeed': 1.0,
+        'revision': FieldValue.increment(1),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      await item.reference.delete();
+    } catch (e) {
+      _notice('تعذر تشغيل العنصر من القائمة: $e');
+    }
+  }
+
+
 
   @override
   void dispose() {
@@ -599,6 +677,30 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _room.collection('members').where('active', isEqualTo: true).snapshots(),
             builder: (context, snap) => Text(snap.hasData ? snap.data!.docs.length.toString() : '…'),
+          ),
+          const Divider(),
+          Row(children: [
+            const Expanded(child: Text('قائمة المشاهدة المشتركة', style: TextStyle(fontWeight: FontWeight.bold))),
+            TextButton.icon(onPressed: _addQueueItem, icon: const Icon(Icons.add), label: const Text('إضافة')),
+          ]),
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _room.collection('queue').orderBy('createdAt').snapshots(),
+            builder: (context, snap) {
+              if (snap.hasError) return Text('تعذر تحميل قائمة المشاهدة: ${snap.error}');
+              if (!snap.hasData) return const LinearProgressIndicator();
+              if (snap.data!.docs.isEmpty) return const Text('القائمة فارغة حالياً.');
+              return Column(children: snap.data!.docs.map((item) => ListTile(
+                dense: true,
+                leading: const Icon(Icons.queue_play_next),
+                title: Text((item.data()['title'] ?? 'محتوى').toString()),
+                subtitle: Text((item.data()['url'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: _host ? IconButton(
+                  tooltip: 'تشغيل للجميع',
+                  icon: const Icon(Icons.play_circle_fill),
+                  onPressed: () => _playQueueItem(item),
+                ) : null,
+              )).toList());
+            },
           ),
           const Divider(),
           const Text('دردشة الغرفة', style: TextStyle(fontWeight: FontWeight.bold)),
