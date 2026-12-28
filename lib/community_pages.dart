@@ -26,7 +26,7 @@ import 'watch_party.dart';
 import 'arcade_hub.dart';
 import 'inspiration_hub.dart';
 import 'match_center.dart';
-import 'livekit_calls.dart';
+import 'peer_audio_calls.dart';
 import 'jitsi_backup_calls.dart';
 import 'daily_world.dart';
 import 'v6_community_suite.dart';
@@ -79,7 +79,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   (title:'دردشات الدول',subtitle:'غرف العراق حسب المحافظات والاهتمامات وغرف عربية',category:'التواصل',icon:Icons.forum,page:const RegionChatRoomsPage()),
   (title:'المشاهدة الجماعية',subtitle:'شاهدوا يوتيوب والبث المباشر معاً',category:'الترفيه',icon:Icons.groups_rounded,page:const WatchPartyLobbyPage()),
   (title:'يوتيوب والترفيه',subtitle:'أغانٍ وفيديوهات وروابط أفلام رسمية',category:'الترفيه',icon:Icons.play_circle_fill,page:const YouTubeShelfPage()),
-  (title:'مكالمات الصوت والفيديو',subtitle:'اتصلوا بالصوت وانتقلوا بين الأقسام والمكالمة مستمرة',category:'التواصل',icon:Icons.video_call_rounded,page:LiveKitCallsPage(onContinue:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const CommunityHubPage())))),
+  (title:'مكالمات صوتية مباشرة',subtitle:'اتصال صوتي P2P بين أعضاء الغرفة دون خادم مكالمات مركزي',category:'التواصل',icon:Icons.video_call_rounded,page:PeerAudioCallsPage(onContinue:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const CommunityHubPage())))),
   (title:'اتصال احتياطي Jitsi',subtitle:'بديل للصوت والفيديو مع دردشة الاجتماع ورمز غرفة',category:'التواصل',icon:Icons.video_camera_front_rounded,page:const JitsiBackupCallsPage()),
   (title:'مركز الألعاب',subtitle:'ألعاب أصدقاء وأسئلة وتحديات ومنافسات',category:'الألعاب',icon:Icons.sports_esports,page:const GameCenterPage()),
   (title:'عالم الوناسة',subtitle:'تحديات جماعية وألغاز وتمثيل وألعاب خفيفة بدون إنترنت',category:'الألعاب',icon:Icons.celebration_rounded,page:const FriendsFunWorldPage()),
