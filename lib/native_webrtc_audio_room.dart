@@ -7,8 +7,9 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 /// Independent audio-only WebRTC room. Firestore is used only for SDP/ICE
 /// signaling; media itself is peer-to-peer. The host is the mesh relay point.
 class NativeWebRtcAudioRoomPage extends StatefulWidget {
-  const NativeWebRtcAudioRoomPage({super.key, required this.roomId});
+  const NativeWebRtcAudioRoomPage({super.key, required this.roomId, this.collectionName = 'syncedRepositoryRooms'});
   final String roomId;
+  final String collectionName;
   @override
   State<NativeWebRtcAudioRoomPage> createState() => _NativeWebRtcAudioRoomPageState();
 }
@@ -25,7 +26,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
   String? _error;
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
   DocumentReference<Map<String, dynamic>> get _room =>
-      _db.collection('syncedRepositoryRooms').doc(widget.roomId);
+      _db.collection(widget.collectionName).doc(widget.roomId);
   CollectionReference<Map<String, dynamic>> get _calls => _room.collection('voiceCalls');
 
   Map<String, dynamic> get _configuration => {
