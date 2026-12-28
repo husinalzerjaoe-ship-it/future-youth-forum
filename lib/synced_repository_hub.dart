@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -427,6 +428,39 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     return '';
   }
 
+  String _favoriteId(Map<String, dynamic> item) =>
+      sha256.convert(utf8.encode('${item['title'] ?? ''}|${item['pageUrl'] ?? item['streamUrl'] ?? ''}')).toString();
+
+  CollectionReference<Map<String, dynamic>> _favoriteItems() =>
+      FirebaseFirestore.instance
+          .collection('syncedRepositories').doc(widget.repositoryId)
+          .collection('favorites').doc(FirebaseAuth.instance.currentUser?.uid ?? '')
+          .collection('items');
+
+  Future<void> _toggleFavorite(Map<String, dynamic> item) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return;
+    final ref = _favoriteItems().doc(_favoriteId(item));
+    try {
+      final current = await ref.get();
+      if (current.exists) {
+        await ref.delete();
+      } else {
+        await ref.set({
+          'title': (item['title'] ?? '').toString(),
+          'pageUrl': (item['pageUrl'] ?? '').toString(),
+          'streamUrl': (item['streamUrl'] ?? '').toString(),
+          'poster': (item['poster'] ?? '').toString(),
+          'savedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر حفظ المفضلة: $e')),
+      );
+    }
+  }
+
   Future<void> _startRoom(Map<String, dynamic> item) async {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
@@ -579,6 +613,14 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                         icon: const Icon(Icons.open_in_browser),
                         onPressed: () => _openPage(item),
                       ),
+                    StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      stream: _favoriteItems().doc(_favoriteId(item)).snapshots(),
+                      builder: (context, favorite) => IconButton(
+                        tooltip: favorite.data?.exists == true ? 'إزالة من المفضلة' : 'حفظ بالمفضلة',
+                        icon: Icon(favorite.data?.exists == true ? Icons.favorite : Icons.favorite_border),
+                        onPressed: () => _toggleFavorite(item),
+                      ),
+                    ),
                     IconButton(
                       tooltip: 'إنشاء غرفة مشاهدة',
                       icon: const Icon(Icons.groups_rounded),
