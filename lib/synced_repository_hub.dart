@@ -114,12 +114,14 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
               label: Text(_saving ? 'جارٍ الحفظ…' : 'إضافة مستودع'),
             ),
             const SizedBox(height: 12),
+            ],
+            // Joining a room is available to every signed-in member; only
+            // repository creation remains founder-only.
             OutlinedButton.icon(
               onPressed: _joinByCode,
               icon: const Icon(Icons.login),
               label: const Text('الانضمام إلى غرفة برمز'),
             ),
-            ],
             const SizedBox(height: 20),
             StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _db.collection('syncedRepositories').orderBy('createdAt', descending: true).snapshots(),
@@ -1217,6 +1219,22 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
     }
   }
 
+  Future<void> _openFullscreen() async {
+    final player = _player;
+    if (player == null || !player.value.isInitialized) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _SyncedRoomFullscreenPage(
+        controller: player,
+        isHost: _host,
+        onSeek: (position) => _publish(
+          position: position,
+          status: player.value.isPlaying ? 'playing' : 'paused',
+        ),
+        onSpeed: (speed) => _publish(speed: speed),
+      ),
+    ));
+  }
+
   Future<void> _closeRoom() async {
     if (!_host) return;
     final confirmed = await showDialog<bool>(
@@ -1291,6 +1309,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(title: Text(_roomName), actions: [
+          IconButton(tooltip: 'ملء الشاشة', onPressed: _openFullscreen, icon: const Icon(Icons.fullscreen_rounded)),
           IconButton(tooltip: 'اتصال صوتي مستقل', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NativeWebRtcAudioRoomPage(roomId: widget.roomId))), icon: const Icon(Icons.headset_mic_rounded)),
           IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () => Clipboard.setData(ClipboardData(text: _roomCode)), icon: const Icon(Icons.vpn_key)),
           if (_host) IconButton(tooltip: 'إنهاء الغرفة', onPressed: _closeRoom, icon: const Icon(Icons.stop_circle_outlined)),
@@ -1346,12 +1365,14 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
               ),
             ),
             IconButton(onPressed: () async { await player.seekTo(player.value.position - const Duration(seconds: 10)); await _publish(position: player.value.position); }, icon: const Icon(Icons.replay_10)),
+            IconButton(tooltip: 'رجوع 30 ثانية', onPressed: () async { await player.seekTo(player.value.position - const Duration(seconds: 30)); await _publish(position: player.value.position); }, icon: const Icon(Icons.replay_30)),
             IconButton(onPressed: () async {
               if (player.value.isPlaying) { await player.pause(); await _publish(status: 'paused', position: player.value.position); }
               else { await player.play(); await _publish(status: 'playing', position: player.value.position); }
               if (mounted) setState(() {});
             }, icon: Icon(player.value.isPlaying ? Icons.pause_circle : Icons.play_circle)),
             IconButton(onPressed: () async { await player.seekTo(player.value.position + const Duration(seconds: 10)); await _publish(position: player.value.position); }, icon: const Icon(Icons.forward_10)),
+            IconButton(tooltip: 'تقديم 30 ثانية', onPressed: () async { await player.seekTo(player.value.position + const Duration(seconds: 30)); await _publish(position: player.value.position); }, icon: const Icon(Icons.forward_30)),
           ]),
           if (!_host) const Text('التحكم بالمشاهدة للمضيف، والتشغيل يتزامن تلقائياً مع الغرفة.'),
           const SizedBox(height: 12),
@@ -1512,3 +1533,137 @@ class _RoomSubtitleCue {
   final Duration end;
   final String text;
 }
+
+
+/// Immersive local fullscreen view for the new synchronized-repository room.
+/// It reuses the room controller, so no second decoder or playback clock is
+/// created and the existing room synchronization remains authoritative.
+class _SyncedRoomFullscreenPage extends StatefulWidget {
+  const _SyncedRoomFullscreenPage({
+    required this.controller,
+    required this.isHost,
+    required this.onSeek,
+    required this.onSpeed,
+  });
+  final VideoPlayerController controller;
+  final bool isHost;
+  final ValueChanged<Duration> onSeek;
+  final ValueChanged<double> onSpeed;
+
+  @override
+  State<_SyncedRoomFullscreenPage> createState() => _SyncedRoomFullscreenPageState();
+}
+
+class _SyncedRoomFullscreenPageState extends State<_SyncedRoomFullscreenPage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_refresh);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_refresh);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.controller.value;
+    final durationMs = value.duration.inMilliseconds.clamp(1, 2147483647);
+    final positionMs = value.position.inMilliseconds.clamp(0, durationMs);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(child: AspectRatio(
+              aspectRatio: value.aspectRatio > 0 ? value.aspectRatio : 16 / 9,
+              child: VideoPlayer(widget.controller),
+            )),
+            Positioned(
+              top: 8, right: 8,
+              child: IconButton.filledTonal(
+                tooltip: 'إغلاق ملء الشاشة',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.fullscreen_exit),
+              ),
+            ),
+            if (widget.isHost)
+              Positioned(
+                left: 12, right: 12, bottom: 12,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Slider(
+                    min: 0,
+                    max: durationMs.toDouble(),
+                    value: positionMs.toDouble(),
+                    onChanged: (v) => widget.controller.seekTo(Duration(milliseconds: v.round())),
+                    onChangeEnd: (v) => widget.onSeek(Duration(milliseconds: v.round())),
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    children: [
+                      IconButton.filledTonal(
+                        tooltip: 'رجوع 30 ثانية',
+                        onPressed: () async {
+                          final next = value.position - const Duration(seconds: 30);
+                          await widget.controller.seekTo(next < Duration.zero ? Duration.zero : next);
+                          widget.onSeek(widget.controller.value.position);
+                        },
+                        icon: const Icon(Icons.replay_30),
+                      ),
+                      IconButton.filled(
+                        onPressed: () async {
+                          if (widget.controller.value.isPlaying) {
+                            await widget.controller.pause();
+                          } else {
+                            await widget.controller.play();
+                          }
+                          if (mounted) setState(() {});
+                        },
+                        icon: Icon(value.isPlaying ? Icons.pause : Icons.play_arrow),
+                      ),
+                      IconButton.filledTonal(
+                        tooltip: 'تقديم 30 ثانية',
+                        onPressed: () async {
+                          final next = value.position + const Duration(seconds: 30);
+                          final end = value.duration;
+                          await widget.controller.seekTo(next > end ? end : next);
+                          widget.onSeek(widget.controller.value.position);
+                        },
+                        icon: const Icon(Icons.forward_30),
+                      ),
+                      PopupMenuButton<double>(
+                        tooltip: 'سرعة التشغيل',
+                        onSelected: (speed) async {
+                          await widget.controller.setPlaybackSpeed(speed);
+                          widget.onSpeed(speed);
+                          if (mounted) setState(() {});
+                        },
+                        itemBuilder: (_) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+                            .map((speed) => PopupMenuItem(value: speed, child: Text('${speed}x')))
+                            .toList(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text('${value.playbackSpeed}x', style: const TextStyle(color: Colors.white)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
