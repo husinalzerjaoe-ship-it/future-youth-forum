@@ -40,6 +40,27 @@ https://example.com/live.m3u8
       expect(channels.single.name, 'Valid channel');
     });
 
+    test('ready movie and series playlists retain source metadata and categories', () {
+      const playlist = '''
+#EXTM3U
+#EXTINF:-1 group-title="Movies",Public domain film
+https://media.example.org/film.mp4
+#EXTINF:-1 group-title="Series",Episode one
+https://media.example.org/series/episode.m3u8
+''';
+      final channels = IptvPlaylistParser.parse(
+        playlist,
+        source: 'Legal Free IPTV',
+        sourceUrl: 'https://example.org/series.m3u',
+        baseUri: Uri.parse('https://example.org/series.m3u'),
+      );
+      expect(channels, hasLength(2));
+      expect(channels.map((item) => item.source).toSet(), {'Legal Free IPTV'});
+      expect(channels.map((item) => item.sourceUrl).toSet(),
+          {'https://example.org/series.m3u'});
+      expect(channels.map((item) => item.group).toSet(), {'Movies', 'Series'});
+    });
+
     test('returns empty list for non-playlist text', () {
       expect(IptvPlaylistParser.parse('not a playlist'), isEmpty);
     });
