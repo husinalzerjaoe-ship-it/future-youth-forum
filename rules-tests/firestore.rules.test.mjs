@@ -1493,3 +1493,73 @@ test('founder can publish complete cinema metadata and members can read publishe
     ...title, sourceUrl: 'javascript:alert(1)',
   }));
 });
+
+
+test('legacy watch-room WebRTC peer mesh allows only active participants to offer, answer and exchange ICE', async () => {
+  await seed('watchRooms/voice-room', {
+    hostUid: 'host', active: true, name: 'Voice room', url: 'https://media.example.test/video.mp4',
+    sourceType: 'direct', status: 'paused', roomCode: '123456',
+  });
+  for (const uid of ['host', 'alice', 'bob']) {
+    await seed(`watchRooms/voice-room/participants/${uid}`, {uid, name: uid, photoUrl: ''});
+  }
+  const call = doc(user('alice'), 'watchRooms/voice-room/voiceCalls/alice__bob');
+  await assertSucceeds(setDoc(call, {
+    callerUid: 'alice', calleeUid: 'bob',
+    offer: {type: 'offer', sdp: 'test-offer-sdp'},
+    status: 'offered', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'watchRooms/voice-room/voiceCalls/alice__bob/callerCandidates/c1'), {
+    candidate: 'candidate:caller', sdpMid: 'audio', sdpMLineIndex: 0, createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(user('bob'), 'watchRooms/voice-room/voiceCalls/alice__bob'), {
+    answer: {type: 'answer', sdp: 'test-answer-sdp'},
+    status: 'connected', answeredAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'watchRooms/voice-room/voiceCalls/alice__bob/calleeCandidates/c1'), {
+    candidate: 'candidate:callee', sdpMid: 'audio', sdpMLineIndex: 0, createdAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(user('host'), 'watchRooms/voice-room/voiceCalls/alice__bob'), {
+    answer: {type: 'answer', sdp: 'unauthorized'}, status: 'connected',
+    answeredAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('mallory'), 'watchRooms/voice-room/voiceCalls/mallory__bob'), {
+    callerUid: 'mallory', calleeUid: 'bob',
+    offer: {type: 'offer', sdp: 'bad'}, status: 'offered', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(deleteDoc(doc(user('bob'), 'watchRooms/voice-room/voiceCalls/alice__bob')));
+});
+
+test('new synchronized-room WebRTC peer mesh allows pairwise signaling only to active members', async () => {
+  await seed('syncedRepositoryRooms/voice-room', {
+    hostUid: 'host', active: true, repositoryId: 'repo', repositoryName: 'Test',
+    mediaUrl: 'https://media.example.test/video.mp4', roomCode: '654321',
+    status: 'paused', positionMs: 0, playbackSpeed: 1.0, revision: 0,
+  });
+  for (const uid of ['host', 'alice', 'bob']) {
+    await seed(`syncedRepositoryRooms/voice-room/members/${uid}`, {
+      uid, active: true, joinedAt: Timestamp.now(),
+    });
+  }
+  const call = doc(user('alice'), 'syncedRepositoryRooms/voice-room/voiceCalls/alice__bob');
+  await assertSucceeds(setDoc(call, {
+    callerUid: 'alice', calleeUid: 'bob',
+    offer: {type: 'offer', sdp: 'test-offer-sdp'},
+    status: 'offered', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'syncedRepositoryRooms/voice-room/voiceCalls/alice__bob/callerCandidates/c1'), {
+    candidate: 'candidate:caller', sdpMid: 'audio', sdpMLineIndex: 0, createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(user('bob'), 'syncedRepositoryRooms/voice-room/voiceCalls/alice__bob'), {
+    answer: {type: 'answer', sdp: 'test-answer-sdp'},
+    status: 'connected', answeredAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'syncedRepositoryRooms/voice-room/voiceCalls/alice__bob/calleeCandidates/c1'), {
+    candidate: 'candidate:callee', sdpMid: 'audio', sdpMLineIndex: 0, createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('mallory'), 'syncedRepositoryRooms/voice-room/voiceCalls/mallory__bob'), {
+    callerUid: 'mallory', calleeUid: 'bob',
+    offer: {type: 'offer', sdp: 'bad'}, status: 'offered', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(deleteDoc(doc(user('alice'), 'syncedRepositoryRooms/voice-room/voiceCalls/alice__bob')));
+});
