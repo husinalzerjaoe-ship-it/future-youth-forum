@@ -535,8 +535,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       } catch (error) {
         await _ijkPlayer?.release();
         _ijkPlayer = null;
-        if (mounted) setState(() => _error = 'تعذر تشغيل IJK: $error');
-        return;
+        if (mounted) setState(() => _error = 'تعذر تشغيل IJK؛ سنحوّل تلقائياً إلى مشغل التطبيق: $error');
+        // A failed optional IJK initialization must not strand the room.
+        // Continue into the native Media3/video_player fallback below.
       }
     }
     if ((playerEngine == 'mpv' || playerEngine == 'mediaKit') &&
@@ -584,8 +585,17 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
           throw StateError('رابط المصدر غير صالح لمحرك Shaka.');
         }
         final path = uri.path.toLowerCase();
-        if (!path.endsWith('.m3u8') && !path.endsWith('.mpd')) {
-          throw StateError('Shaka مخصص لبث HLS بصيغة m3u8 أو DASH بصيغة mpd.');
+        var isHlsOrDash = path.endsWith('.m3u8') || path.endsWith('.mpd');
+        // Tokenized providers sometimes hide the manifest extension.
+        if (!isHlsOrDash) {
+          try {
+            final probe = await http.head(uri).timeout(const Duration(seconds: 10));
+            final mime = (probe.headers['content-type'] ?? '').toLowerCase();
+            isHlsOrDash = mime.contains('mpegurl') || mime.contains('dash+xml') || mime.contains('vnd.apple.mpegurl');
+          } catch (_) {}
+        }
+        if (!isHlsOrDash) {
+          throw StateError('Shaka يحتاج رابط manifest مباشر HLS أو DASH (m3u8/mpd)، أو رابطاً يعيد MIME مناسباً. رابط صفحة الفيلم العادي غير كافٍ.');
         }
         final controller = WebViewController();
         await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
