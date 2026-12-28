@@ -379,17 +379,59 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     });
   }
 
-  Future<void> _startRoom(Map<String, dynamic> item) async {
-    final url = (item['streamUrl'] ?? '').toString();
-    if (!_validMedia(url)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('هذا العنصر ما يحتوي رابط تشغيل مباشر. نحتاج إضافة محلّل للمزوّد أو استخراج رابط الحلقة.'),
-      ));
-      return;
+  Future<String> _resolveCatalogStream(Map<String, dynamic> item) async {
+    final direct = (item['streamUrl'] ?? '').toString();
+    if (_validMedia(direct)) return direct;
+    final api = (item['streamApiUrl'] ?? '').toString();
+    if (_validMedia(api)) {
+      try {
+        final response = await http.get(Uri.parse(api), headers: const {
+          'Accept': 'application/json, */*',
+          'User-Agent': 'LoveVerse-SyncedCatalog/1.0',
+        }).timeout(const Duration(seconds: 20));
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          final decoded = jsonDecode(response.body);
+          final streams = decoded is Map
+              ? (decoded['streams'] ?? decoded['data']?['streams'])
+              : null;
+          if (streams is List) {
+            for (final stream in streams.whereType<Map>()) {
+              final candidate = (stream['url'] ?? stream['streamUrl'] ?? '').toString();
+              if (_validMedia(candidate)) return candidate;
+            }
+          }
+        }
+      } catch (_) {
+        // Fall through to the provider's page parser.
+      }
     }
+    final page = (item['pageUrl'] ?? '').toString();
+    if (_validMedia(page)) return page;
+    if (_validMedia(page)) {
+      final parsed = await RepositoryStore.fetch(RepositorySource(
+        id: widget.repositoryId,
+        name: widget.repositoryName,
+        url: page,
+        kind: RepositoryKind.movies,
+      ));
+      for (final candidate in parsed) {
+        if (_validMedia(candidate.streamUrl)) return candidate.streamUrl;
+      }
+    }
+    return '';
+  }
+
+  Future<void> _startRoom(Map<String, dynamic> item) async {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
     try {
+      final url = await _resolveCatalogStream(item);
+      if (!_validMedia(url)) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('المزوّد لم يُرجع رابط تشغيل مباشر. افتح صفحة المصدر أو أضف محلّل المزوّد.'),
+        ));
+        return;
+      }
       final code = (100000 + (DateTime.now().microsecondsSinceEpoch % 900000)).toString();
       final ref = await FirebaseFirestore.instance.collection('syncedRepositoryRooms').add({
         'repositoryId': widget.repositoryId,
