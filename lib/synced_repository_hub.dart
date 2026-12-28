@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'jitsi_backup_calls.dart';
 import 'repository_hub.dart';
+import 'universal_media_player.dart';
 import 'package:xml/xml.dart' as xml;
 
 /// A fully separate repository/room namespace. It deliberately does not use
@@ -496,6 +497,23 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     }
   }
 
+  void _openPage(Map<String, dynamic> item) {
+    final pageUrl = (item['pageUrl'] ?? '').toString();
+    if (!_validMedia(pageUrl)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('ماكو صفحة مصدر صالحة لهذا العنصر.'),
+      ));
+      return;
+    }
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => UniversalMediaPlayerPage(
+        initialUrl: pageUrl,
+        title: (item['title'] ?? 'تصفح المصدر').toString(),
+        forceWeb: true,
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -526,12 +544,21 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                   leading: const CircleAvatar(child: Icon(Icons.movie_outlined)),
                   title: Text((item['title'] ?? '').toString()),
                   subtitle: Text((item['description'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
-                  trailing: IconButton(
-                    tooltip: 'إنشاء غرفة مشاهدة',
-                    icon: const Icon(Icons.groups_rounded),
-                    onPressed: () => _startRoom(item),
-                  ),
-                  onTap: () => _startRoom(item),
+                  trailing: Wrap(spacing: 2, children: [
+                    if ((item['pageUrl'] ?? '').toString().isNotEmpty)
+                      IconButton(
+                        tooltip: 'فتح صفحة المصدر',
+                        icon: const Icon(Icons.open_in_browser),
+                        onPressed: () => _openPage(item),
+                      ),
+                    IconButton(
+                      tooltip: 'إنشاء غرفة مشاهدة',
+                      icon: const Icon(Icons.groups_rounded),
+                      onPressed: () => _startRoom(item),
+                    ),
+                  ]),
+                  onTap: () => _validMedia((item['streamUrl'] ?? '').toString())
+                      ? _startRoom(item) : _openPage(item),
                 ));
                 }),
               ],
