@@ -41,7 +41,6 @@ dependencies:
   record: ^6.1.2
   audio_service: ^0.18.17
   crypto: ^3.0.6
-  livekit_client: ^2.13.2
   shared_preferences: ^2.5.4
   flutter_secure_storage: ^9.2.4
 

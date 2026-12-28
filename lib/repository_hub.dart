@@ -199,10 +199,46 @@ Map<String,dynamic> normalizeOpds2Publication(Map<String,dynamic> input, Uri bas
 class RepositoryStore {
   static const key='loveverse_repositories_v1';
 
-  /// Public starter catalogs are available in guest mode. CloudStream entries
-  /// expose repository metadata only; .cs3 execution requires a real runtime.
-  static List<RepositorySource> builtInSources(RepositoryKind kind) =>
-      const <RepositorySource>[];
+  /// Optional, user-selected public catalog presets. Nothing is installed
+  /// automatically; the founder explicitly imports these into the shared list.
+  static List<RepositorySource> builtInSources(RepositoryKind kind) {
+    if (kind == RepositoryKind.manga) {
+      return const <RepositorySource>[
+        RepositorySource(
+          id: 'preset_mangadex_catalog',
+          name: 'MangaDex • فهرس مانغا مجتمعي',
+          url: 'https://api.mangadex.org/manga',
+          kind: RepositoryKind.manga,
+        ),
+      ];
+    }
+    return const <RepositorySource>[
+      RepositorySource(
+        id: 'preset_legal_free_movies',
+        name: 'Legal Free IPTV • أفلام مجانية مرخصة',
+        url: 'https://biskyt.github.io/legalFreeIPTVplaylist/movies.m3u',
+        kind: RepositoryKind.movies,
+      ),
+      RepositorySource(
+        id: 'preset_legal_free_series',
+        name: 'Legal Free IPTV • مسلسلات مجانية مرخصة',
+        url: 'https://biskyt.github.io/legalFreeIPTVplaylist/series.m3u',
+        kind: RepositoryKind.movies,
+      ),
+      RepositorySource(
+        id: 'preset_nexonic_movies',
+        name: 'Nexonic IPTV • أفلام ملكية عامة وتراخيص مفتوحة',
+        url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/vod/movies.m3u',
+        kind: RepositoryKind.movies,
+      ),
+      RepositorySource(
+        id: 'preset_nexonic_series',
+        name: 'Nexonic IPTV • مسلسلات مجانية مرخصة',
+        url: 'https://nexonic-technologies.github.io/nexonic-iptv/playlists/vod/series.m3u',
+        kind: RepositoryKind.movies,
+      ),
+    ];
+  }
   static CollectionReference<Map<String,dynamic>> get _shared =>
       FirebaseFirestore.instance.collection('repositorySources');
 
@@ -962,10 +998,27 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
   }
 
   Future<void> _addPresetRepositories() async {
-    if(widget.kind!=RepositoryKind.movies)return;
-    await _refreshSources(RepositoryStore.builtInSources(widget.kind));
+    if(!_isFounder)return;
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    if(uid==null)return;
+    final presets=RepositoryStore.builtInSources(widget.kind);
+    if(presets.isEmpty)return;
+    var added=0;
+    for(final preset in presets) {
+      try {
+        final existing=await RepositoryStore._shared.doc(preset.id).get();
+        if(existing.exists)continue;
+        await RepositoryStore.add(RepositorySource(
+          id:preset.id,name:preset.name,url:preset.url,
+          kind:preset.kind,ownerUid:uid,
+        ));
+        added++;
+      } catch (_) {}
+    }
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content:Text('تم فحص كتالوجات المكتبة المفتوحة. فهارس CloudStream تعرض بيانات الإضافات فقط؛ تشغيل ملفات cs3 يحتاج محركاً متوافقاً.')));
+      SnackBar(content:Text(added==0
+        ? 'المستودعات الجاهزة موجودة مسبقاً أو تعذرت إضافتها.'
+        : 'أُضيف $added مستودع جاهز إلى مكتبتك المشتركة. جارٍ تحميل الفهارس.')));
   }
 
   Future<void> _recordSearch(String value) async {
@@ -1418,6 +1471,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       textDirection:TextDirection.rtl,
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
+          if(_isFounder)
+            IconButton(tooltip:'استيراد مستودعات جاهزة مفتوحة',onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add_outlined)),
           if(_isFounder && widget.kind==RepositoryKind.movies)
             IconButton(tooltip:'إضافة مصادر ArProv العربية',onPressed:_addArProvStremio,icon:const Icon(Icons.auto_awesome_mosaic_outlined)),
           if(_isFounder)
@@ -1438,6 +1493,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                   const Text('ماكو مستودعات مشتركة بعد. أضف رابطاً حتى يظهر عند كل الأعضاء.'),
                   const SizedBox(height:12),
                   FilledButton.icon(onPressed:_add,icon:const Icon(Icons.add_link),label:const Text('إضافة مستودع')),
+                  const SizedBox(height:8),
+                  OutlinedButton.icon(onPressed:_addPresetRepositories,icon:const Icon(Icons.library_add_outlined),label:const Text('استيراد مستودعات جاهزة')),
                 ])))
             : ListView(
                 controller:_scroll,padding:const EdgeInsets.all(12),
