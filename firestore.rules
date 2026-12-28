@@ -657,6 +657,41 @@ service cloud.firestore {
             && request.resource.data.playbackSpeed <= 2.0)
         );
       allow delete: if request.auth != null && (resource.data.hostUid == request.auth.uid || isFounder());
+      // Independent WebRTC audio signaling for existing synchronized watch rooms.
+      match /voiceCalls/{callerUid} {
+        function isVoiceMember() { return canAccessRoom() && request.auth != null; }
+        function isVoiceHost() {
+          return request.auth != null
+            && get(/databases/$(database)/documents/watchRooms/$(roomId)).data.hostUid == request.auth.uid;
+        }
+        allow read: if isVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
+        allow create: if isVoiceMember() && accountNotBanned() && request.auth.uid == callerUid
+          && request.resource.data.keys().hasOnly(['callerUid','offer','status','createdAt'])
+          && request.resource.data.callerUid == request.auth.uid
+          && request.resource.data.offer is map
+          && request.resource.data.offer.sdp is string
+          && request.resource.data.status == 'offered';
+        allow update: if isVoiceMember() && isVoiceHost()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','answeredAt'])
+          && request.resource.data.answer is map
+          && request.resource.data.answer.sdp is string
+          && request.resource.data.status == 'connected';
+        allow delete: if isVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
+        match /callerCandidates/{candidateId} {
+          allow read: if isVoiceMember();
+          allow create: if isVoiceMember() && request.auth.uid == callerUid
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+        match /calleeCandidates/{candidateId} {
+          allow read: if isVoiceMember();
+          allow create: if isVoiceMember() && isVoiceHost()
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+      }
       match /participants/{userId} {
         allow read: if canAccessRoom();
         allow create, update: if canAccessRoom() && request.auth.uid == userId
