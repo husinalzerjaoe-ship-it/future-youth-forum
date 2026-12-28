@@ -70,12 +70,21 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
       final room = await _room.get();
       if (!mounted || _leaving) return;
       if (!room.exists || (!_legacy && room.data()?['active'] != true) || (_legacy && room.data()?['active'] == false)) throw Exception('الغرفة غير موجودة أو مغلقة.');
+      final roomMembers = room.data()?['members'];
+      final hasArrayMembership = !_legacy && roomMembers is List;
       final member = _legacy
           ? await _room.collection('participants').doc(_uid).get()
-          : await _room.collection('members').doc(_uid).get();
+          : hasArrayMembership
+              ? null
+              : await _room.collection('members').doc(_uid).get();
       if (!mounted || _leaving) return;
-      if (!member.exists || (!_legacy && member.data()?['active'] != true)) {
-        throw Exception('يجب دخول غرفة المشاهدة أولاً.');
+      final isMember = _legacy
+          ? member!.exists
+          : hasArrayMembership
+              ? (roomMembers as List).contains(_uid)
+              : member!.exists && member.data()?['active'] == true;
+      if (!isMember) {
+        throw Exception('يجب أن تكون عضواً في الغرفة أولاً.');
       }
       _local = await navigator.mediaDevices.getUserMedia({
         'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
