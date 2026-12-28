@@ -557,8 +557,13 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                       onPressed: () => _startRoom(item),
                     ),
                   ]),
-                  onTap: () => _validMedia((item['streamUrl'] ?? '').toString())
-                      ? _startRoom(item) : _openPage(item),
+                  onTap: () {
+                    if (_validMedia((item['streamUrl'] ?? '').toString())) {
+                      _startRoom(item);
+                    } else {
+                      _openPage(item);
+                    }
+                  },
                 ));
                 }),
               ],
