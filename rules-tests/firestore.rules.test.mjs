@@ -1563,3 +1563,38 @@ test('new synchronized-room WebRTC peer mesh allows pairwise signaling only to a
   }));
   await assertSucceeds(deleteDoc(doc(user('alice'), 'syncedRepositoryRooms/voice-room/voiceCalls/alice__bob')));
 });
+
+
+test('synchronized repositories can only be created and deleted by the founder', async () => {
+  const repository = {
+    name: 'Founder catalog',
+    url: 'https://catalog.example.test/catalog.json',
+    kind: 'movies',
+    ownerUid: 'founder-uid',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  };
+  await assertFails(setDoc(doc(user('alice'), 'syncedRepositories/alice-catalog'), {
+    ...repository, ownerUid: 'alice',
+  }));
+  await assertSucceeds(setDoc(doc(founder(), 'syncedRepositories/founder-catalog'), repository));
+  await assertFails(deleteDoc(doc(user('alice'), 'syncedRepositories/founder-catalog')));
+  await assertSucceeds(deleteDoc(doc(founder(), 'syncedRepositories/founder-catalog')));
+});
+
+test('inactive synchronized-room members cannot create voice signaling calls', async () => {
+  await seed('syncedRepositoryRooms/inactive-voice-room', {
+    hostUid: 'host', active: true, repositoryId: 'repo', repositoryName: 'Test',
+    mediaUrl: 'https://media.example.test/video.mp4', roomCode: '654322',
+    status: 'paused', positionMs: 0, playbackSpeed: 1.0, revision: 0,
+  });
+  await seed('syncedRepositoryRooms/inactive-voice-room/members/alice', {
+    uid: 'alice', active: false, joinedAt: Timestamp.now(),
+  });
+  await assertFails(setDoc(doc(user('alice'), 'syncedRepositoryRooms/inactive-voice-room/voiceCalls/alice__bob'), {
+    callerUid: 'alice', calleeUid: 'bob',
+    offer: {type: 'offer', sdp: 'must-not-be-accepted'},
+    status: 'offered', createdAt: serverTimestamp(),
+  }));
+});
