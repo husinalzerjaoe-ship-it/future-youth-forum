@@ -205,12 +205,11 @@ class RepositoryStore {
     if(kind==RepositoryKind.manga) return const <RepositorySource>[
       RepositorySource(id:'builtin_mangadex',name:'MangaDex — كتالوج مانجا عالمي',url:'https://api.mangadex.org/manga',kind:RepositoryKind.manga),
     ];
+    // Keep one primary movie catalogue to avoid duplicate/competing source
+    // grids. Additional repositories remain available through explicit user
+    // management rather than being silently preloaded as built-ins.
     return const <RepositorySource>[
-      RepositorySource(id:'builtin_internet_archive',name:'Internet Archive — أفلام أرشيفية',url:'https://archive.org/advancedsearch.php',kind:RepositoryKind.movies),
-      RepositorySource(id:'builtin_3arabi_cloudstream',name:'3arabi CloudStream — فهرس الإضافات',url:'https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/repo.json',kind:RepositoryKind.movies),
-      RepositorySource(id:'builtin_cloudstream_extensions',name:'CloudStream Official Extensions — فهرس',url:'https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json',kind:RepositoryKind.movies),
       RepositorySource(id:'builtin_arabian_addons',name:'Arabian Addons — Stremio',url:'https://arabian.yamado.workers.dev/manifest.json',kind:RepositoryKind.movies),
-      RepositorySource(id:'builtin_arabian_sources',name:'Arabian Sources — Stremio',url:'https://arabian.yamado.workers.dev/sources/manifest.json',kind:RepositoryKind.movies),
     ];
   }
   static CollectionReference<Map<String,dynamic>> get _shared =>
