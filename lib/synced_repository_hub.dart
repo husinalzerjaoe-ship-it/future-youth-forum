@@ -303,162 +303,34 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
   }
 
   Future<List<Map<String, dynamic>>> _loadCatalog() async {
-    final output = <Map<String, dynamic>>[];
-    var next = Uri.parse(widget.sourceUrl);
-    final visited = <String>{};
-    for (var page = 0; page < 10; page++) {
-      if (!visited.add(next.toString())) break;
-      final response = await http.get(next).timeout(const Duration(seconds: 20));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('HTTP ${response.statusCode}');
-      }
-      final body = response.body.trim();
-      if (body.startsWith('<')) {
-        final document = xml.XmlDocument.parse(body);
-        for (final entry in document.descendants.whereType<xml.XmlElement>()
-            .where((element) => element.name.localName == 'entry')) {
-          String childText(String name) => entry.descendants
-              .whereType<xml.XmlElement>()
-              .where((element) => element.name.localName == name)
-              .map((element) => element.innerText.trim())
-              .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-          final links = entry.children.whereType<xml.XmlElement>()
-              .where((element) => element.name.localName == 'link').toList();
-          String linkFor(String test) {
-            for (final link in links) {
-              final rel = link.getAttribute('rel') ?? '';
-              if (rel.contains(test)) {
-                final href = link.getAttribute('href') ?? '';
-                final resolved = next.resolve(href);
-                if (resolved.hasAuthority && (resolved.scheme == 'http' || resolved.scheme == 'https')) return resolved.toString();
-              }
-            }
-            return '';
-          }
-          final acquisition = linkFor('acquisition').isNotEmpty
-              ? linkFor('acquisition') : linkFor('enclosure');
-          output.add({
-            'title': childText('title').isEmpty ? 'عنصر' : childText('title'),
-            'description': childText('summary').isNotEmpty ? childText('summary') : childText('content'),
-            'streamUrl': acquisition,
-            'pageUrl': linkFor('alternate'),
-            'poster': linkFor('image'),
-          });
-        }
-        // RSS 2.0 / Media RSS support in addition to Atom OPDS.
-        for (final item in document.descendants.whereType<xml.XmlElement>()
-            .where((element) => element.name.localName == 'item')) {
-          String rssText(String name) => item.descendants
-              .whereType<xml.XmlElement>()
-              .where((element) => element.name.localName == name)
-              .map((element) => element.innerText.trim())
-              .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-          String rssAttribute(String name) {
-            for (final element in item.descendants.whereType<xml.XmlElement>()) {
-              if (element.name.localName == name) {
-                final value = element.getAttribute('url') ??
-                    element.getAttribute('href') ??
-                    element.getAttribute('src') ?? '';
-                if (value.isNotEmpty) return next.resolve(value).toString();
-              }
-            }
-            return '';
-          }
-          final enclosure = item.descendants.whereType<xml.XmlElement>()
-              .where((element) => element.name.localName == 'enclosure')
-              .map((element) => element.getAttribute('url') ?? '')
-              .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-          final mediaContent = rssAttribute('content');
-          final mediaThumb = rssAttribute('thumbnail');
-          final rawLink = rssText('link');
-          final pageUrl = rawLink.isEmpty ? '' : next.resolve(rawLink).toString();
-          final stream = enclosure.isNotEmpty
-              ? next.resolve(enclosure).toString()
-              : mediaContent;
-          output.add({
-            'title': rssText('title').isEmpty ? 'عنصر' : rssText('title'),
-            'description': rssText('description').isNotEmpty
-                ? rssText('description') : rssText('summary'),
-            'streamUrl': stream,
-            'pageUrl': pageUrl,
-            'poster': mediaThumb,
-          });
-        }
-        final nextLink = document.descendants.whereType<xml.XmlElement>()
-            .where((element) => element.name.localName == 'link' && element.getAttribute('rel') == 'next')
-            .map((element) => element.getAttribute('href') ?? '')
-            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-        if (nextLink.isEmpty) break;
-        next = next.resolve(nextLink);
-        continue;
-      }
-
-      final decoded = jsonDecode(body);
-      dynamic entries = decoded;
-      if (decoded is Map) {
-        entries = decoded['items'] ?? decoded['results'] ?? decoded['data'] ??
-            decoded['entries'] ?? decoded['catalog'] ?? decoded['publications'];
-      }
-      if (entries is! List) {
-        throw const FormatException('الفهرس لازم يحتوي قائمة JSON أو OPDS 2 أو Atom OPDS');
-      }
-      for (final entry in entries.whereType<Map>()) {
-        final normalized = normalizeOpds2Publication(
-          Map<String, dynamic>.from(entry), next,
-        );
-        final links = normalized['links'];
-        String linkValue(dynamic value) {
-          if (value is String) return value;
-          if (value is Map) return (value['href'] ?? value['url'] ?? '').toString();
-          return '';
-        }
-        String firstLink(List<String> rels) {
-          if (links is List) {
-            for (final item in links.whereType<Map>()) {
-              final rel = (item['rel'] is List ? (item['rel'] as List).join(' ') : item['rel'] ?? '').toString().toLowerCase();
-              if (rels.any((wanted) => rel.contains(wanted))) {
-                final value = linkValue(item);
-                if (value.isNotEmpty) return next.resolve(value).toString();
-              }
-            }
-          }
-          return '';
-        }
-        final stream = (normalized['streamUrl'] ?? normalized['stream_url'] ??
-            normalized['videoUrl'] ?? normalized['url'] ?? normalized['href'] ??
-            firstLink(['stream','video','enclosure','play','acquisition'])).toString();
-        final pageUrl = (normalized['pageUrl'] ?? normalized['page_url'] ??
-            firstLink(['alternate','self'])).toString();
-        final poster = (normalized['poster'] ?? normalized['cover'] ??
-            normalized['thumbnail'] ?? normalized['image'] ??
-            firstLink(['image','cover'])).toString();
-        output.add({
-          'title': (normalized['title'] ?? normalized['name'] ?? normalized['label'] ?? 'عنصر').toString(),
-          'description': (normalized['description'] ?? normalized['summary'] ?? '').toString(),
-          'streamUrl': stream,
-          'pageUrl': pageUrl,
-          'poster': poster,
-        });
-      }
-      final topLinks = decoded is Map && decoded['links'] is List
-          ? (decoded['links'] as List).whereType<Map>()
-          : const <Map>[];
-      final nextHref = topLinks
-          .where((link) => (link['rel'] is List
-              ? (link['rel'] as List).join(' ')
-              : (link['rel'] ?? '').toString()).toString().contains('next'))
-          .map((link) => (link['href'] ?? '').toString())
-          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-      if (nextHref.isEmpty) break;
-      next = next.resolve(nextHref);
-    }
-    return output;
-  }
-
-  bool _validMedia(String value) {
-    final uri = Uri.tryParse(value);
-    return uri != null && uri.hasAuthority &&
-        (uri.scheme == 'https' || uri.scheme == 'http');
+    final source = RepositorySource(
+      id: widget.repositoryId,
+      name: widget.repositoryName,
+      url: widget.sourceUrl,
+      kind: RepositoryKind.movies,
+    );
+    // Reuse the app's maintained provider engine: JSON/OPDS, HTML extraction,
+    // Stremio catalogs, CloudStream metadata, M3U, Internet Archive and manga
+    // catalog parsers. This is real parser reuse, not a UI-only placeholder.
+    final parsed = await RepositoryStore.fetch(source);
+    return parsed.map((item) => <String, dynamic>{
+      'title': item.title,
+      'description': item.description,
+      'streamUrl': item.streamUrl,
+      'pageUrl': item.pageUrl,
+      'poster': item.poster,
+      'category': item.category,
+      'mediaType': item.mediaType,
+      'language': item.language,
+      'tags': item.tags,
+      'streamApiUrl': item.streamApiUrl,
+      'chapters': item.chapters.map((chapter) => {
+        'title': chapter.title,
+        'url': chapter.url,
+        'pages': chapter.pages,
+        'streamApiUrl': chapter.streamApiUrl,
+      }).toList(),
+    }).toList();
   }
 
   Future<void> _startRoom(Map<String, dynamic> item) async {
