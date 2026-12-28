@@ -289,9 +289,15 @@ class SyncedRepositoryCatalogPage extends StatefulWidget {
 class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPage> {
   late Future<List<Map<String, dynamic>>> _catalog;
   final TextEditingController _search = TextEditingController();
+  final List<Map<String, dynamic>> _extraItems = [];
+  Timer? _searchTimer;
+  int _catalogOffset = 0;
+  bool _hasMore = false;
+  bool _loadingMore = false;
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -302,35 +308,75 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
     _catalog = _loadCatalog();
   }
 
-  Future<List<Map<String, dynamic>>> _loadCatalog() async {
-    final source = RepositorySource(
-      id: widget.repositoryId,
-      name: widget.repositoryName,
-      url: widget.sourceUrl,
-      kind: RepositoryKind.movies,
-    );
-    // Reuse the app's maintained provider engine: JSON/OPDS, HTML extraction,
-    // Stremio catalogs, CloudStream metadata, M3U, Internet Archive and manga
-    // catalog parsers. This is real parser reuse, not a UI-only placeholder.
-    final parsed = await RepositoryStore.fetch(source);
-    return parsed.map((item) => <String, dynamic>{
-      'title': item.title,
-      'description': item.description,
-      'streamUrl': item.streamUrl,
-      'pageUrl': item.pageUrl,
-      'poster': item.poster,
-      'category': item.category,
-      'mediaType': item.mediaType,
-      'language': item.language,
-      'tags': item.tags,
-      'streamApiUrl': item.streamApiUrl,
-      'chapters': item.chapters.map((chapter) => {
-        'title': chapter.title,
-        'url': chapter.url,
-        'pages': chapter.pages,
-        'streamApiUrl': chapter.streamApiUrl,
-      }).toList(),
-    }).toList();
+  RepositorySource get _source => RepositorySource(
+    id: widget.repositoryId,
+    name: widget.repositoryName,
+    url: widget.sourceUrl,
+    kind: RepositoryKind.movies,
+  );
+
+  Map<String, dynamic> _mapRepoItem(RepoItem item) => <String, dynamic>{
+    'title': item.title,
+    'description': item.description,
+    'streamUrl': item.streamUrl,
+    'pageUrl': item.pageUrl,
+    'poster': item.poster,
+    'category': item.category,
+    'mediaType': item.mediaType,
+    'language': item.language,
+    'tags': item.tags,
+    'streamApiUrl': item.streamApiUrl,
+    'chapters': item.chapters.map((chapter) => {
+      'title': chapter.title,
+      'url': chapter.url,
+      'pages': chapter.pages,
+      'streamApiUrl': chapter.streamApiUrl,
+    }).toList(),
+  };
+
+  Future<List<Map<String, dynamic>>> _loadCatalog({String query = ''}) async {
+    _catalogOffset = 0;
+    _extraItems.clear();
+    final parsed = await RepositoryStore.fetch(_source, searchQuery: query);
+    _catalogOffset = parsed.length;
+    _hasMore = parsed.length >= 40;
+    return parsed.map(_mapRepoItem).toList();
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final parsed = await RepositoryStore.fetch(
+        _source,
+        skip: _catalogOffset,
+        searchQuery: _search.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _extraItems.addAll(parsed.map(_mapRepoItem));
+        _catalogOffset += parsed.length;
+        _hasMore = parsed.length >= 40;
+        _loadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تحميل المزيد: $e')),
+      );
+    }
+  }
+
+  void _onCatalogSearch(String value) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      setState(() {
+        _extraItems.clear();
+        _catalog = _loadCatalog(query: value.trim());
+      });
+    });
   }
 
   Future<void> _startRoom(Map<String, dynamic> item) async {
@@ -453,14 +499,14 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
               child: Text('تعذر قراءة الفهرس: ${snapshot.error}\n\nيدعم هذا المحمّل JSON وOPDS 2 وAtom OPDS وRSS/Media RSS، مع صفحات متعددة وبحث داخل النتائج. دعم HTML ومحلّلات مزوّدين خاصين ما زال يحتاج إضافات منفصلة.'),
             ));
             if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-            final allItems = snapshot.data!;
+            final allItems = <Map<String, dynamic>>[...snapshot.data!, ..._extraItems];
             final query = _search.text.trim().toLowerCase();
             final items = allItems.where((item) => query.isEmpty ||
                 '${item['title'] ?? ''} ${item['description'] ?? ''}'.toLowerCase().contains(query)).toList();
             return ListView(
               padding: const EdgeInsets.all(12),
               children: [
-                TextField(controller: _search, onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'ابحث داخل المستودع', border: OutlineInputBorder())),
+                TextField(controller: _search, onChanged: _onCatalogSearch, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'ابحث داخل المستودع', border: OutlineInputBorder())),
                 const SizedBox(height: 12),
                 if (allItems.isEmpty) const Center(child: Text('الفهرس فارغ')),
                 if (items.isEmpty && allItems.isNotEmpty) const Center(child: Text('ماكو نتائج مطابقة')),
@@ -502,6 +548,17 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                   },
                 ));
                 }),
+                if (_hasMore || _loadingMore)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Center(child: OutlinedButton.icon(
+                      onPressed: _loadingMore ? null : _loadMore,
+                      icon: _loadingMore
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.expand_more),
+                      label: Text(_loadingMore ? 'جاري التحميل…' : 'تحميل المزيد'),
+                    )),
+                  ),
               ],
             );
           },
