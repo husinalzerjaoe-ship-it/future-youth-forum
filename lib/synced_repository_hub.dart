@@ -1367,8 +1367,12 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
                       tooltip: 'إزالة العضو من الغرفة',
                       icon: const Icon(Icons.person_remove_alt_1),
                       onPressed: () async {
-                        try { await member.reference.delete(); }
-                        catch (e) { _notice('تعذرت إزالة العضو: $e'); }
+                        try {
+                          // Remove voice presence first so peers close the audio
+                          // connection before the room membership is revoked.
+                          await _room.collection('voicePresence').doc(uid).delete();
+                          await member.reference.delete();
+                        } catch (e) { _notice('تعذرت إزالة العضو: $e'); }
                       },
                     ) : null,
                   );
