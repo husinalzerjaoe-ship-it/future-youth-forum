@@ -463,8 +463,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   }
 
   void _onLocalPlayerChanged() {
-    if (_applyingRemote || !_host || _player == null || !_player!.value.isInitialized) return;
-    // Host controls are published by explicit controls to avoid writing every frame.
+    if (mounted) setState(() {});
   }
 
   Future<void> _applyRoomState(DocumentSnapshot<Map<String, dynamic>> snapshot) async {
@@ -495,12 +494,16 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
 
   Future<void> _publish({String? status, Duration? position}) async {
     if (!_host || _player == null) return;
-    await _room.update({
-      if (status != null) 'status': status,
-      if (position != null) 'positionMs': position.inMilliseconds,
-      'revision': FieldValue.increment(1),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    try {
+      await _room.update({
+        if (status != null) 'status': status,
+        if (position != null) 'positionMs': position.inMilliseconds,
+        'revision': FieldValue.increment(1),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'انقطع الاتصال بالمزامنة: $e');
+    }
   }
 
   Future<void> _sendChat() async {
