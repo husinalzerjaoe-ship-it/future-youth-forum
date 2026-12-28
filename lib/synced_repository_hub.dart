@@ -627,7 +627,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
 
   void _openPage(Map<String, dynamic> item) {
     final pageUrl = (item['pageUrl'] ?? '').toString();
-    if (!_validMedia(pageUrl)) {
+    if (!_isHttpUrl(pageUrl)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('ماكو صفحة مصدر صالحة لهذا العنصر.'),
       ));
