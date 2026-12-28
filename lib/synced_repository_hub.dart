@@ -140,10 +140,35 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
                 }).toList());
               },
             ),
+            const SizedBox(height: 20),
+            const Text('غرف المشاهدة المباشرة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _db.collection('syncedRepositoryRooms')
+                  .where('active', isEqualTo: true).limit(40).snapshots(),
+              builder: (context, rooms) {
+                if (rooms.hasError) return Text('تعذر تحميل الغرف المباشرة: ${rooms.error}');
+                if (!rooms.hasData) return const LinearProgressIndicator();
+                final activeRooms = rooms.data!.docs;
+                if (activeRooms.isEmpty) return const Text('ماكو غرف مشاهدة مباشرة حالياً.');
+                return Column(children: activeRooms.map((room) {
+                  final data = room.data();
+                  return Card(child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.live_tv_rounded)),
+                    title: Text((data['repositoryName'] ?? 'غرفة مشاهدة').toString()),
+                    subtitle: Text('رمز: ${data['roomCode'] ?? '—'} • ${data['status'] == 'playing' ? 'يعرض الآن' : 'متوقف'}'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => SyncedRepositoryRoomPage(roomId: room.id),
+                    )),
+                  ));
+                }).toList());
+              },
+            ),
             const SizedBox(height: 16),
             const Card(child: Padding(
               padding: EdgeInsets.all(14),
-              child: Text('ملاحظة تقنية: تشغيل المزامنة هنا يستخدم مساحة Firestore مستقلة باسم syncedRepositoryRooms؛ ولا يغيّر watchRooms أو مزامنة المستودع القديم. دعم الصوت الجماعي يحتاج قناة WebRTC وإشارة/استضافة مناسبة، لذلك لن نعرضه كأنه يعمل قبل إكمال وربط خدمته واختباره بين جهازين.'),
+              child: Text('المزامنة الجديدة مستقلة عن watchRooms؛ والغرف المباشرة وقائمة المحتوى والدردشة والتفاعلات تعمل ضمن مساحة المستودع المتزامن. الصوت يفتح غرفة Jitsi صوت فقط، ويحتاج اتصال الإنترنت والسماح بالمايك.'),
             )),
           ],
         ),
