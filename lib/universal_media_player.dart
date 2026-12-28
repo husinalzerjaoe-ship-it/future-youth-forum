@@ -278,7 +278,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
 
   Future<void> _openVlcEngine() async {
     final uri = UniversalMediaLink.parse(_url.text);
-    if (uri == null || UniversalMediaLink.classify(uri.toString()) != MediaLinkKind.direct) {
+    if (uri == null || await _detectKind(uri) != MediaLinkKind.direct) {
       _showEngineMessage('محرك VLC يحتاج رابط بث مباشر أو ملف فيديو.');
       return;
     }
@@ -294,7 +294,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
 
   Future<void> _openMediaKitEngine() async {
     final uri = UniversalMediaLink.parse(_url.text);
-    if (uri == null || UniversalMediaLink.classify(uri.toString()) != MediaLinkKind.direct) {
+    if (uri == null || await _detectKind(uri) != MediaLinkKind.direct) {
       _showEngineMessage('محرك MediaKit يحتاج رابط بث مباشر أو ملف فيديو.');
       return;
     }
