@@ -546,11 +546,10 @@ service cloud.firestore {
       }
     }
 
-    // Shared repository links: every signed-in member can discover and read
-    // them; the member who added a link can edit/remove it, and the founder can moderate.
+    // Shared repository links: everyone can read; only the founder can manage.
     match /repositorySources/{sourceId} {
       allow read: if request.auth != null && accountNotBanned();
-      allow create: if request.auth != null && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned() && isFounder()
         && request.resource.data.keys().hasOnly(['id','name','url','kind','ownerUid','createdAt','updatedAt'])
         && request.resource.data.id == sourceId
         && request.resource.data.name is string
@@ -563,18 +562,15 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
-      allow update: if request.auth != null && accountNotBanned()
-        && resource.data.ownerUid == request.auth.uid
+      allow update: if request.auth != null && accountNotBanned() && isFounder()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','url','updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 100
         && request.resource.data.url is string
         && request.resource.data.url.matches('https?://.*')
-        && request.resource.data.url.size() <= 2048
         && request.resource.data.updatedAt == request.time;
-      allow delete: if request.auth != null && accountNotBanned()
-        && (resource.data.ownerUid == request.auth.uid || isFounder());
+      allow delete: if request.auth != null && accountNotBanned() && isFounder();
     }
 
     match /watchRooms/{roomId} {
