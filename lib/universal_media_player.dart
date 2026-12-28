@@ -228,6 +228,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     final position = old.value.position;
     final wasPlaying = old.value.isPlaying;
     final speed = old.value.playbackSpeed;
+    await old.pause();
     setState(() { _busy = true; _error = null; });
     VideoPlayerController? replacement;
     try {
@@ -249,6 +250,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       setState(() => _busy = false);
     } catch (e) {
       await replacement?.dispose();
+      if (wasPlaying) { try { await old.play(); } catch (_) {} }
       if (mounted) setState(() {
         _busy = false;
         _error = 'تعذر تغيير الجودة، أبقينا التشغيل السابق: $e';
