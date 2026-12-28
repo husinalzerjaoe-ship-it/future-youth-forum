@@ -775,6 +775,45 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
     }
   }
 
+  Future<void> _removeQueueItem(DocumentReference<Map<String, dynamic>> item) async {
+    if (!_host) return;
+    try {
+      await item.delete();
+    } catch (e) {
+      _notice('تعذر حذف العنصر من القائمة: $e');
+    }
+  }
+
+  Future<void> _closeRoom() async {
+    if (!_host) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إنهاء غرفة المشاهدة؟'),
+          content: const Text('سيتم إغلاق الغرفة ومنع الانضمام الجديد إليها.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('إنهاء الغرفة')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _room.update({
+        'active': false,
+        'status': 'paused',
+        'updatedAt': FieldValue.serverTimestamp(),
+        'revision': FieldValue.increment(1),
+      });
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _notice('تعذر إنهاء الغرفة: $e');
+    }
+  }
+
   Future<void> _playQueueItem(QueryDocumentSnapshot<Map<String, dynamic>> item) async {
     if (!_host) return;
     try {
@@ -821,6 +860,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
         appBar: AppBar(title: Text(_roomName), actions: [
           IconButton(tooltip: 'غرفة صوتية مباشرة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'synced-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)),
           IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('رمز الغرفة: $_roomCode'))), icon: const Icon(Icons.vpn_key)),
+          if (_host) IconButton(tooltip: 'إنهاء الغرفة', onPressed: _closeRoom, icon: const Icon(Icons.stop_circle_outlined)),
         ]),
         body: ListView(padding: const EdgeInsets.all(12), children: [
           AspectRatio(aspectRatio: player.value.aspectRatio == 0 ? 16 / 9 : player.value.aspectRatio,
@@ -881,11 +921,10 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
                 leading: const Icon(Icons.queue_play_next),
                 title: Text((item.data()['title'] ?? 'محتوى').toString()),
                 subtitle: Text((item.data()['url'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: _host ? IconButton(
-                  tooltip: 'تشغيل للجميع',
-                  icon: const Icon(Icons.play_circle_fill),
-                  onPressed: () => _playQueueItem(item),
-                ) : null,
+                trailing: _host ? Wrap(spacing: 0, children: [
+                  IconButton(tooltip: 'تشغيل للجميع', icon: const Icon(Icons.play_circle_fill), onPressed: () => _playQueueItem(item)),
+                  IconButton(tooltip: 'حذف من القائمة', icon: const Icon(Icons.delete_outline), onPressed: () => _removeQueueItem(item.reference)),
+                ]) : null,
               )).toList());
             },
           ),
