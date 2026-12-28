@@ -2745,7 +2745,7 @@ service cloud.firestore {
     match /syncedRepositoryRooms/{roomId} {
       allow read: if request.auth != null && resource.data.active == true;
       allow create: if request.auth != null && accountNotBanned()
-        && request.resource.data.keys().hasOnly(['repositoryId','repositoryName','mediaUrl','hostUid','roomCode','status','positionMs','revision','createdAt','updatedAt','active'])
+        && request.resource.data.keys().hasOnly(['repositoryId','repositoryName','mediaUrl','hostUid','roomCode','status','positionMs','playbackSpeed','revision','createdAt','updatedAt','active'])
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.repositoryId is string
         && request.resource.data.repositoryName is string
@@ -2763,6 +2763,7 @@ service cloud.firestore {
 )
         && request.resource.data.status == 'paused'
         && request.resource.data.positionMs == 0
+        && request.resource.data.playbackSpeed == 1.0
         && request.resource.data.revision == 0
         && request.resource.data.active == true;
       allow update: if request.auth != null && accountNotBanned()
@@ -2772,10 +2773,13 @@ service cloud.firestore {
         && request.resource.data.mediaUrl == resource.data.mediaUrl
         && (
           (request.auth.uid == resource.data.hostUid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','positionMs','revision','updatedAt','active'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','positionMs','playbackSpeed','revision','updatedAt','active'])
             && request.resource.data.status in ['playing','paused']
             && request.resource.data.positionMs is int
             && request.resource.data.positionMs >= 0
+            && request.resource.data.playbackSpeed is number
+            && request.resource.data.playbackSpeed >= 0.5
+            && request.resource.data.playbackSpeed <= 2.0
             && request.resource.data.revision is int
             && request.resource.data.active is bool)
           || (request.auth.uid == resource.data.hostUid
