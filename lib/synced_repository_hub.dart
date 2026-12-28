@@ -410,6 +410,8 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   VideoPlayerController? _player;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _memberSub;
+  Timer? _syncTimer;
+  DocumentSnapshot<Map<String, dynamic>>? _lastRoomSnapshot;
   bool _host = false;
   bool _applyingRemote = false;
   bool _joined = false;
@@ -446,6 +448,14 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       _memberSub = _room.collection('members').where('active', isEqualTo: true).snapshots().listen((_) {
         if (mounted) setState(() {});
       });
+      _syncTimer = Timer.periodic(Duration(seconds: _host ? 10 : 2), (_) {
+        if (_host && _player != null && _player!.value.isInitialized) {
+          _publish(status: _player!.value.isPlaying ? 'playing' : 'paused',
+              position: _player!.value.position);
+        } else if (_lastRoomSnapshot != null) {
+          _applyRoomState(_lastRoomSnapshot!);
+        }
+      });
       if (mounted) setState(() => _joined = true);
     } catch (e) {
       if (mounted) setState(() => _error = 'تعذر دخول الغرفة: $e');
@@ -458,11 +468,17 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   }
 
   Future<void> _applyRoomState(DocumentSnapshot<Map<String, dynamic>> snapshot) async {
+    _lastRoomSnapshot = snapshot;
     final data = snapshot.data();
     if (data == null || _player == null || !_player!.value.isInitialized) return;
     _applyingRemote = true;
     try {
-      final target = Duration(milliseconds: (data['positionMs'] as num?)?.toInt() ?? 0);
+      var targetMs = (data['positionMs'] as num?)?.toInt() ?? 0;
+      if (data['status'] == 'playing' && data['updatedAt'] is Timestamp) {
+        final elapsed = DateTime.now().difference((data['updatedAt'] as Timestamp).toDate()).inMilliseconds;
+        if (elapsed > 0 && elapsed < 60000) targetMs += elapsed;
+      }
+      final target = Duration(milliseconds: targetMs);
       final current = _player!.value.position;
       if ((current - target).inMilliseconds.abs() > 1200) await _player!.seekTo(target);
       if (data['status'] == 'playing' && !_player!.value.isPlaying) {
@@ -500,6 +516,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   void dispose() {
     _roomSub?.cancel();
     _memberSub?.cancel();
+    _syncTimer?.cancel();
     _player?.removeListener(_onLocalPlayerChanged);
     _player?.dispose();
     _chat.dispose();
@@ -525,7 +542,16 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
         body: ListView(padding: const EdgeInsets.all(12), children: [
           AspectRatio(aspectRatio: player.value.aspectRatio == 0 ? 16 / 9 : player.value.aspectRatio,
             child: VideoPlayer(player)),
-          VideoProgressIndicator(player, allowScrubbing: _host, padding: const EdgeInsets.symmetric(vertical: 10)),
+          if (_host)
+            Slider(
+              min: 0,
+              max: player.value.duration.inMilliseconds.clamp(1, 2147483647).toDouble(),
+              value: player.value.position.inMilliseconds.clamp(0, player.value.duration.inMilliseconds.clamp(1, 2147483647)).toDouble(),
+              onChanged: (value) => player.seekTo(Duration(milliseconds: value.round())),
+              onChangeEnd: (value) => _publish(position: Duration(milliseconds: value.round()), status: player.value.isPlaying ? 'playing' : 'paused'),
+            )
+          else
+            VideoProgressIndicator(player, allowScrubbing: false, padding: const EdgeInsets.symmetric(vertical: 10)),
           if (_host) Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
             IconButton(onPressed: () async { await player.seekTo(player.value.position - const Duration(seconds: 10)); await _publish(position: player.value.position); }, icon: const Icon(Icons.replay_10)),
             IconButton(onPressed: () async {
