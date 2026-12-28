@@ -863,6 +863,13 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   List<_RoomSubtitleCue> _subtitleCues = [];
   String _subtitleLabel = '';
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
+  void _notice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   DocumentReference<Map<String, dynamic>> get _room =>
       _db.collection('syncedRepositoryRooms').doc(widget.roomId);
 
