@@ -811,9 +811,18 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
     final text = _chat.text.trim();
     if (text.isEmpty || _uid.isEmpty) return;
     _chat.clear();
-    await _room.collection('messages').add({
-      'uid': _uid, 'text': text, 'createdAt': FieldValue.serverTimestamp(),
-    });
+    try {
+      await _room.collection('messages').add({
+        'uid': _uid,
+        'text': text,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      if (mounted) {
+        _chat.text = text;
+        _notice('تعذر إرسال الرسالة: $e');
+      }
+    }
   }
 
   Future<void> _addQueueItem() async {
@@ -944,7 +953,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       child: Scaffold(
         appBar: AppBar(title: Text(_roomName), actions: [
           IconButton(tooltip: 'غرفة صوتية مباشرة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'synced-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)),
-          IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('رمز الغرفة: $_roomCode'))), icon: const Icon(Icons.vpn_key)),
+          IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () => Clipboard.setData(ClipboardData(text: _roomCode)), icon: const Icon(Icons.vpn_key)),
           if (_host) IconButton(tooltip: 'إنهاء الغرفة', onPressed: _closeRoom, icon: const Icon(Icons.stop_circle_outlined)),
         ]),
         body: ListView(padding: const EdgeInsets.all(12), children: [
