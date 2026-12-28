@@ -318,12 +318,9 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
 
   @override
   void dispose() {
-    _membersSub?.cancel();
-    _callsSub?.cancel();
-    for (final sub in _callSubs.values) { sub.cancel(); }
-    for (final sub in _iceSubs.values) { sub.cancel(); }
-    for (final pc in _peers.values) { pc.close(); }
-    _local?.dispose();
+    // Back navigation and system gestures must also release the microphone,
+    // signaling listeners, peer connections and voice-presence document.
+    unawaited(_leave());
     super.dispose();
   }
 
