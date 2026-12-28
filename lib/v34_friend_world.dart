@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'livekit_calls.dart';
+import 'peer_audio_calls.dart';
 
 /// A synchronized cooperative 2D grid adventure built on the existing
 /// private arcade room. Every player's move is committed transactionally.
@@ -136,7 +136,7 @@ class _FriendWorldGamePageState extends State<FriendWorldGamePage> {
     child: Scaffold(
       appBar: AppBar(title: const Text('مغامرة الأصدقاء • 2D'), actions: [
         IconButton(tooltip: 'غرفة الصوت', onPressed: () => Navigator.push(context, MaterialPageRoute(
-          builder: (_) => LiveKitCallsPage(initialRoom: 'arcade_${widget.roomId}'),
+          builder: (_) => PeerAudioCallsPage(initialRoom: 'arcade_${widget.roomId}'),
         )), icon: const Icon(Icons.mic_rounded)),
         IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () async {
           final snap = await _room.get();
@@ -219,7 +219,7 @@ class _FriendWorldGamePageState extends State<FriendWorldGamePage> {
             if (_notice != null) Padding(padding: const EdgeInsets.all(8), child: Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             const SizedBox(height: 10),
             SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => LiveKitCallsPage(initialRoom: 'arcade_${widget.roomId}'),
+              builder: (_) => PeerAudioCallsPage(initialRoom: 'arcade_${widget.roomId}'),
             )), icon: const Icon(Icons.mic_rounded), label: const Text('فويس مباشر'))),
             const SizedBox(height: 16),
             const Text('دردشة لاعبي الغرفة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
