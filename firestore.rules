@@ -2983,6 +2983,86 @@ service cloud.firestore {
     }
 
 
+    // Audio-only WebRTC signaling for game rooms. Media is peer-to-peer;
+    // Firestore stores only membership presence, SDP and ICE candidates.
+    match /{roomCollection}/{roomId} {
+      function isGameRoomMember(uid) {
+        let room = /databases/$(database)/documents/$(roomCollection)/$(roomId);
+        return roomCollection in ['arcadeRooms', 'gameRooms']
+          && exists(room)
+          && get(room).data.members is list
+          && uid in get(room).data.members;
+      }
+      function isActiveGameVoiceMember() {
+        let presence = /databases/$(database)/documents/$(roomCollection)/$(roomId)/voicePresence/$(request.auth.uid);
+        return request.auth != null
+          && isGameRoomMember(request.auth.uid)
+          && exists(presence)
+          && get(presence).data.active == true;
+      }
+      match /voicePresence/{memberUid} {
+        allow read: if isActiveGameVoiceMember() && resource.data.active == true;
+        allow create: if request.auth != null
+          && isGameRoomMember(request.auth.uid)
+          && accountNotBanned()
+          && request.auth.uid == memberUid
+          && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.active == true
+          && request.resource.data.joinedAt == request.time;
+        allow update: if isActiveGameVoiceMember()
+          && request.auth.uid == memberUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+          && request.resource.data.active == true;
+        allow delete: if request.auth != null
+          && isGameRoomMember(request.auth.uid)
+          && request.auth.uid == memberUid;
+      }
+      match /voiceCalls/{callId} {
+        function isCaller() {
+          return request.auth != null && resource.data.callerUid == request.auth.uid;
+        }
+        function isCallee() {
+          return request.auth != null && resource.data.calleeUid == request.auth.uid;
+        }
+        allow read: if isActiveGameVoiceMember();
+        allow create: if isActiveGameVoiceMember()
+          && accountNotBanned()
+          && request.resource.data.keys().hasOnly(['callerUid','calleeUid','offer','status','createdAt'])
+          && request.resource.data.callerUid == request.auth.uid
+          && request.resource.data.calleeUid is string
+          && request.resource.data.calleeUid != request.auth.uid
+          && isGameRoomMember(request.resource.data.calleeUid)
+          && exists(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voicePresence/$(request.resource.data.calleeUid))
+          && get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voicePresence/$(request.resource.data.calleeUid)).data.active == true
+          && request.resource.data.offer is map
+          && request.resource.data.offer.sdp is string
+          && request.resource.data.status == 'offered';
+        allow update: if isActiveGameVoiceMember() && isCallee()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','answeredAt'])
+          && request.resource.data.answer is map
+          && request.resource.data.answer.sdp is string
+          && request.resource.data.status == 'connected';
+        allow delete: if isActiveGameVoiceMember() && (isCaller() || isCallee());
+        match /callerCandidates/{candidateId} {
+          allow read: if isActiveGameVoiceMember();
+          allow create: if isActiveGameVoiceMember()
+            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.callerUid
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+        match /calleeCandidates/{candidateId} {
+          allow read: if isActiveGameVoiceMember();
+          allow create: if isActiveGameVoiceMember()
+            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.calleeUid
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+      }
+    }
+
   }
 }
 
