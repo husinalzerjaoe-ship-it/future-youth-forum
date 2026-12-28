@@ -231,7 +231,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
 
   Future<void> _onCalls(QuerySnapshot<Map<String, dynamic>> snapshot) async {
     for (final change in snapshot.docChanges) {
-      final data = change.doc.data();
+      final data = change.doc.data() ?? <String, dynamic>{};
       final caller = data['callerUid']?.toString() ?? '';
       final callee = data['calleeUid']?.toString() ?? '';
       if (caller.isEmpty || callee != _uid || caller == _uid) continue;
@@ -270,7 +270,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     _iceSubs[key]?.cancel();
     _iceSubs[key] = ref.collection(collection).snapshots().listen((snap) async {
       for (final change in snap.docChanges.where((c) => c.type == DocumentChangeType.added)) {
-        final d = change.doc.data();
+        final d = change.doc.data() ?? <String, dynamic>{};
         final candidate = RTCIceCandidate(
           d['candidate']?.toString(), d['sdpMid']?.toString(),
           (d['sdpMLineIndex'] as num?)?.toInt());
