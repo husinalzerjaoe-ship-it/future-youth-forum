@@ -2848,6 +2848,47 @@ service cloud.firestore {
           allow delete: if isActiveRoomMember() && request.auth.uid == memberUid;
         }
       }
+
+      // Peer-to-peer audio signaling: media never passes through Firestore.
+      match /voiceCalls/{callerUid} {
+        function isActiveVoiceMember() {
+          return request.auth != null
+            && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
+        }
+        function isVoiceHost() {
+          return request.auth != null
+            && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)).data.hostUid == request.auth.uid;
+        }
+        allow read: if isActiveVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
+        allow create: if isActiveVoiceMember() && request.auth.uid == callerUid
+          && request.resource.data.keys().hasOnly(['callerUid','offer','status','createdAt'])
+          && request.resource.data.callerUid == request.auth.uid
+          && request.resource.data.offer is map
+          && request.resource.data.offer.sdp is string
+          && request.resource.data.status == 'offered';
+        allow update: if isActiveVoiceMember() && isVoiceHost()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','answeredAt'])
+          && request.resource.data.answer is map
+          && request.resource.data.answer.sdp is string
+          && request.resource.data.status == 'connected';
+        allow delete: if isActiveVoiceMember() && (request.auth.uid == callerUid || isVoiceHost());
+
+        match /callerCandidates/{candidateId} {
+          allow read: if isActiveVoiceMember();
+          allow create: if isActiveVoiceMember() && request.auth.uid == callerUid
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+        match /calleeCandidates/{candidateId} {
+          allow read: if isActiveVoiceMember();
+          allow create: if isActiveVoiceMember() && isVoiceHost()
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+      }
     }
 
 
