@@ -852,6 +852,68 @@ class _IptvEntertainmentLibraryPageState extends State<IptvEntertainmentLibraryP
     } catch (e) { _toast('تعذر استيراد المصدر: ' + e.toString()); }
     finally { if (mounted) setState(() => _busy = false); }
   }
+  Future<void> _importReadyFreePlaylists() async {
+    if (_busy) return;
+    const sources = <Map<String, String>>[
+      {
+        'name': 'Legal Free IPTV • قنوات مجانية',
+        'url': 'https://biskyt.github.io/legalFreeIPTVplaylist/live.m3u',
+      },
+      {
+        'name': 'Legal Free IPTV • أفلام مجانية',
+        'url': 'https://biskyt.github.io/legalFreeIPTVplaylist/movies.m3u',
+      },
+      {
+        'name': 'Legal Free IPTV • مسلسلات مجانية',
+        'url': 'https://biskyt.github.io/legalFreeIPTVplaylist/series.m3u',
+      },
+    ];
+    setState(() => _busy = true);
+    var imported = 0;
+    var failed = 0;
+    final changed = <IptvChannel>[];
+    try {
+      for (final source in sources) {
+        try {
+          final uri = Uri.parse(source['url']!);
+          final response = await http.get(uri, headers: const {
+            'Accept': 'application/x-mpegURL, text/plain, */*',
+          }).timeout(const Duration(seconds: 30));
+          if (response.statusCode != 200) {
+            throw Exception('HTTP ${response.statusCode}');
+          }
+          if (response.bodyBytes.length > 64 * 1024 * 1024) {
+            throw Exception('القائمة أكبر من 64 ميغابايت');
+          }
+          final parsed = IptvPlaylistParser.parse(
+            utf8.decode(response.bodyBytes, allowMalformed: true),
+            source: source['name']!,
+            sourceUrl: uri.toString(),
+            baseUri: uri,
+          );
+          if (parsed.isEmpty) throw Exception('القائمة لا تحتوي عناصر صالحة');
+          _items.removeWhere((item) => item.source == source['name']);
+          _items.addAll(parsed);
+          changed.addAll(parsed);
+          imported += parsed.length;
+        } catch (error) {
+          failed++;
+          debugPrint('Ready IPTV import failed for ${source['url']}: $error');
+        }
+      }
+      await _save();
+      if (changed.isNotEmpty) await _syncToCloud(changed);
+      _toast(
+        'استوردت $imported عنصر من المصادر الجاهزة. '
+        '${failed > 0 ? 'تعذر تحميل $failed قوائم؛ تحقق من اتصالها.' : 'تم تحديث المكتبة.'}',
+      );
+    } catch (error) {
+      _toast('تعذر حفظ القوائم الجاهزة: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _addFile() async {
     try {
       final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['m3u', 'm3u8', 'txt'], withData: true);
