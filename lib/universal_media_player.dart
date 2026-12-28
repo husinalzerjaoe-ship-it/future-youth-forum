@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import 'package:xml/xml.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'vendor/better_player_hls/hls_master_playlist.dart';
@@ -14,6 +15,46 @@ import 'media_kit_player.dart';
 enum MediaLinkKind { direct, webPage, invalid }
 
 enum _UniversalPlayerEngine { automatic, app, web, vlc, mediaKit, external }
+
+/// Parses explicit DASH representation URLs for manual quality selection.
+/// SegmentTemplate-only manifests stay adaptive and are selected by the player.
+class UniversalDashQualityParser {
+  static List<MapEntry<String, Uri>> parse(String manifest, Uri manifestUri) {
+    try {
+      final document = XmlDocument.parse(manifest);
+      final output = <MapEntry<String, Uri>>[];
+      for (final representation in document.findAllElements('Representation')) {
+        final baseElements = representation.children
+            .whereType<XmlElement>()
+            .where((element) => element.name.local == 'BaseURL');
+        if (baseElements.isEmpty) continue;
+        final rawBase = baseElements.first.innerText.trim();
+        if (rawBase.isEmpty) continue;
+        final height = int.tryParse(representation.getAttribute('height') ?? '');
+        final width = int.tryParse(representation.getAttribute('width') ?? '');
+        final bandwidth = int.tryParse(representation.getAttribute('bandwidth') ?? '');
+        final label = height != null
+            ? '${height}p'
+            : width != null
+                ? '${width}w'
+                : bandwidth != null
+                    ? '${(bandwidth / 1000).round()} kbps'
+                    : (representation.getAttribute('id') ?? 'جودة متاحة');
+        final resolved = manifestUri.resolve(rawBase);
+        if (resolved.scheme == 'http' || resolved.scheme == 'https') {
+          output.add(MapEntry(label, resolved));
+        }
+      }
+      final unique = <String, MapEntry<String, Uri>>{};
+      for (final item in output) {
+        unique['${item.key}|${item.value}'] = item;
+      }
+      return unique.values.toList();
+    } catch (_) {
+      return <MapEntry<String, Uri>>[];
+    }
+  }
+}
 
 class UniversalMediaLink {
   static const _directExtensions = <String>{
@@ -195,15 +236,18 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
   }
 
   Future<Uri> _resolveQuality(Uri uri) async {
-    if (!uri.path.toLowerCase().endsWith('.m3u8')) return uri;
+    final isHls = uri.path.toLowerCase().endsWith('.m3u8');
+    final isDash = uri.path.toLowerCase().endsWith('.mpd');
+    if (!isHls && !isDash) return uri;
     try {
       final response = await http.get(uri, headers: _headers)
           .timeout(const Duration(seconds: 12));
       if (response.statusCode < 200 || response.statusCode >= 300) return uri;
-      final playlist = await HlsPlaylistParser.create().parseString(
-        uri,
-        response.body,
-      );
+      if (isDash) {
+        _qualities = UniversalDashQualityParser.parse(response.body, uri);
+        return uri;
+      }
+      final playlist = await HlsPlaylistParser.create().parseString(uri, response.body);
       if (playlist is! HlsMasterPlaylist) {
         _qualities = <MapEntry<String, Uri>>[];
         return uri;
@@ -211,13 +255,9 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       final variants = <MapEntry<String, Uri>>[];
       for (final variant in playlist.variants) {
         final height = variant.format.height;
-        final bitrate =
-            variant.format.averageBitrate ?? variant.format.bitrate;
-        final label = height != null
-            ? '${height}p'
-            : bitrate != null
-                ? '${(bitrate / 1000).round()} kbps'
-                : 'جودة متاحة';
+        final bitrate = variant.format.averageBitrate ?? variant.format.bitrate;
+        final label = height != null ? '${height}p'
+            : bitrate != null ? '${(bitrate / 1000).round()} kbps' : 'جودة متاحة';
         variants.add(MapEntry(label, variant.url));
       }
       final unique = <String, MapEntry<String, Uri>>{};
@@ -227,7 +267,7 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       _qualities = unique.values.toList();
       return uri;
     } catch (_) {
-      // Some providers publish non-standard playlists; keep the original stream usable.
+      // Keep the original stream usable if a provider publishes a non-standard manifest.
       return uri;
     }
   }
@@ -301,7 +341,8 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
   }
 
   Future<Uri> _chooseQualityForEngine(Uri uri) async {
-    if (!uri.path.toLowerCase().endsWith('.m3u8')) return uri;
+    if (!uri.path.toLowerCase().endsWith('.m3u8') &&
+        !uri.path.toLowerCase().endsWith('.mpd')) return uri;
     await _resolveQuality(uri);
     if (_qualities.isEmpty || !mounted) return uri;
     final selected = await showModalBottomSheet<Uri>(
