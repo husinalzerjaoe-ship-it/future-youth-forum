@@ -765,7 +765,7 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                     '${(item['chapters'] is List && (item['chapters'] as List).isNotEmpty) ? ' • ${(item['chapters'] as List).length} حلقة/فصل' : ''}',
                     maxLines: 2, overflow: TextOverflow.ellipsis),
                   trailing: Wrap(spacing: 2, children: [
-                    if (item['chapters'] is List && (item['chapters'] as List).isNotEmpty)
+                    if (widget.kind == RepositoryKind.manga || (item['chapters'] is List && (item['chapters'] as List).isNotEmpty))
                       IconButton(
                         tooltip: widget.kind == RepositoryKind.manga ? 'قراءة الفصول' : 'عرض الحلقات والفصول',
                         icon: const Icon(Icons.list_alt),
@@ -785,14 +785,14 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
                         onPressed: () => _toggleFavorite(item),
                       ),
                     ),
-                    IconButton(
+                    if (widget.kind == RepositoryKind.movies) IconButton(
                       tooltip: 'إنشاء غرفة مشاهدة',
                       icon: const Icon(Icons.groups_rounded),
                       onPressed: () => _startRoom(item),
                     ),
                   ]),
                   onTap: () {
-                    if (item['chapters'] is List && (item['chapters'] as List).isNotEmpty) {
+                    if (widget.kind == RepositoryKind.manga || (item['chapters'] is List && (item['chapters'] as List).isNotEmpty)) {
                       _showChapters(item);
                     } else if (_validMedia((item['streamUrl'] ?? '').toString())) {
                       _startRoom(item);
