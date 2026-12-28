@@ -5,7 +5,7 @@ import 'cinema_hub.dart';
 import 'enhanced_public_chat.dart';
 import 'region_chat_hub.dart';
 import 'v74_shared_space.dart';
-import 'livekit_calls.dart';
+import 'peer_audio_calls.dart';
 import 'game_center.dart';
 import 'watch_party.dart';
 import 'premium_media_hub.dart';
@@ -65,7 +65,7 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
         Icons.mark_email_unread_rounded, _v74Cyan, () => widget.directMessagesBuilder?.call(context) ?? const RegionChatHubPage()),
     _V74Tool('السينما والمكتبة', 'أفلام ومسلسلات وأنمي ومفضلاتك', 'المشاهدة',
         Icons.movie_filter_rounded, const Color(0xFFB77BDB), () => const CinemaHubPage()),
-    _V74Tool('المكالمات الصوتية والمرئية', 'اتصال مباشر عبر LiveKit مع إعدادات الاتصال الحالية', 'التواصل', Icons.video_call_rounded, _v74Cyan, () => const LiveKitCallsPage()),
+    _V74Tool('المكالمات الصوتية والمرئية', 'اتصال صوتي مباشر من جهاز إلى جهاز عبر WebRTC', 'التواصل', Icons.video_call_rounded, _v74Cyan, () => const PeerAudioCallsPage()),
     _V74Tool('غرف المشاهدة', 'مشاهدة متزامنة ودردشة جماعية', 'المشاهدة',
         Icons.live_tv_rounded, const Color(0xFFDB9D57), () => const WatchPartyLobbyPage()),
     _V74Tool('مكتبة الموسيقى', 'المشغل والصوت وقوائم الوسائط', 'المشاهدة',
