@@ -56,7 +56,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     try {
       if (_uid.isEmpty) throw Exception('سجّل الدخول أولاً.');
       final room = await _room.get();
-      if (!room.exists || room.data()?['active'] != true) throw Exception('الغرفة غير موجودة أو مغلقة.');
+      if (!room.exists || (!_legacy && room.data()?['active'] != true) || (_legacy && room.data()?['active'] == false)) throw Exception('الغرفة غير موجودة أو مغلقة.');
       final member = _legacy
           ? await _room.collection('participants').doc(_uid).get()
           : await _room.collection('members').doc(_uid).get();
@@ -130,7 +130,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
       }
       final pc = await _newPeer(peerUid);
       final offer = await pc.createOffer({'offerToReceiveAudio': true, 'offerToReceiveVideo': false});
-      await pc.setLocalDescription(offer);
+      // Create the parent signaling document before trickled ICE candidates arrive.
       await ref.set({
         'callerUid': _uid,
         'calleeUid': peerUid,
@@ -138,6 +138,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         'status': 'offered',
         'createdAt': FieldValue.serverTimestamp(),
       });
+      await pc.setLocalDescription(offer);
       _callSubs[peerUid] = ref.snapshots().listen((snap) async {
         final answer = snap.data()?['answer'];
         if (answer is Map && answer['sdp'] is String && await pc.getRemoteDescription() == null) {
