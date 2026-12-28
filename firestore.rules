@@ -673,6 +673,9 @@ service cloud.firestore {
           && request.resource.data.callerUid == request.auth.uid
           && request.resource.data.calleeUid is string
           && request.resource.data.calleeUid != request.auth.uid
+          && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.resource.data.calleeUid))
+          && exists(/databases/$(database)/documents/watchRooms/$(roomId)/voicePresence/$(request.resource.data.calleeUid))
+          && get(/databases/$(database)/documents/watchRooms/$(roomId)/voicePresence/$(request.resource.data.calleeUid)).data.active == true
           && request.resource.data.offer is map && request.resource.data.offer.sdp is string
           && request.resource.data.status == 'offered';
         allow update: if isVoiceMember() && isCallee()
@@ -700,7 +703,8 @@ service cloud.firestore {
           return canAccessRoom() && request.auth != null
             && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid));
         }
-        allow read: if isRoomParticipant();
+        allow read: if isRoomParticipant() && resource.data.active == true
+          && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(memberUid));
         allow create: if isRoomParticipant() && accountNotBanned()
           && request.auth.uid == memberUid
           && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
@@ -2851,7 +2855,9 @@ service cloud.firestore {
             && exists(member) && get(member).data.active == true
             && exists(presence) && get(presence).data.active == true;
         }
-        allow read: if isActiveRoomMember();
+        allow read: if isActiveRoomMember() && resource.data.active == true
+          && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(memberUid))
+          && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(memberUid)).data.active == true;
         allow create: if isActiveRoomMember() && accountNotBanned()
           && request.auth.uid == memberUid
           && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
@@ -2941,6 +2947,10 @@ service cloud.firestore {
           && request.resource.data.callerUid == request.auth.uid
           && request.resource.data.calleeUid is string
           && request.resource.data.calleeUid != request.auth.uid
+          && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.resource.data.calleeUid))
+          && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.resource.data.calleeUid)).data.active == true
+          && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.resource.data.calleeUid))
+          && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.resource.data.calleeUid)).data.active == true
           && request.resource.data.offer is map && request.resource.data.offer.sdp is string
           && request.resource.data.status == 'offered';
         allow update: if isActiveVoiceMember() && isCallee()
