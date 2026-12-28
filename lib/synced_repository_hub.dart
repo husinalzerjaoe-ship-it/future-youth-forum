@@ -919,11 +919,14 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   }
 
   Future<List<MapEntry<String, Uri>>> _fetchRoomQualities(Uri master) async {
-    if (!master.path.toLowerCase().endsWith('.m3u8')) return [];
+    final isHls = master.path.toLowerCase().endsWith('.m3u8');
+    final isDash = master.path.toLowerCase().endsWith('.mpd');
+    if (!isHls && !isDash) return [];
     try {
       final response = await http.get(master, headers: const {'Accept': '*/*'})
           .timeout(const Duration(seconds: 12));
       if (response.statusCode < 200 || response.statusCode >= 300) return [];
+      if (isDash) return UniversalDashQualityParser.parse(response.body, master);
       final lines = response.body.split(RegExp(r'\r?\n'));
       final result = <MapEntry<String, Uri>>[];
       for (var i = 0; i < lines.length; i++) {
@@ -945,8 +948,10 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
 
   Future<void> _chooseRoomQuality() async {
     final master = Uri.tryParse(_mediaUrl);
-    if (master == null || !master.path.toLowerCase().endsWith('.m3u8')) {
-      _notice('اختيار الجودة متاح عندما يكون الرابط HLS بصيغة m3u8');
+    if (master == null ||
+        (!master.path.toLowerCase().endsWith('.m3u8') &&
+         !master.path.toLowerCase().endsWith('.mpd'))) {
+      _notice('اختيار الجودة يحتاج رابط HLS بصيغة m3u8 أو DASH بصيغة mpd');
       return;
     }
     final selected = await showModalBottomSheet<MapEntry<String, Uri>?>(
