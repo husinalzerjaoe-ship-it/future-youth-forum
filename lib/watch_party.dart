@@ -505,8 +505,24 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     _playbackSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
     _qualityOptions = <Map<String, String>>[];
     final master = (data['masterUrl'] ?? url).toString();
-    if (data['sourceType'] == 'direct' && master.toLowerCase().contains('.m3u8')) {
-      _qualityOptions = await _discoverHlsQualities(master);
+    final qualityCandidate = resolvedStreamUrl.isNotEmpty ? resolvedStreamUrl : master;
+    final qualityUri = Uri.tryParse(qualityCandidate);
+    final qualityPath = qualityUri?.path.toLowerCase() ?? '';
+    final looksLikeHls = qualityPath.endsWith('.m3u8') ||
+        qualityPath.contains('.m3u8/') ||
+        (qualityUri?.queryParameters.values.any((v) => v.toLowerCase() == 'm3u8') ?? false);
+    if (qualityCandidate.startsWith('http') && looksLikeHls) {
+      _qualityOptions = await _discoverHlsQualities(qualityCandidate);
+    } else if (qualityCandidate.startsWith('http')) {
+      // Some providers use extensionless manifest URLs; accept HLS MIME types.
+      try {
+        final probe = await http.head(Uri.parse(qualityCandidate))
+            .timeout(const Duration(seconds: 8));
+        final mime = (probe.headers['content-type'] ?? '').toLowerCase();
+        if (mime.contains('mpegurl') || mime.contains('vnd.apple.mpegurl')) {
+          _qualityOptions = await _discoverHlsQualities(qualityCandidate);
+        }
+      } catch (_) {}
     }
     final playerMode = (data['playerMode'] ?? 'auto').toString();
     final playerEngine = (data['playerEngine'] ?? 'media3').toString();
@@ -1211,8 +1227,11 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         final label = height != null ? '${height}p' : bandwidth != null ? '${(int.parse(bandwidth) / 1000000).toStringAsFixed(1)} Mbps' : 'جودة متاحة';
         result.add(<String, String>{'label': label, 'url': uri.resolve(lines[next].trim()).toString()});
       }
-      result.sort((a, b) => (int.tryParse(b['label']!.replaceAll('p', '')) ?? 0).compareTo(int.tryParse(a['label']!.replaceAll('p', '')) ?? 0));
-      return result;
+      final unique=<String,Map<String,String>>{};
+      for(final option in result){unique.putIfAbsent(option['url']!,()=>option);}
+      final cleaned=unique.values.toList();
+      cleaned.sort((a, b) => (int.tryParse(b['label']!.replaceAll('p', '')) ?? 0).compareTo(int.tryParse(a['label']!.replaceAll('p', '')) ?? 0));
+      return cleaned;
     } catch (_) {
       return <Map<String, String>>[];
     }
