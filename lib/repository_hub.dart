@@ -982,6 +982,25 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     _searchHistory.remove(v);_searchHistory.insert(0,v);
     await _persistPersonalLibrary();
   }
+  Future<void> _surpriseMe() async {
+    final pool=items.values.expand((x)=>x).where((item)=>
+      !_hiddenItems.contains(_itemKey(item)) &&
+      (widget.kind!=RepositoryKind.movies || item.streamApiUrl.isNotEmpty || item.pageUrl.isNotEmpty)
+    ).toList();
+    if(pool.isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('حمّل عناصر المكتبة أولاً حتى نختار لك عملاً عشوائياً.')),
+      );
+      return;
+    }
+    pool.shuffle();
+    final selected=pool.first;
+    if(!mounted)return;
+    Navigator.push(context,MaterialPageRoute(builder:(_)=>widget.kind==RepositoryKind.movies
+      ?RepositoryMoviePage(item:selected,tvMode:widget.tvMode)
+      :RepositoryMangaPage(item:selected)));
+  }
+
   Future<void> _showPersonalLibrary() async {
     final all=items.values.expand((x)=>x).toList();
     final favItems=all.where((e)=>_favorites.contains(_itemKey(e))).toList();
@@ -1337,6 +1356,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       textDirection:TextDirection.rtl,
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
+          IconButton(tooltip:'اختيار عمل عشوائي',onPressed:_surpriseMe,icon:const Icon(Icons.casino_outlined)),
           if(widget.kind==RepositoryKind.manga)
             IconButton(onPressed:_add,icon:const Icon(Icons.add_link)),
           IconButton(tooltip:'إدارة كل المستودعات',onPressed:_showRepositoryManagement,icon:const Icon(Icons.settings_suggest_outlined)),
