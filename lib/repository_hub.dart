@@ -1383,7 +1383,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                     ChoiceChip(label:const Text('الأعلى تقييماً'),selected:_sortMode=='rating',onSelected:(_)=>setState(()=>_sortMode='rating')),
                     ChoiceChip(label:const Text('أبجدياً'),selected:_sortMode=='alpha',onSelected:(_)=>setState(()=>_sortMode='alpha')),
                     if(_favoritesOnly||_watchlistOnly||_category!='الكل'||_query.isNotEmpty)
-                      ActionChip(avatar:const Icon(Icons.filter_alt_off,size:16),label:const Text('مسح الفلاتر'),onPressed:()=>setState(()=>{_favoritesOnly=false;_watchlistOnly=false;_category='الكل';_query='';_search.clear();})),
+                      ActionChip(avatar:const Icon(Icons.filter_alt_off,size:16),label:const Text('مسح الفلاتر'),onPressed:()=>setState((){_favoritesOnly=false;_watchlistOnly=false;_category='الكل';_query='';_search.clear();})),
                   ]),
                   if(errors.containsKey('shared'))Padding(
                     padding:const EdgeInsets.all(8),child:Text(errors['shared']!,style:const TextStyle(color:Colors.orangeAccent))),
