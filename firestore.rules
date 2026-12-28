@@ -2817,6 +2817,21 @@ service cloud.firestore {
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000;
         allow update, delete: if false;
+
+        match /reactions/{memberUid} {
+          function isActiveRoomMember() {
+            return request.auth != null
+              && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
+              && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
+          }
+          allow read: if isActiveRoomMember();
+          allow create, update: if isActiveRoomMember()
+            && request.auth.uid == memberUid
+            && request.resource.data.keys().hasOnly(['uid','emoji','createdAt'])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.emoji in ['👍','❤️','😂','🔥'];
+          allow delete: if isActiveRoomMember() && request.auth.uid == memberUid;
+        }
       }
     }
 
