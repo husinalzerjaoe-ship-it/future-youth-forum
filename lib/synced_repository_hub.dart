@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'jitsi_backup_calls.dart';
 
 /// A fully separate repository/room namespace. It deliberately does not use
 /// the legacy watchRooms collection or alter the legacy WatchParty flow.
@@ -586,6 +587,13 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
           if (!_host) const Text('التحكم بالمشاهدة للمضيف، والتشغيل يتزامن تلقائياً مع الغرفة.'),
           const SizedBox(height: 12),
           Text('رمز الغرفة: $_roomCode  •  الأعضاء:'),
+          FilledButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => JitsiBackupCallsPage(initialRoom: 'fyf-audio-${widget.roomId}'),
+            )),
+            icon: const Icon(Icons.mic),
+            label: const Text('دخول الغرفة الصوتية (صوت فقط)'),
+          ),
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _room.collection('members').where('active', isEqualTo: true).snapshots(),
             builder: (context, snap) => Text(snap.hasData ? snap.data!.docs.length.toString() : '…'),
