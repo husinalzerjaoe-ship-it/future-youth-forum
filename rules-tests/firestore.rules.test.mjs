@@ -1503,6 +1503,11 @@ test('legacy watch-room WebRTC peer mesh allows only active participants to offe
   for (const uid of ['host', 'alice', 'bob']) {
     await seed(`watchRooms/voice-room/participants/${uid}`, {uid, name: uid, photoUrl: ''});
   }
+  for (const uid of ['alice', 'bob']) {
+    await seed(`watchRooms/voice-room/voicePresence/${uid}`, {
+      uid, active: true, joinedAt: Timestamp.now(),
+    });
+  }
   const call = doc(user('alice'), 'watchRooms/voice-room/voiceCalls/alice__bob');
   await assertSucceeds(setDoc(call, {
     callerUid: 'alice', calleeUid: 'bob',
@@ -1538,6 +1543,11 @@ test('new synchronized-room WebRTC peer mesh allows pairwise signaling only to a
   });
   for (const uid of ['host', 'alice', 'bob']) {
     await seed(`syncedRepositoryRooms/voice-room/members/${uid}`, {
+      uid, active: true, joinedAt: Timestamp.now(),
+    });
+  }
+  for (const uid of ['alice', 'bob']) {
+    await seed(`syncedRepositoryRooms/voice-room/voicePresence/${uid}`, {
       uid, active: true, joinedAt: Timestamp.now(),
     });
   }
