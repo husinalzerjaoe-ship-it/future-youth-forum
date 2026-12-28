@@ -703,8 +703,7 @@ service cloud.firestore {
           return canAccessRoom() && request.auth != null
             && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid));
         }
-        allow read: if isRoomParticipant() && resource.data.active == true
-          && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(memberUid));
+        allow read: if isRoomParticipant() && resource.data.active == true;
         allow create: if isRoomParticipant() && accountNotBanned()
           && request.auth.uid == memberUid
           && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
@@ -2855,9 +2854,7 @@ service cloud.firestore {
             && exists(member) && get(member).data.active == true
             && exists(presence) && get(presence).data.active == true;
         }
-        allow read: if isActiveRoomMember() && resource.data.active == true
-          && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(memberUid))
-          && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(memberUid)).data.active == true;
+        allow read: if isActiveRoomMember() && resource.data.active == true;
         allow create: if isActiveRoomMember() && accountNotBanned()
           && request.auth.uid == memberUid
           && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
