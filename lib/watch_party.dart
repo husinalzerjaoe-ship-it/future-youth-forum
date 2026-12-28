@@ -920,6 +920,29 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     final p = uri.path.toLowerCase();
     return p.endsWith('.mp4') || p.endsWith('.m3u8') || p.endsWith('.m4v') || p.endsWith('.mov') || p.endsWith('.webm');
   }
+  Future<void> _changePlayerEngine(String engine) async {
+    if (!_isHost) return;
+    try {
+      final position = await _currentPosition();
+      await _watchDb.collection('watchRooms').doc(widget.roomId).update({
+        'playerEngine': engine,
+        'status': 'paused',
+        'positionSeconds': position,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'controlUid': _uid,
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(engine == 'mpv'
+              ? 'تم اختيار MPV لجميع أعضاء الغرفة.'
+              : 'تم اختيار Media3 / ExoPlayer لجميع أعضاء الغرفة.'),
+        ));
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'تعذر تغيير محرك التشغيل للغرفة.');
+    }
+  }
+
   Future<void> _changeRoomUrl() async {
     if (!_isHost) return;
     final input = TextEditingController(text: _room['url'] as String? ?? '');
@@ -1276,7 +1299,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: Text(_room['name'] as String? ?? 'غرفة مشاهدة'), actions: [IconButton(tooltip: 'مكالمة صوتية مباشرة مع الموجودين بالغرفة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'watch-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)), if (_isHost) IconButton(tooltip: 'تغيير رابط الحلقة', onPressed: _changeRoomUrl, icon: const Icon(Icons.link)), if (_isHost || FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com') PopupMenuButton<String>(onSelected: (v) { if (v == 'members') _manageRoomMembers(); if (v == 'delete') _deleteRoom(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'members', child: Text('إدارة الأعضاء والكتم')), PopupMenuItem(value: 'delete', child: Text('حذف الغرفة'))])]),
+      appBar: AppBar(title: Text(_room['name'] as String? ?? 'غرفة مشاهدة'), actions: [if (_isHost) PopupMenuButton<String>(tooltip: 'محرك التشغيل المتزامن', icon: const Icon(Icons.video_settings), onSelected: _changePlayerEngine, itemBuilder: (_) => const [PopupMenuItem(value: 'media3', child: Text('Media3 / ExoPlayer (الافتراضي)')), PopupMenuItem(value: 'mpv', child: Text('MPV / MediaKit'))]), IconButton(tooltip: 'مكالمة صوتية مباشرة مع الموجودين بالغرفة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'watch-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)), if (_isHost) IconButton(tooltip: 'تغيير رابط الحلقة', onPressed: _changeRoomUrl, icon: const Icon(Icons.link)), if (_isHost || FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com') PopupMenuButton<String>(onSelected: (v) { if (v == 'members') _manageRoomMembers(); if (v == 'delete') _deleteRoom(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'members', child: Text('إدارة الأعضاء والكتم')), PopupMenuItem(value: 'delete', child: Text('حذف الغرفة'))])]),
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
