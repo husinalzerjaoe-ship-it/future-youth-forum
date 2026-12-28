@@ -1697,7 +1697,7 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
     Navigator.push(context,MaterialPageRoute(builder:(_)=>UniversalMediaPlayerPage(initialUrl:url,title:widget.item.title,forceWeb:mode=='server',initialReferer:referer,initialUserAgent:userAgent,initialHeaders:headers,allowAlternateEngine:true)));
   }
   bool _syncable(String url,{String ytId=''})=>ytId.trim().isNotEmpty||(_httpUrl(url)&&UniversalMediaLink.classify(url)!=MediaLinkKind.invalid);
-  String _resolvedStreamUrl(Map<String,dynamic> s){final yt=(s['ytId']??'').toString().trim();if(yt.isNotEmpty)return 'https://www.youtube.com/watch?v=$yt';final primary=(s['url']??'').toString().trim(),external=(s['externalUrl']??'').toString().trim();if(_httpUrl(primary))return primary;if(_httpUrl(external))return external;return primary.isNotEmpty?primary:external;}
+  String _resolvedStreamUrl(Map<String,dynamic> s)=>StremioStreamTarget.url(s);
   Future<void> _loadStreams() async {
     if(widget.item.streamApiUrl.isEmpty) return;
     setState(()=>loading=true);
@@ -1747,12 +1747,12 @@ class _RepositoryMoviePageState extends State<RepositoryMoviePage> {
         if(error!=null) Text(error!,style:const TextStyle(color:Colors.orangeAccent)),
         ...streams.map((s) {
           final url=_resolvedStreamUrl(s),yt=(s['ytId']??'').toString();
-          final label=(s['name']??s['title']??s['description']??'سيرفر تشغيل').toString();
+          final label=StremioStreamTarget.label(s);
           final syncable=_syncable(url,ytId:yt);
           return Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:6),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             ListTile(title:Text(label),subtitle:Text(!syncable?'رابط سيرفر غير صالح':UniversalMediaLink.classify(url)==MediaLinkKind.direct?'رابط فيديو مباشر — مزامنة كاملة':'محوّل صفحة موقع — يتزامن إذا كشف مشغّل HTML5'),leading:const Icon(Icons.dns,color:_repoAccent)),
             Row(children:[
-              Expanded(child:FilledButton.icon(onPressed:()=>_play(url),icon:const Icon(Icons.play_arrow),label:const Text('تشغيل'))),
+              Expanded(child:FilledButton.icon(onPressed:()=>_play(url,headers:StremioStreamHeaders.fromStream(s)),icon:const Icon(Icons.play_arrow),label:const Text('تشغيل'))),
               if(syncable&&!widget.tvMode)const SizedBox(width:8),
               if(syncable&&!widget.tvMode)Expanded(child:OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>WatchPartyLobbyPage(initialUrl:url,initialName:item.title,cinemaMode:true,forceDirect:UniversalMediaLink.classify(url)==MediaLinkKind.direct))),icon:const Icon(Icons.groups),label:const Text('غرفة متزامنة'))),
             ]),
