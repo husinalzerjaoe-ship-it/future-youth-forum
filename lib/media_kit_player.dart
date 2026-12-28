@@ -169,6 +169,39 @@ class _MediaKitPlayerPageState extends State<MediaKitPlayerPage> {
     );
   }
 
+  Future<void> _showVideoTracks(Tracks tracks) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('جودة / مسار الفيديو', style: TextStyle(fontWeight: FontWeight.bold))),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome),
+                title: const Text('تلقائي'),
+                onTap: () async {
+                  await _player.setVideoTrack(VideoTrack.auto());
+                  if (sheetContext.mounted) Navigator.pop(sheetContext);
+                },
+              ),
+              ...tracks.video.asMap().entries.map((entry) => ListTile(
+                leading: const Icon(Icons.high_quality),
+                title: Text(_trackLabel(entry.value, entry.key)),
+                onTap: () async {
+                  await _player.setVideoTrack(entry.value);
+                  if (sheetContext.mounted) Navigator.pop(sheetContext);
+                },
+              )),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showSubtitleTracks(Tracks tracks) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -374,6 +407,12 @@ class _MediaKitPlayerPageState extends State<MediaKitPlayerPage> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                             child: Text('${_rate}x', style: const TextStyle(color: Colors.white)),
                           ),
+                        ),
+                        IconButton(
+                          tooltip: 'جودة الفيديو',
+                          color: Colors.white,
+                          onPressed: () => _showVideoTracks(tracks),
+                          icon: const Icon(Icons.high_quality),
                         ),
                         IconButton(
                           tooltip: 'مسارات الصوت',
