@@ -87,11 +87,38 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
       _callsSub = _calls.snapshots().listen(_onCalls, onError: _showError);
       if (mounted) setState(() => _starting = false);
     } catch (e) {
+      await _releaseResources(removeSignals: false);
       if (mounted) setState(() { _error = e.toString(); _starting = false; });
     }
   }
 
-  Future<RTCPeerConnection> _newPeer(String peerUid) async {
+  Future<void> _releaseResources({required bool removeSignals}) async {
+    await _membersSub?.cancel();
+    _membersSub = null;
+    await _callsSub?.cancel();
+    _callsSub = null;
+    for (final sub in _callSubs.values) {
+      await sub.cancel();
+    }
+    _callSubs.clear();
+    for (final sub in _iceSubs.values) {
+      await sub.cancel();
+    }
+    _iceSubs.clear();
+    for (final entry in _peers.entries.toList()) {
+      await entry.value.close();
+      if (removeSignals) {
+        try { await _calls.doc(_callId(_uid, entry.key)).delete(); } catch (_) {}
+      }
+    }
+    _peers.clear();
+    _pendingIce.clear();
+    _handledOffers.clear();
+    await _local?.dispose();
+    _local = null;
+  }
+
+  Future<RTCPeerConnection>(String peerUid) async {
     final pc = await createPeerConnection(_configuration);
     for (final track in _local?.getAudioTracks() ?? <MediaStreamTrack>[]) {
       await pc.addTrack(track, _local!);
@@ -278,13 +305,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
   Future<void> _leave() async {
     if (_leaving) return;
     _leaving = true;
-    await _membersSub?.cancel();
-    await _callsSub?.cancel();
-    for (final peer in _peers.keys.toList()) {
-      await _closePeer(peer, removeSignal: true);
-    }
-    await _local?.dispose();
-    _local = null;
+    await _releaseResources(removeSignals: true);
   }
 
   @override
