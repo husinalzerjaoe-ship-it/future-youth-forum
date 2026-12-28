@@ -583,6 +583,10 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             !const ['http', 'https'].contains(uri.scheme)) {
           throw StateError('رابط المصدر غير صالح لمحرك Shaka.');
         }
+        final path = uri.path.toLowerCase();
+        if (!path.endsWith('.m3u8') && !path.endsWith('.mpd')) {
+          throw StateError('Shaka مخصص لبث HLS بصيغة m3u8 أو DASH بصيغة mpd.');
+        }
         final controller = WebViewController();
         await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
         await controller.addJavaScriptChannel('LoveVerseSync', onMessageReceived: (message) {
@@ -1064,8 +1068,23 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     final p = uri.path.toLowerCase();
     return p.endsWith('.mp4') || p.endsWith('.m3u8') || p.endsWith('.m4v') || p.endsWith('.mov') || p.endsWith('.webm');
   }
+  void _showEngineNotice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _changePlayerEngine(String engine) async {
     if (!_isHost) return;
+    if (_isYoutube && engine != 'media3') {
+      _showEngineNotice('YouTube يستخدم مشغله المخصص؛ بقية المحركات لا تتحكم بمشغل YouTube المضمّن.');
+      return;
+    }
+    if (engine == 'shaka' &&
+        !RegExp(r'\.(m3u8|mpd)(?:$|\?)', caseSensitive: false)
+            .hasMatch((_room['resolvedStreamUrl'] ?? _room['url'] ?? '').toString())) {
+      _showEngineNotice('Shaka يحتاج رابط HLS m3u8 أو DASH mpd مباشر.');
+      return;
+    }
     try {
       final position = await _currentPosition();
       await _watchDb.collection('watchRooms').doc(widget.roomId).update({
