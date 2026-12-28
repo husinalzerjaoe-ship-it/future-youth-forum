@@ -69,8 +69,15 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
       if (_uid.isEmpty) throw Exception('سجّل الدخول أولاً.');
       final room = await _room.get();
       if (!mounted || _leaving) return;
-      if (!room.exists || (!_legacy && room.data()?['active'] != true) || (_legacy && room.data()?['active'] == false)) throw Exception('الغرفة غير موجودة أو مغلقة.');
-      final roomMembers = room.data()?['members'];
+      final roomData = room.data() ?? <String, dynamic>{};
+      final isRepositoryRoom = widget.collectionName == 'syncedRepositoryRooms';
+      final isClosed = _legacy
+          ? roomData['active'] == false
+          : isRepositoryRoom
+              ? roomData['active'] != true
+              : roomData['status'] == 'closed' || roomData['status'] == 'finished';
+      if (!room.exists || isClosed) throw Exception('الغرفة غير موجودة أو مغلقة.');
+      final roomMembers = roomData['members'];
       final hasArrayMembership = !_legacy && roomMembers is List;
       final member = _legacy
           ? await _room.collection('participants').doc(_uid).get()
