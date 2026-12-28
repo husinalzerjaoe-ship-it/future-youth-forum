@@ -480,6 +480,10 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       final target = Duration(milliseconds: targetMs);
       final current = _player!.value.position;
       if ((current - target).inMilliseconds.abs() > 1200) await _player!.seekTo(target);
+      final speed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
+      if ((_player!.value.playbackSpeed - speed).abs() > 0.01) {
+        await _player!.setPlaybackSpeed(speed.clamp(0.5, 2.0));
+      }
       if (data['status'] == 'playing' && !_player!.value.isPlaying) {
         await _player!.play();
       } else if (data['status'] != 'playing' && _player!.value.isPlaying) {
@@ -492,12 +496,13 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
     }
   }
 
-  Future<void> _publish({String? status, Duration? position}) async {
+  Future<void> _publish({String? status, Duration? position, double? speed}) async {
     if (!_host || _player == null) return;
     try {
       await _room.update({
         if (status != null) 'status': status,
         if (position != null) 'positionMs': position.inMilliseconds,
+        if (speed != null) 'playbackSpeed': speed,
         'revision': FieldValue.increment(1),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -556,6 +561,20 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
           else
             VideoProgressIndicator(player, allowScrubbing: false, padding: const EdgeInsets.symmetric(vertical: 10)),
           if (_host) Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
+            PopupMenuButton<double>(
+              tooltip: 'سرعة المشاهدة المتزامنة',
+              onSelected: (value) async {
+                await player.setPlaybackSpeed(value);
+                await _publish(speed: value);
+              },
+              itemBuilder: (_) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+                  .map((value) => PopupMenuItem(value: value, child: Text('${value}x')))
+                  .toList(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text('${player.value.playbackSpeed}x'),
+              ),
+            ),
             IconButton(onPressed: () async { await player.seekTo(player.value.position - const Duration(seconds: 10)); await _publish(position: player.value.position); }, icon: const Icon(Icons.replay_10)),
             IconButton(onPressed: () async {
               if (player.value.isPlaying) { await player.pause(); await _publish(status: 'paused', position: player.value.position); }
