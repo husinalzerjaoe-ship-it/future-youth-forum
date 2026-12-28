@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -123,7 +125,13 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
                             const PopupMenuItem(value: 'delete', child: Text('حذف المستودع')),
                         ],
                       ),
-                      onTap: () => _createRoom(doc.id, (data['name'] ?? 'مستودع').toString()),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => SyncedRepositoryCatalogPage(
+                          repositoryId: doc.id,
+                          repositoryName: (data['name'] ?? 'مستودع').toString(),
+                          sourceUrl: (data['url'] ?? '').toString(),
+                        ),
+                      )),
                     ),
                   );
                 }).toList());
@@ -229,6 +237,163 @@ class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
   String _roomCode() {
     final n = DateTime.now().microsecondsSinceEpoch;
     return (100000 + (n % 900000)).toString();
+  }
+}
+
+
+class SyncedRepositoryCatalogPage extends StatefulWidget {
+  const SyncedRepositoryCatalogPage({
+    super.key,
+    required this.repositoryId,
+    required this.repositoryName,
+    required this.sourceUrl,
+  });
+  final String repositoryId;
+  final String repositoryName;
+  final String sourceUrl;
+  @override
+  State<SyncedRepositoryCatalogPage> createState() => _SyncedRepositoryCatalogPageState();
+}
+
+class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPage> {
+  late Future<List<Map<String, dynamic>>> _catalog;
+
+  @override
+  void initState() {
+    super.initState();
+    _catalog = _loadCatalog();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadCatalog() async {
+    final response = await http.get(Uri.parse(widget.sourceUrl)).timeout(const Duration(seconds: 20));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('HTTP ${response.statusCode}');
+    }
+    final decoded = jsonDecode(response.body);
+    dynamic entries = decoded;
+    if (decoded is Map) {
+      entries = decoded['items'] ?? decoded['results'] ?? decoded['data'] ??
+          decoded['entries'] ?? decoded['catalog'] ?? decoded['publications'];
+    }
+    if (entries is! List) {
+      throw const FormatException('الفهرس JSON لازم يحتوي قائمة items أو results أو data');
+    }
+    return entries.whereType<Map>().map((entry) {
+      final map = Map<String, dynamic>.from(entry);
+      final links = map['links'];
+      String linkValue(dynamic value) {
+        if (value is String) return value;
+        if (value is Map) return (value['href'] ?? value['url'] ?? '').toString();
+        return '';
+      }
+      String firstLink(List<String> rels) {
+        if (links is List) {
+          for (final item in links.whereType<Map>()) {
+            final rel = (item['rel'] ?? '').toString();
+            if (rels.any((wanted) => rel.contains(wanted))) {
+              final value = linkValue(item);
+              if (value.isNotEmpty) return value;
+            }
+          }
+        }
+        return '';
+      }
+      final title = (map['title'] ?? map['name'] ?? map['label'] ?? 'عنصر').toString();
+      final stream = (map['streamUrl'] ?? map['stream_url'] ?? map['videoUrl'] ??
+          map['url'] ?? map['href'] ?? firstLink(['stream','video','enclosure','play'])).toString();
+      final page = (map['pageUrl'] ?? map['page_url'] ?? firstLink(['alternate','self'])).toString();
+      final poster = (map['poster'] ?? map['cover'] ?? map['thumbnail'] ??
+          map['image'] ?? firstLink(['image','cover'])).toString();
+      return <String, dynamic>{
+        'title': title,
+        'description': (map['description'] ?? map['summary'] ?? '').toString(),
+        'streamUrl': stream,
+        'pageUrl': page,
+        'poster': poster,
+      };
+    }).toList();
+  }
+
+  bool _validMedia(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.hasAuthority &&
+        (uri.scheme == 'https' || uri.scheme == 'http');
+  }
+
+  Future<void> _startRoom(Map<String, dynamic> item) async {
+    final url = (item['streamUrl'] ?? '').toString();
+    if (!_validMedia(url)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('هذا العنصر ما يحتوي رابط تشغيل مباشر. نحتاج إضافة محلّل للمزوّد أو استخراج رابط الحلقة.'),
+      ));
+      return;
+    }
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return;
+    try {
+      final code = (100000 + (DateTime.now().microsecondsSinceEpoch % 900000)).toString();
+      final ref = await FirebaseFirestore.instance.collection('syncedRepositoryRooms').add({
+        'repositoryId': widget.repositoryId,
+        'repositoryName': widget.repositoryName,
+        'mediaUrl': url,
+        'hostUid': uid,
+        'roomCode': code,
+        'status': 'paused',
+        'positionMs': 0,
+        'revision': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'active': true,
+      });
+      if (!mounted) return;
+      Navigator.push(context, MaterialPageRoute(
+        builder: (_) => SyncedRepositoryRoomPage(roomId: ref.id),
+      ));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('تعذر إنشاء الغرفة: $e'),
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text(widget.repositoryName)),
+        body: FutureBuilder<List<Map<String, dynamic>>>(
+          future: _catalog,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return Center(child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text('تعذر قراءة الفهرس: ${snapshot.error}\n\nحالياً هذا المحمّل يدعم فهارس JSON ذات قوائم items/results/data. دعم OPDS وHTML وإضافات كل مزوّد يحتاج محلّلات منفصلة.'),
+            ));
+            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+            final items = snapshot.data!;
+            if (items.isEmpty) return const Center(child: Text('الفهرس فارغ'));
+            return ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final item = items[index];
+                return Card(child: ListTile(
+                  leading: const CircleAvatar(child: Icon(Icons.movie_outlined)),
+                  title: Text((item['title'] ?? '').toString()),
+                  subtitle: Text((item['description'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  trailing: IconButton(
+                    tooltip: 'إنشاء غرفة مشاهدة',
+                    icon: const Icon(Icons.groups_rounded),
+                    onPressed: () => _startRoom(item),
+                  ),
+                  onTap: () => _startRoom(item),
+                ));
+              },
+            );
+          },
+        ),
+      ),
+    );
   }
 }
 
