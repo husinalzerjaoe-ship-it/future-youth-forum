@@ -904,7 +904,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       final response = await http.get(master, headers: const {'Accept': '*/*'})
           .timeout(const Duration(seconds: 12));
       if (response.statusCode < 200 || response.statusCode >= 300) return [];
-      final lines = response.body.split(RegExp(r'\\r?\\n'));
+      final lines = response.body.split(RegExp(r'\r?\n'));
       final result = <MapEntry<String, Uri>>[];
       for (var i = 0; i < lines.length; i++) {
         final line = lines[i].trim();
@@ -913,8 +913,8 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
         final next = lines.skip(i + 1).map((v) => v.trim())
             .firstWhere((v) => v.isNotEmpty && !v.startsWith('#'), orElse: () => '');
         if (next.isEmpty) continue;
-        final height = RegExp(r'RESOLUTION=\\d+x(\\d+)', caseSensitive: false).firstMatch(info)?.group(1);
-        final bandwidth = RegExp(r'BANDWIDTH=(\\d+)', caseSensitive: false).firstMatch(info)?.group(1);
+        final height = RegExp(r'RESOLUTION=\d+x(\d+)', caseSensitive: false).firstMatch(info)?.group(1);
+        final bandwidth = RegExp(r'BANDWIDTH=(\d+)', caseSensitive: false).firstMatch(info)?.group(1);
         final label = height != null ? '${height}p' :
             bandwidth != null ? '${(int.parse(bandwidth) / 1000).round()} kbps' : 'جودة متاحة';
         result.add(MapEntry(label, master.resolve(next)));
@@ -1004,10 +1004,10 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
         throw Exception('HTTP ${response.statusCode}');
       }
       final body = utf8.decode(response.bodyBytes, allowMalformed: true)
-          .replaceFirst('\\uFEFF', '').replaceAll('\\r', '');
+          .replaceFirst('\uFEFF', '').replaceAll('\r', '');
       final cues = <_RoomSubtitleCue>[];
-      final blocks = body.split(RegExp(r'\\n\\s*\\n'));
-      final timePattern = RegExp(r'(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})\\s*-->\\s*(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})');
+      final blocks = body.split(RegExp(r'\n\s*\n'));
+      final timePattern = RegExp(r'(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})');
       Duration parseTime(Match m, int offset) => Duration(
         hours: int.parse(m.group(offset)!),
         minutes: int.parse(m.group(offset + 1)!),
@@ -1015,12 +1015,12 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
         milliseconds: int.parse(m.group(offset + 3)!),
       );
       for (final block in blocks) {
-        final lines = block.split('\\n');
+        final lines = block.split('\n');
         final timeIndex = lines.indexWhere((line) => timePattern.hasMatch(line));
         if (timeIndex < 0) continue;
         final match = timePattern.firstMatch(lines[timeIndex])!;
         final text = lines.skip(timeIndex + 1).join(' ')
-            .replaceAll(RegExp(r'<[^>]*>'), '').replaceAll('\\N', ' ').trim();
+            .replaceAll(RegExp(r'<[^>]*>'), '').replaceAll(r'\N', ' ').trim();
         if (text.isNotEmpty) cues.add(_RoomSubtitleCue(
           parseTime(match, 1), parseTime(match, 5), text));
       }
