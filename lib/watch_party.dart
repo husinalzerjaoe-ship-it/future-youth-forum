@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:ijkplayer_flutter_sdk/ijkplayer_flutter_sdk.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_player/youtube_player.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -338,6 +339,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   VideoPlayerController? _video;
   Player? _mediaKitPlayer;
   VideoController? _mediaKitVideo;
+  FlutterIjkPlayer? _ijkPlayer;
   StreamSubscription<String>? _mediaKitErrorSub;
   String? _loadedEngine;
   YoutubePlayerController? _youtube;
@@ -489,6 +491,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     await _mediaKitErrorSub?.cancel();
     await _mediaKitPlayer?.dispose();
     _mediaKitPlayer = null; _mediaKitVideo = null;
+    await _ijkPlayer?.release();
+    _ijkPlayer = null;
     _youtube = null; _video = null; _web=null; _webReady=false; _webVideoDetected=false; _webIsPlaying=false; _webPosition=0; _webDuration=0;
     final url = data['url'] as String? ?? '';
     _loadedUrl = url;
@@ -506,6 +510,30 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     final playerEngine = (data['playerEngine'] ?? 'media3').toString();
     _loadedEngine = playerEngine;
     final engineUrl = data['sourceType'] == 'web' ? resolvedStreamUrl : url;
+    if (playerEngine == 'ijk' && engineUrl.startsWith('http') &&
+        data['sourceType'] != 'youtube') {
+      try {
+        final uri = Uri.tryParse(engineUrl);
+        if (uri == null || !uri.hasAuthority ||
+            !const ['http', 'https'].contains(uri.scheme)) {
+          throw StateError('رابط المصدر غير صالح لمحرك IJK.');
+        }
+        _ijkPlayer = FlutterIjkPlayer(name: 'LoveVerseWatchRoom');
+        await _ijkPlayer!.setDataSource(engineUrl);
+        await _ijkPlayer!.prepareAsync();
+        await _ijkPlayer!.setSpeed(_playbackSpeed);
+        if (!mounted) return;
+        setState(() => _error = null);
+        await _applyRemoteState(data);
+        _syncTimer = Timer.periodic(const Duration(seconds: 2), (_) => _publishCurrentPosition());
+        return;
+      } catch (error) {
+        await _ijkPlayer?.release();
+        _ijkPlayer = null;
+        if (mounted) setState(() => _error = 'تعذر تشغيل IJK: $error');
+        return;
+      }
+    }
     if ((playerEngine == 'mpv' || playerEngine == 'mediaKit') &&
         engineUrl.startsWith('http') && data['sourceType'] != 'youtube') {
       try {
@@ -755,7 +783,18 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     _applyingRemote = true;
     try {
       final target = _targetPosition(data);
-      if (_mediaKitPlayer != null) {
+      if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+        final current = _ijkPlayer!.currentPos;
+        final desired = Duration(milliseconds: (target * 1000).round());
+        if ((current - desired).abs() > const Duration(seconds: 1)) {
+          await _ijkPlayer!.seekTo(desired.inMilliseconds);
+        }
+        if (data['status'] == 'playing' && !_ijkPlayer!.state.isPlaying) {
+          await _ijkPlayer!.start();
+        } else if (data['status'] != 'playing' && _ijkPlayer!.state.isPlaying) {
+          await _ijkPlayer!.pause();
+        }
+      } else if (_mediaKitPlayer != null) {
         final current = _mediaKitPlayer!.state.position;
         final desired = Duration(milliseconds: (target * 1000).round());
         if ((current - desired).abs() > const Duration(seconds: 1)) {
@@ -786,7 +825,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
       }
       final remoteSpeed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
       if ((remoteSpeed - _playbackSpeed).abs() > 0.01) {
-        if (_mediaKitPlayer != null) {
+        if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+          await _ijkPlayer!.setSpeed(remoteSpeed);
+        } else if (_mediaKitPlayer != null) {
           await _mediaKitPlayer!.setRate(remoteSpeed);
         } else if (data['sourceType'] == 'youtube' && _youtube != null) {
           _youtube!.setPlaybackRate(remoteSpeed);
@@ -807,6 +848,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
   Future<double> _currentPosition() async {
     if (_isYoutube && _youtube != null) return _youtube!.currentTime;
+    if (_ijkPlayer != null) return _ijkPlayer!.currentPos.inMilliseconds / 1000;
     if (_mediaKitPlayer != null) return _mediaKitPlayer!.state.position.inMilliseconds / 1000;
     if(_room['sourceType']=='web'&&_webReady)return _webPosition;
     if (_video?.value.isInitialized == true) return _video!.value.position.inMilliseconds / 1000;
@@ -847,7 +889,10 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   // viewer performs one local gesture. Unlock once, then remote room sync works.
   Future<void> _enableViewerPlayback() async {
     try {
-      if (_mediaKitPlayer != null) {
+      if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+        await _ijkPlayer!.start();
+        await _ijkPlayer!.pause();
+      } else if (_mediaKitPlayer != null) {
         await _mediaKitPlayer!.play();
         await _mediaKitPlayer!.pause();
       } else if (_isYoutube && _youtube != null) {
@@ -868,7 +913,15 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   }
 
   Future<void> _togglePlayback() async {
-    if (_mediaKitPlayer != null) {
+    if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+      if (_ijkPlayer!.state.isPlaying) {
+        await _ijkPlayer!.pause();
+        await _publish('paused');
+      } else {
+        await _ijkPlayer!.start();
+        await _publish('playing');
+      }
+    } else if (_mediaKitPlayer != null) {
       if (_mediaKitPlayer!.state.playing) {
         await _mediaKitPlayer!.pause();
         await _publish('paused');
@@ -902,7 +955,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _seekBy(int seconds) async {
     final current = await _currentPosition();
     final next = (current + seconds).clamp(0, 864000).toDouble();
-    if (_mediaKitPlayer != null) {
+    if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+      await _ijkPlayer!.seekTo((next * 1000).round());
+    } else if (_mediaKitPlayer != null) {
       await _mediaKitPlayer!.seek(Duration(milliseconds: (next * 1000).round()));
     } else if (_isYoutube && _youtube != null) {
       _youtube!.seekTo(seconds: next, allowSeekAhead: true);
@@ -1067,7 +1122,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _seekToPosition(Duration position) async {
     final duration = _video?.value.duration ?? Duration.zero;
     final target = position < Duration.zero ? Duration.zero : (position > duration ? duration : position);
-    if (_mediaKitPlayer != null) {
+    if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+      await _ijkPlayer!.seekTo(target.inMilliseconds);
+    } else if (_mediaKitPlayer != null) {
       await _mediaKitPlayer!.seek(target);
     } else if (_video?.value.isInitialized == true) {
       await _video!.seekTo(target);
@@ -1085,7 +1142,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
   Future<void> _setPlaybackSpeed(double speed) async {
     try {
-      if (_mediaKitPlayer != null) { await _mediaKitPlayer!.setRate(speed); }
+      if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) { await _ijkPlayer!.setSpeed(speed); }
+      else if (_mediaKitPlayer != null) { await _mediaKitPlayer!.setRate(speed); }
       else if (_isYoutube && _youtube != null) { _youtube!.setPlaybackRate(speed); }
       else if(_room['sourceType']=='web'&&_webReady){await _webCommand('rate',speed);}
       else if (_video?.value.isInitialized == true) { await _video!.setPlaybackSpeed(speed); }
@@ -1118,7 +1176,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     }
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _WatchPartyFullscreenPage(
       youtube: _youtube, video: _video, web: isWeb ? _web : null,
-      mediaKitVideo: _mediaKitVideo, mediaKitPlayer: _mediaKitPlayer,
+      mediaKitVideo: _mediaKitVideo, mediaKitPlayer: _mediaKitPlayer, ijkPlayer: _ijkPlayer,
       isYoutube: _isYoutube, isWeb: isWeb,
       onSeek: _seekBy, onSeekTo: _seekToPosition, onToggle: _togglePlayback, onSpeed: _setPlaybackSpeed, speed: _playbackSpeed,
       qualities: _qualityOptions, selectedQuality: _selectedQuality, onQuality: _selectQuality,
@@ -1265,6 +1323,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     _playerControlsTimer?.cancel();
     _mediaKitErrorSub?.cancel();
     _mediaKitPlayer?.dispose();
+    _ijkPlayer?.release();
     _web=null;
     WidgetsBinding.instance.removeObserver(this);
     _roomSub?.cancel();
@@ -1346,6 +1405,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                         ? Center(child: YoutubePlayer(controller: _youtube!, aspectRatio: 16 / 9))
                         : _mediaKitVideo != null
                           ? Video(controller: _mediaKitVideo!)
+                        : _ijkPlayer != null
+                          ? FlutterIjkView(player: _ijkPlayer!, color: Colors.black)
                         : _video?.value.isInitialized == true
                           ? FittedBox(fit: BoxFit.contain, child: SizedBox(
                               width: playerHeight * _video!.value.aspectRatio,
@@ -1578,6 +1639,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
 
 class _WatchPartyFullscreenPage extends StatefulWidget {
+  final FlutterIjkPlayer? ijkPlayer;
   final Player? mediaKitPlayer;
   final VideoController? mediaKitVideo;
   final YoutubePlayerController? youtube;
@@ -1593,7 +1655,7 @@ class _WatchPartyFullscreenPage extends StatefulWidget {
   final List<Map<String, String>> qualities;
   final String selectedQuality;
   final Future<void> Function(Map<String, String>) onQuality;
-  const _WatchPartyFullscreenPage({required this.mediaKitPlayer, required this.mediaKitVideo, required this.youtube, required this.video, required this.web, required this.isYoutube, required this.isWeb, required this.onSeek, required this.onSeekTo, required this.onToggle, required this.onSpeed, required this.speed, required this.qualities, required this.selectedQuality, required this.onQuality});
+  const _WatchPartyFullscreenPage({required this.ijkPlayer, required this.mediaKitPlayer, required this.mediaKitVideo, required this.youtube, required this.video, required this.web, required this.isYoutube, required this.isWeb, required this.onSeek, required this.onSeekTo, required this.onToggle, required this.onSpeed, required this.speed, required this.qualities, required this.selectedQuality, required this.onQuality});
   @override State<_WatchPartyFullscreenPage> createState() => _WatchPartyFullscreenPageState();
 }
 class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
@@ -1609,7 +1671,7 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
   void _scheduleHide() {
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && (widget.isWeb || widget.mediaKitPlayer?.state.playing == true || widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing)) setState(() => _controlsVisible = false);
+      if (mounted && (widget.isWeb || widget.ijkPlayer?.state.isPlaying == true || widget.ijkPlayer?.state.isPlaying == true || widget.mediaKitPlayer?.state.playing == true || widget.video?.value.isPlaying == true || widget.youtube?.value.playerState == PlayerState.playing)) setState(() => _controlsVisible = false);
     });
   }
   void _reveal() { if (!_controlsVisible && mounted) setState(() => _controlsVisible = true); _scheduleHide(); }
@@ -1634,6 +1696,8 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
           ? YoutubePlayer(controller: widget.youtube!, aspectRatio: 16/9)
           : widget.mediaKitVideo != null
             ? Video(controller: widget.mediaKitVideo!)
+          : widget.ijkPlayer != null
+            ? FlutterIjkView(player: widget.ijkPlayer!, color: Colors.black)
           : widget.video?.value.isInitialized == true
             ? FittedBox(fit: BoxFit.contain, child: SizedBox(width: MediaQuery.of(context).size.height * widget.video!.value.aspectRatio, height: MediaQuery.of(context).size.height, child: VideoPlayer(widget.video!)))
             : const CircularProgressIndicator()),
@@ -1651,6 +1715,13 @@ class _WatchPartyFullscreenPageState extends State<_WatchPartyFullscreenPage> {
             padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
             decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter,end: Alignment.topCenter,colors:[Colors.black87,Colors.transparent])),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (!widget.isYoutube && !widget.isWeb && widget.ijkPlayer != null)
+                StreamBuilder<Duration>(stream: widget.ijkPlayer!.onCurrentPosUpdate, initialData: widget.ijkPlayer!.currentPos, builder: (context, snapshot) {
+                  final pos = snapshot.data ?? Duration.zero;
+                  final duration = widget.ijkPlayer!.value.duration;
+                  final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+                  return Slider(min: 0, max: maxMs.toDouble(), value: pos.inMilliseconds.clamp(0, maxMs).toDouble(), onChanged: (v) => widget.ijkPlayer!.seekTo(v.round()), onChangeEnd: (v) => widget.onSeekTo(Duration(milliseconds: v.round())));
+                }),
               if (!widget.isYoutube && !widget.isWeb && widget.mediaKitPlayer != null)
                 StreamBuilder<Duration>(stream: widget.mediaKitPlayer!.stream.position, initialData: widget.mediaKitPlayer!.state.position, builder: (context, snapshot) {
                   final pos = snapshot.data ?? Duration.zero;
