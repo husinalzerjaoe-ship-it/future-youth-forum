@@ -1425,8 +1425,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                     final error=errors[source.id];
                     return Card(
                       child:ExpansionTile(
-                        initiallyExpanded:true,
-                        enabled:false,
+                        initiallyExpanded:false,
                         leading:CircleAvatar(backgroundColor:error==null?const Color(0xFF284B43):const Color(0xFF553B35),child:Icon(error==null?Icons.dns:Icons.warning_amber_rounded,color:error==null?Colors.greenAccent:Colors.orangeAccent)),
                         title:Text(source.name,style:const TextStyle(fontWeight:FontWeight.bold)),
                         subtitle:Text(error??'${list.length} عنصر • ${_refreshingSources.contains(source.id)?'جاري الفحص':'المحتوى ظاهر بالقائمة'}',maxLines:1,overflow:TextOverflow.ellipsis),
