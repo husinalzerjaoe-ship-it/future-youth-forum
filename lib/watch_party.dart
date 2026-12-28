@@ -373,6 +373,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   String get _uid => FirebaseAuth.instance.currentUser!.uid;
   bool get _isHost => _room['hostUid'] == _uid;
   bool get _isYoutube => _room['sourceType'] == 'youtube';
+  bool get _isShaka => _loadedEngine == 'shaka' && _web != null;
+
 
   @override
   void initState() {
@@ -566,6 +568,62 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
         if (mounted) setState(() => _error = 'تعذر تشغيل MPV، جرّب Media3: $error');
         return;
       }
+    }
+    if (playerEngine == 'shaka' && engineUrl.startsWith('http') &&
+        data['sourceType'] != 'youtube') {
+      try {
+        final uri = Uri.tryParse(engineUrl);
+        if (uri == null || !uri.hasAuthority ||
+            !const ['http', 'https'].contains(uri.scheme)) {
+          throw StateError('رابط المصدر غير صالح لمحرك Shaka.');
+        }
+        final controller = WebViewController();
+        await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+        await controller.addJavaScriptChannel('LoveVerseSync', onMessageReceived: (message) {
+          try {
+            final payload = jsonDecode(message.message);
+            if (payload is! Map) return;
+            final position = (payload['position'] as num?)?.toDouble() ?? 0;
+            final duration = (payload['duration'] as num?)?.toDouble() ?? 0;
+            final playing = payload['playing'] == true;
+            final changed = playing != _webIsPlaying;
+            _webVideoDetected = payload['ready'] == true;
+            _webPosition = position;
+            _webDuration = duration;
+            _webIsPlaying = playing;
+            if (changed && _isHost && !_applyingRemote) {
+              _publish(playing ? 'playing' : 'paused');
+            }
+            if (mounted) setState(() {});
+          } catch (_) {}
+        });
+        await controller.setNavigationDelegate(NavigationDelegate(
+          onPageFinished: (_) async {
+            if (!mounted) return;
+            setState(() => _webReady = true);
+            await _applyRemoteState(data);
+            _syncTimer ??= Timer.periodic(const Duration(seconds: 2), (_) => _publishCurrentPosition());
+          },
+          onWebResourceError: (error) {
+            if (mounted) setState(() => _error = 'تعذر تحميل مشغل Shaka: ${error.description}');
+          },
+        ));
+        _web = controller;
+        final source = jsonEncode(engineUrl);
+        final html = '''<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>html,body{margin:0;background:#000;width:100%;height:100%;overflow:hidden}video{width:100%;height:100%;object-fit:contain}</style><script src="https://cdn.jsdelivr.net/npm/shaka-player@4.12.6/dist/shaka-player.compiled.js"></script></head><body><video id="video" controls playsinline></video><script>
+          const video=document.getElementById('video');let player=null;
+          window.__loveVerseSyncCommand=function(command,value){try{if(command==='play')video.play();else if(command==='pause')video.pause();else if(command==='seek')video.currentTime=Math.max(0,Number(value)||0);else if(command==='rate')video.playbackRate=Number(value)||1;}catch(e){}};
+          function send(){try{LoveVerseSync.postMessage(JSON.stringify({ready:!!player,position:video.currentTime||0,duration:video.duration||0,playing:!video.paused&&!video.ended}));}catch(e){}}
+          ['play','pause','seeked','timeupdate','ratechange','loadedmetadata'].forEach(e=>video.addEventListener(e,send));
+          (async()=>{try{shaka.polyfill.installAll();if(!shaka.Player.isBrowserSupported())throw new Error('Browser غير مدعوم');player=new shaka.Player();await player.attach(video);await player.load($source);send();}catch(e){document.body.insertAdjacentHTML('beforeend','<div style="color:white;padding:8px">Shaka: '+String(e).replace(/[&<>]/g,'')+'</div>');}})();
+          setInterval(send,1000);
+        </script></body></html>''';
+        await controller.loadHtmlString(html, baseUrl: 'https://loveverse.local/');
+        if (mounted) setState(() => _error = null);
+      } catch (error) {
+        if (mounted) setState(() => _error = 'تعذر تهيئة Shaka Player: $error');
+      }
+      return;
     }
     if (data['sourceType'] == 'web' && playerMode != 'server' && resolvedStreamUrl.startsWith('http')) {
       // Prefer Flutter's native video surface when the page exposes a normal
@@ -783,7 +841,11 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     _applyingRemote = true;
     try {
       final target = _targetPosition(data);
-      if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+      if (_isShaka && _webReady) {
+        if ((_webPosition - target).abs() > 1.0) await _webCommand('seek', target);
+        if (data['status'] == 'playing' && !_webIsPlaying) await _webCommand('play');
+        if (data['status'] != 'playing' && _webIsPlaying) await _webCommand('pause');
+      } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
         final current = _ijkPlayer!.currentPos;
         final desired = Duration(milliseconds: (target * 1000).round());
         if ((current - desired).abs() > const Duration(seconds: 1)) {
@@ -848,6 +910,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
   Future<double> _currentPosition() async {
     if (_isYoutube && _youtube != null) return _youtube!.currentTime;
+    if (_isShaka && _webReady) return _webPosition;
     if (_ijkPlayer != null) return _ijkPlayer!.currentPos.inMilliseconds / 1000;
     if (_mediaKitPlayer != null) return _mediaKitPlayer!.state.position.inMilliseconds / 1000;
     if(_room['sourceType']=='web'&&_webReady)return _webPosition;
@@ -889,7 +952,11 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   // viewer performs one local gesture. Unlock once, then remote room sync works.
   Future<void> _enableViewerPlayback() async {
     try {
-      if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+      if (_isShaka && _webReady) {
+        await _webCommand('play');
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await _webCommand('pause');
+      } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
         await _ijkPlayer!.start();
         await _ijkPlayer!.pause();
       } else if (_mediaKitPlayer != null) {
@@ -913,7 +980,15 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   }
 
   Future<void> _togglePlayback() async {
-    if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+    if (_isShaka && _webReady) {
+      if (_webIsPlaying) {
+        await _webCommand('pause');
+        await _publish('paused');
+      } else {
+        await _webCommand('play');
+        await _publish('playing');
+      }
+    } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
       if (_ijkPlayer!.state.isPlaying) {
         await _ijkPlayer!.pause();
         await _publish('paused');
@@ -955,7 +1030,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _seekBy(int seconds) async {
     final current = await _currentPosition();
     final next = (current + seconds).clamp(0, 864000).toDouble();
-    if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+    if (_isShaka && _webReady) {
+      await _webCommand('seek', next);
+    } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
       await _ijkPlayer!.seekTo((next * 1000).round());
     } else if (_mediaKitPlayer != null) {
       await _mediaKitPlayer!.seek(Duration(milliseconds: (next * 1000).round()));
@@ -992,7 +1069,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
               ? 'تم اختيار MPV لجميع أعضاء الغرفة.'
               : engine == 'ijk'
                   ? 'تم اختيار IJKPlayer لجميع أعضاء الغرفة.'
-                  : 'تم اختيار Media3 / ExoPlayer لجميع أعضاء الغرفة.'),
+                  : engine == 'shaka'
+                      ? 'تم اختيار Shaka Player لجميع أعضاء الغرفة.'
+                      : 'تم اختيار Media3 / ExoPlayer لجميع أعضاء الغرفة.'),
         ));
       }
     } catch (_) {
@@ -1124,7 +1203,9 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Future<void> _seekToPosition(Duration position) async {
     final duration = _video?.value.duration ?? Duration.zero;
     final target = position < Duration.zero ? Duration.zero : (position > duration ? duration : position);
-    if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
+    if (_isShaka && _webReady) {
+      await _webCommand('seek', target.inMilliseconds / 1000);
+    } else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) {
       await _ijkPlayer!.seekTo(target.inMilliseconds);
     } else if (_mediaKitPlayer != null) {
       await _mediaKitPlayer!.seek(target);
@@ -1144,7 +1225,8 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
 
   Future<void> _setPlaybackSpeed(double speed) async {
     try {
-      if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) { await _ijkPlayer!.setSpeed(speed); }
+      if (_isShaka && _webReady) { await _webCommand('rate', speed); }
+      else if (_ijkPlayer != null && _ijkPlayer!.state.isPlayable) { await _ijkPlayer!.setSpeed(speed); }
       else if (_mediaKitPlayer != null) { await _mediaKitPlayer!.setRate(speed); }
       else if (_isYoutube && _youtube != null) { _youtube!.setPlaybackRate(speed); }
       else if(_room['sourceType']=='web'&&_webReady){await _webCommand('rate',speed);}
@@ -1158,7 +1240,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
     } catch (_) { if (mounted) setState(() => _error = 'مصدر الفيديو لا يدعم تغيير السرعة أو تعذرت مزامنته.'); }
   }
   Future<void> _openFullscreen() async {
-    final isWeb = _room['sourceType']=='web' && _web!=null;
+    final isWeb = (_room['sourceType']=='web' || _isShaka) && _web!=null;
     if(isWeb) {
       try {
         await _web!.runJavaScript(r"""
@@ -1360,7 +1442,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: Text(_room['name'] as String? ?? 'غرفة مشاهدة'), actions: [if (_isHost) PopupMenuButton<String>(tooltip: 'محرك التشغيل المتزامن', icon: const Icon(Icons.video_settings), onSelected: _changePlayerEngine, itemBuilder: (_) => const [PopupMenuItem(value: 'media3', child: Text('Media3 / ExoPlayer (الافتراضي)')), PopupMenuItem(value: 'mpv', child: Text('MPV / MediaKit')), PopupMenuItem(value: 'ijk', child: Text('IJKPlayer'))]), IconButton(tooltip: 'مكالمة صوتية مباشرة مع الموجودين بالغرفة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'watch-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)), if (_isHost) IconButton(tooltip: 'تغيير رابط الحلقة', onPressed: _changeRoomUrl, icon: const Icon(Icons.link)), if (_isHost || FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com') PopupMenuButton<String>(onSelected: (v) { if (v == 'members') _manageRoomMembers(); if (v == 'delete') _deleteRoom(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'members', child: Text('إدارة الأعضاء والكتم')), PopupMenuItem(value: 'delete', child: Text('حذف الغرفة'))])]),
+      appBar: AppBar(title: Text(_room['name'] as String? ?? 'غرفة مشاهدة'), actions: [if (_isHost) PopupMenuButton<String>(tooltip: 'محرك التشغيل المتزامن', icon: const Icon(Icons.video_settings), onSelected: _changePlayerEngine, itemBuilder: (_) => const [PopupMenuItem(value: 'media3', child: Text('Media3 / ExoPlayer (الافتراضي)')), PopupMenuItem(value: 'mpv', child: Text('MPV / MediaKit')), PopupMenuItem(value: 'ijk', child: Text('IJKPlayer')), PopupMenuItem(value: 'shaka', child: Text('Shaka Player (HLS/DASH)'))]), IconButton(tooltip: 'مكالمة صوتية مباشرة مع الموجودين بالغرفة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'watch-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)), if (_isHost) IconButton(tooltip: 'تغيير رابط الحلقة', onPressed: _changeRoomUrl, icon: const Icon(Icons.link)), if (_isHost || FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'husinalzerjaoe@gmail.com') PopupMenuButton<String>(onSelected: (v) { if (v == 'members') _manageRoomMembers(); if (v == 'delete') _deleteRoom(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'members', child: Text('إدارة الأعضاء والكتم')), PopupMenuItem(value: 'delete', child: Text('حذف الغرفة'))])]),
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -1384,7 +1466,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             ],
           )),
         ),
-        if (_room['sourceType'] == 'web' && _web != null) Card(child: Padding(padding: const EdgeInsets.all(10), child: Row(children:[Icon(_webVideoDetected?Icons.sync:Icons.public,color:_webVideoDetected?Colors.greenAccent:Colors.orangeAccent),const SizedBox(width:8),Expanded(child:Text(_webVideoDetected?'تم العثور على مشغّل فيديو HTML5 — المزامنة مفعّلة.':'نبحث عن مشغّل HTML5 داخل الموقع. إذا كان الفيديو داخل iframe محمي فقد لا يمكن التحكم به.'))]))),
+        if ((_room['sourceType'] == 'web' || _isShaka) && _web != null) Card(child: Padding(padding: const EdgeInsets.all(10), child: Row(children:[Icon(_webVideoDetected?Icons.sync:Icons.public,color:_webVideoDetected?Colors.greenAccent:Colors.orangeAccent),const SizedBox(width:8),Expanded(child:Text(_webVideoDetected?'تم العثور على مشغّل فيديو HTML5 — المزامنة مفعّلة.':'نبحث عن مشغّل HTML5 داخل الموقع. إذا كان الفيديو داخل iframe محمي فقد لا يمكن التحكم به.'))]))),
         if (_room['sourceType'] != 'web' || _web != null)
           LayoutBuilder(builder: (context, constraints) {
             final playerHeight = (MediaQuery.of(context).size.width * .68)
@@ -1399,7 +1481,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
                   borderRadius: BorderRadius.circular(16),
                   child: Stack(fit: StackFit.expand, children: [
                     Container(color: Colors.black,
-                      child: _room['sourceType']=='web' && _web!=null
+                      child: (_room['sourceType']=='web' || _isShaka) && _web!=null
                         ? (_webFullscreenActive
                             ? const Center(child:CircularProgressIndicator())
                             : WebViewWidget(controller:_web!))
@@ -1491,7 +1573,7 @@ class _WatchPartyRoomPageState extends State<WatchPartyRoomPage> with WidgetsBin
             );
           }),
         const SizedBox(height: 12),
-        if (_room['sourceType'] == 'web') Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: _isHost ? _changeRoomUrl : null, icon: const Icon(Icons.link), label: const Text('تغيير رابط الموقع'))),
+        if (_room['sourceType'] == 'web' || _isShaka) Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: _isHost ? _changeRoomUrl : null, icon: const Icon(Icons.link), label: const Text('تغيير رابط الموقع'))),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _watchDb.collection('watchRooms').doc(widget.roomId).collection('participants').snapshots(),
           builder: (context, snapshot) {
