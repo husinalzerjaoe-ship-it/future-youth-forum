@@ -1,3 +1,5 @@
+import 'vendor/better_player_hls/hls_playlist_parser.dart';
+import 'vendor/better_player_hls/hls_master_playlist.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -198,30 +200,37 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
       final response = await http.get(uri, headers: _headers)
           .timeout(const Duration(seconds: 12));
       if (response.statusCode < 200 || response.statusCode >= 300) return uri;
-      final lines = response.body.split(RegExp(r'\r?\n'));
-      final variants = <MapEntry<String, Uri>>[];
-      for (var i = 0; i < lines.length; i++) {
-        final line = lines[i].trim();
-        if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
-        final info = line.substring('#EXT-X-STREAM-INF:'.length);
-        final next = lines.skip(i + 1).map((x) => x.trim())
-            .firstWhere((x) => x.isNotEmpty && !x.startsWith('#'), orElse: () => '');
-        if (next.isEmpty) continue;
-        final resolution = RegExp(r'RESOLUTION=\d+x(\d+)', caseSensitive: false)
-            .firstMatch(info)?.group(1);
-        final bandwidth = RegExp(r'BANDWIDTH=(\d+)', caseSensitive: false)
-            .firstMatch(info)?.group(1);
-        final label = resolution != null ? '${resolution}p' :
-            bandwidth != null ? '${(int.parse(bandwidth) / 1000).round()} kbps' : 'جودة متاحة';
-        variants.add(MapEntry(label, uri.resolve(next)));
+      final playlist = await HlsPlaylistParser.create().parseString(
+        uri,
+        response.body,
+      );
+      if (playlist is! HlsMasterPlaylist) {
+        _qualities = <MapEntry<String, Uri>>[];
+        return uri;
       }
-      _qualities = variants;
+      final variants = <MapEntry<String, Uri>>[];
+      for (final variant in playlist.variants) {
+        final height = variant.format.height;
+        final bitrate =
+            variant.format.averageBitrate ?? variant.format.bitrate;
+        final label = height != null
+            ? '${height}p'
+            : bitrate != null
+                ? '${(bitrate / 1000).round()} kbps'
+                : 'جودة متاحة';
+        variants.add(MapEntry(label, variant.url));
+      }
+      final unique = <String, MapEntry<String, Uri>>{};
+      for (final variant in variants) {
+        unique['${variant.key}|${variant.value}'] = variant;
+      }
+      _qualities = unique.values.toList();
       return uri;
     } catch (_) {
+      // Some providers publish non-standard playlists; keep the original stream usable.
       return uri;
     }
   }
-
   Future<void> _selectQuality(MapEntry<String, Uri> quality) async {
     final old = _video;
     if (old == null) return;
