@@ -69,7 +69,7 @@ class _JitsiBackupCallsPageState extends State<JitsiBackupCallsPage> {
         '&config.disableVideo=true'
         '&config.prejoinPageEnabled=false'
         '&config.disableDeepLinking=true'
-        '&config.toolbarButtons=["microphone","hangup","chat"]',
+        '&config.toolbarButtons=["microphone","hangup","chat","participants-pane","tileview","mute-everyone"]',
       );
       await controller.loadRequest(uri);
       if (mounted) setState(() { _controller = controller; _loading = false; });
