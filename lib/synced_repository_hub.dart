@@ -598,6 +598,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
   String _roomCode = '';
   String _mediaUrl = '';
   String _roomName = '';
+  String _hostUid = '';
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
   DocumentReference<Map<String, dynamic>> get _room =>
       _db.collection('syncedRepositoryRooms').doc(widget.roomId);
@@ -613,7 +614,8 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       final snap = await _room.get();
       if (!snap.exists) throw StateError('الغرفة غير موجودة');
       final data = snap.data()!;
-      _host = data['hostUid'] == _uid;
+      _hostUid = (data['hostUid'] ?? '').toString();
+      _host = _hostUid == _uid;
       _roomCode = (data['roomCode'] ?? '').toString();
       _mediaUrl = (data['mediaUrl'] ?? '').toString();
       _roomName = (data['repositoryName'] ?? 'غرفة مشاهدة').toString();
@@ -920,7 +922,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
                     dense: true,
                     leading: const Icon(Icons.account_circle_outlined),
                     title: Text(uid == _uid ? 'أنت' : 'عضو ${uid.length > 8 ? uid.substring(0, 8) : uid}'),
-                    subtitle: Text(uid == _room.get().then((s) => s.data()?['hostUid']) ? 'المضيف' : ''),
+                    subtitle: Text(uid == _hostUid ? 'المضيف' : 'مشاهد'),
                     trailing: _host && uid != _uid ? IconButton(
                       tooltip: 'إزالة العضو من الغرفة',
                       icon: const Icon(Icons.person_remove_alt_1),
