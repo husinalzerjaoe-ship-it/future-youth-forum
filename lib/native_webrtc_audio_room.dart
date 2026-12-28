@@ -120,16 +120,6 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         } catch (_) {}
       }
     });
-    _iceSubs['caller-$_uid'] = ref.collection('callerCandidates').snapshots().listen((snap) async {
-      for (final change in snap.docChanges.where((c) => c.type == DocumentChangeType.added)) {
-        final d = change.doc.data();
-        try {
-          await pc.addCandidate(RTCIceCandidate(
-            d['candidate']?.toString(), d['sdpMid']?.toString(),
-            (d['sdpMLineIndex'] as num?)?.toInt()));
-        } catch (_) {}
-      }
-    });
   }
 
   Future<void> _onCalls(QuerySnapshot<Map<String, dynamic>> snapshot) async {
@@ -153,12 +143,6 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
           'answeredAt': FieldValue.serverTimestamp(),
         });
         _iceSubs[uid] = change.doc.reference.collection('callerCandidates').snapshots().listen((snap) async {
-          for (final c in snap.docChanges.where((x) => x.type == DocumentChangeType.added)) {
-            final d = c.doc.data();
-            try { await pc.addCandidate(RTCIceCandidate(d['candidate']?.toString(), d['sdpMid']?.toString(), (d['sdpMLineIndex'] as num?)?.toInt())); } catch (_) {}
-          }
-        });
-        _iceSubs['callee-$uid'] = change.doc.reference.collection('calleeCandidates').snapshots().listen((snap) async {
           for (final c in snap.docChanges.where((x) => x.type == DocumentChangeType.added)) {
             final d = c.doc.data();
             try { await pc.addCandidate(RTCIceCandidate(d['candidate']?.toString(), d['sdpMid']?.toString(), (d['sdpMLineIndex'] as num?)?.toInt())); } catch (_) {}
