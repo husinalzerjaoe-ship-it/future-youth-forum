@@ -14,6 +14,7 @@ import 'community_plus.dart';
 import 'community_events.dart';
 import 'v6_community_suite.dart';
 import 'v60_app_health_center.dart';
+import 'open_media_tools.dart';
 
 const _v74Navy = Color(0xFF101426);
 const _v74Panel = Color(0xFF1A2038);
@@ -82,6 +83,7 @@ class _V74ExperienceHubPageState extends State<V74ExperienceHubPage> {
     _V74Tool('المساحة المشتركة', 'ملاحظات سحابية ورسائل مؤجلة للمستقبل', 'المشاركة', Icons.diversity_2_rounded, _v74Gold, () => const V74SharedSpacePage()),
     _V74Tool('صحة التطبيق', 'فحص الاتصال وذاكرة الصور والخدمات', 'الإدارة',
         Icons.health_and_safety_rounded, const Color(0xFF55B88C), () => const V60AppHealthPage()),
+    _V74Tool('مختبر المكتبة المفتوحة', 'استيراد قوائم M3U ونسخ احتياطي وفحص المصادر والجودات والترجمات', 'المشاهدة', Icons.video_library_rounded, _v74Gold, () => const OpenMediaToolsPage()),
   ];
 
   Color get _accentColor => switch (_accent) {

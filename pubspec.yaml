@@ -21,6 +21,7 @@ dependencies:
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
+  ijkplayer_flutter_sdk: ^1.0.12
   youtube_player_iframe: ^5.2.2
   youtube_player: ^4.0.3
   url_launcher: ^6.3.2

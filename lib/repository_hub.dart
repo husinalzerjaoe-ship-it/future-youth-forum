@@ -1115,14 +1115,17 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         if(!mounted)return;
         if(more.isEmpty){_nextSkip.remove(source.id);continue;}
         final old=items[source.id]??const <RepoItem>[];
-        final seen=old.map((e)=>'${e.title}|${e.poster}|${e.streamApiUrl}').toSet();
-        final unique=more.where((e)=>seen.add('${e.title}|${e.poster}|${e.streamApiUrl}')).toList();
-        if(unique.isEmpty){_nextSkip.remove(source.id);}
-        else{
-          setState(()=>items[source.id]=_groupSeriesEpisodes([...old,...unique]));
-          _visibleCounts[source.id]=(_visibleCounts[source.id]??20)+unique.length;
-          _nextSkip[source.id]=skip+20;
+        final merged=_mergeSourceItems(old,more);
+        final uniqueCount=merged.length-old.length;
+        if(uniqueCount>0){
+          final grouped=_groupSeriesEpisodes(merged);
+          setState(()=>items[source.id]=grouped);
+          _visibleCounts[source.id]=(_visibleCounts[source.id]??20)+uniqueCount;
+          await _saveSourceCache(source.id,grouped);
         }
+        // A duplicate-only page must not prevent loading later pages.
+        if(more.length<20){_nextSkip.remove(source.id);}
+        else{_nextSkip[source.id]=skip+more.length;}
       }
     }catch(_){}
     finally{_loadingMore=false;if(mounted)setState((){});}
@@ -1223,14 +1226,50 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     for(final source in pending){if(!mounted)return;await _refresh(source);}
   }
 
+  String _cacheKey(String sourceId) => 'loveverse_repo_cache_v2_$sourceId';
+  Map<String,dynamic> _cacheItem(RepoItem item) => <String,dynamic>{
+    'title':item.title,'kind':item.kind.name,'poster':item.poster,
+    'description':item.description,'pageUrl':item.pageUrl,'streamUrl':item.streamUrl,
+    'streamApiUrl':item.streamApiUrl,'category':item.category,'mediaType':item.mediaType,
+    'language':item.language,'tags':item.tags,'seriesGroupId':item.seriesGroupId,
+    'episodeLabel':item.episodeLabel,
+    'chapters':item.chapters.map((c)=>{'title':c.title,'url':c.url,
+      'streamApiUrl':c.streamApiUrl,'pages':c.pages}).toList(),
+  };
+  Future<void> _saveSourceCache(String sourceId,List<RepoItem> values) async {
+    try { final p=await SharedPreferences.getInstance();
+      await p.setString(_cacheKey(sourceId),jsonEncode(values.map(_cacheItem).toList()));
+    } catch (_) {}
+  }
+  Future<List<RepoItem>> _readSourceCache(RepositorySource source) async {
+    try {
+      final p=await SharedPreferences.getInstance();
+      final raw=p.getString(_cacheKey(source.id)); if(raw==null)return const <RepoItem>[];
+      final decoded=jsonDecode(raw); if(decoded is! List)return const <RepoItem>[];
+      return decoded.whereType<Map>().map((e)=>RepoItem.fromMap(
+        Map<String,dynamic>.from(e),source.kind)).toList();
+    } catch (_) { return const <RepoItem>[]; }
+  }
+  String _stableRepoItemKey(RepoItem item) {
+    final endpoint=item.streamApiUrl.isNotEmpty?item.streamApiUrl:
+      item.streamUrl.isNotEmpty?item.streamUrl:item.pageUrl;
+    return _normalizeRepoSearch(item.title)+'|'+endpoint.trim().toLowerCase();
+  }
+  List<RepoItem> _mergeSourceItems(List<RepoItem> old,List<RepoItem> incoming) {
+    final seen=old.map(_stableRepoItemKey).toSet();
+    return <RepoItem>[...old,...incoming.where((item)=>seen.add(_stableRepoItemKey(item)))];
+  }
+
   Future<void> _refresh(RepositorySource source) async {
     if(!_refreshingSources.add(source.id))return;
     try{
-      final result=await RepositoryStore.fetch(source);
+      final result=await RepositoryStore.fetch(source).timeout(const Duration(seconds:35));
+      final grouped=_groupSeriesEpisodes(result);
+      await _saveSourceCache(source.id,grouped);
       _lastChecked[source.id]=DateTime.now();
       if(mounted)setState((){
-        items[source.id]=_groupSeriesEpisodes(result);
-        _visibleCounts[source.id]=result.length<20?result.length:20;
+        items[source.id]=grouped;
+        _visibleCounts[source.id]=grouped.length<20?grouped.length:20;
         errors.remove(source.id);
         if(result.any((x)=>x.streamApiUrl.isNotEmpty))_nextSkip[source.id]=20;
         else if(result.length>=40)_nextSkip[source.id]=40;
@@ -1238,8 +1277,15 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       });
     }catch(error){
       _lastChecked[source.id]=DateTime.now();
-      if(mounted)setState(()=>errors[source.id]=error.toString());
-    }finally{_refreshingSources.remove(source.id);}
+      final cached=await _readSourceCache(source);
+      if(mounted)setState((){
+        if(cached.isNotEmpty){
+          items[source.id]=cached;
+          _visibleCounts[source.id]=cached.length<20?cached.length:20;
+          errors[source.id]='تعذر تحديث المصدر؛ نعرض آخر نسخة محفوظة. $error';
+        } else { errors[source.id]='تعذر تحميل المصدر: $error'; }
+      });
+    }finally{_refreshingSources.remove(source.id);if(mounted)setState((){});}
   }
 
   Future<void> _showSourceDetails(RepositorySource source) async {
@@ -1249,6 +1295,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     final movies=list.where((e)=>e.mediaType=='movie').length;
     final series=list.where((e)=>e.mediaType=='series').length;
     final anime=list.where((e)=>_repoCategoryMatches(e,'أنمي')).length;
+    final episodeCount=list.fold<int>(0,(sum,item)=>sum+item.chapters.length);
+    final directStreams=list.where((e)=>e.streamUrl.isNotEmpty||e.streamApiUrl.isNotEmpty).length;
     await showModalBottomSheet<void>(
       context:context,
       isScrollControlled:true,
@@ -1271,6 +1319,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
               Chip(avatar:const Icon(Icons.movie_outlined,size:17),label:Text('$movies فيلم')),
               Chip(avatar:const Icon(Icons.tv_outlined,size:17),label:Text('$series مسلسل')),
               Chip(avatar:const Icon(Icons.animation_outlined,size:17),label:Text('$anime أنمي')),
+              Chip(avatar:const Icon(Icons.video_collection_outlined,size:17),label:Text('$episodeCount حلقة/فصل')),
+              Chip(avatar:const Icon(Icons.link,size:17),label:Text('$directStreams روابط تشغيل')),
             ]),
             ListTile(
               contentPadding:EdgeInsets.zero,
@@ -1433,6 +1483,10 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
                           Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
                             Expanded(child:Text(source.url,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white54))),
                             IconButton(tooltip:'تفاصيل المستودع',onPressed:()=>_showSourceDetails(source),icon:const Icon(Icons.info_outline)),
+                            IconButton(tooltip:'فتح صفحة محتويات المستودع',onPressed:()=>Navigator.push(context,
+                              MaterialPageRoute(builder:(_)=>RepositorySourcePage(
+                                source:source,items:List<RepoItem>.from(list),tvMode:widget.tvMode))),
+                              icon:const Icon(Icons.open_in_new)),
                             IconButton(tooltip:'فحص المستودع',onPressed:()=>_refresh(source),icon:_refreshingSources.contains(source.id)?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh)),
                             if(source.ownerUid==FirebaseAuth.instance.currentUser?.uid||
                               FirebaseAuth.instance.currentUser?.email?.toLowerCase()=='husinalzerjaoe@gmail.com')
@@ -1511,6 +1565,48 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     );
   }
 }
+class RepositorySourcePage extends StatelessWidget {
+  const RepositorySourcePage({super.key,required this.source,required this.items,required this.tvMode});
+  final RepositorySource source;
+  final List<RepoItem> items;
+  final bool tvMode;
+  @override Widget build(BuildContext context) => Directionality(
+    textDirection:TextDirection.rtl,
+    child:Scaffold(
+      appBar:AppBar(title:Text(source.name),actions:[
+        IconButton(tooltip:'نسخ رابط المستودع',onPressed:()async{
+          await Clipboard.setData(ClipboardData(text:source.url));
+          if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content:Text('تم نسخ رابط المستودع')));
+        },icon:const Icon(Icons.copy)),
+      ]),
+      body:items.isEmpty
+        ? const Center(child:Text('لا توجد عناصر محمّلة لهذا المستودع بعد.'))
+        : ListView.builder(
+          padding:const EdgeInsets.all(12),itemCount:items.length,
+          itemBuilder:(context,index){
+            final item=items[index];
+            return Card(child:ListTile(
+              leading:item.poster.startsWith('http')
+                ? ClipRRect(borderRadius:BorderRadius.circular(6),child:Image.network(
+                    item.poster,width:54,height:76,fit:BoxFit.cover,
+                    errorBuilder:(_,__,___)=>const Icon(Icons.movie_outlined)))
+                : const Icon(Icons.movie_outlined),
+              title:Text(item.title,maxLines:2,overflow:TextOverflow.ellipsis),
+              subtitle:Text('${item.mediaType.isEmpty?item.category:item.mediaType}'
+                ' • ${item.chapters.length} حلقة/فصل'),
+              trailing:const Icon(Icons.chevron_left),
+              onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>
+                item.kind==RepositoryKind.manga
+                  ? RepositoryMangaPage(item:item)
+                  : RepositoryMoviePage(item:item,tvMode:tvMode))),
+            ));
+          },
+        ),
+    ),
+  );
+}
+
 class RepositoryMoviePage extends StatefulWidget {
   const RepositoryMoviePage({super.key,required this.item,this.tvMode=false});
   final RepoItem item; final bool tvMode;
