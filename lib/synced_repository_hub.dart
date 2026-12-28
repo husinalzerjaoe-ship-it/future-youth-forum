@@ -1,0 +1,354 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+/// A fully separate repository/room namespace. It deliberately does not use
+/// the legacy watchRooms collection or alter the legacy WatchParty flow.
+class SyncedRepositoryHubPage extends StatefulWidget {
+  const SyncedRepositoryHubPage({super.key});
+  @override
+  State<SyncedRepositoryHubPage> createState() => _SyncedRepositoryHubPageState();
+}
+
+class _SyncedRepositoryHubPageState extends State<SyncedRepositoryHubPage> {
+  final _db = FirebaseFirestore.instance;
+  final _name = TextEditingController();
+  final _url = TextEditingController();
+  bool _saving = false;
+  String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _url.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addRepository() async {
+    final name = _name.text.trim();
+    final url = _url.text.trim();
+    final uri = Uri.tryParse(url);
+    if (name.isEmpty || uri == null || !uri.hasAuthority ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      _notice('اكتب اسم المستودع ورابط HTTP أو HTTPS صحيح');
+      return;
+    }
+    if (_uid.isEmpty) {
+      _notice('سجّل الدخول أولاً');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _db.collection('syncedRepositories').add({
+        'name': name,
+        'url': url,
+        'ownerUid': _uid,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'active': true,
+      });
+      _name.clear();
+      _url.clear();
+    } catch (e) {
+      _notice('تعذرت إضافة المستودع: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _notice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('مستودع مشاهدة متزامنة')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text('مستودعات مستقلة', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            const Text('أضف مستودعاتك هنا. هذا القسم منفصل عن المستودعات القديمة وغرف المزامنة القديمة.'),
+            const SizedBox(height: 14),
+            TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم المستودع', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            TextField(controller: _url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'رابط المستودع أو الفهرس', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: _saving ? null : _addRepository,
+              icon: const Icon(Icons.add),
+              label: Text(_saving ? 'جارٍ الحفظ…' : 'إضافة مستودع'),
+            ),
+            const SizedBox(height: 20),
+            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _db.collection('syncedRepositories').orderBy('createdAt', descending: true).snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return Text('تعذر تحميل المستودعات: ${snapshot.error}');
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                final docs = snapshot.data!.docs;
+                if (docs.isEmpty) return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('ماكو مستودعات بعد. أضف أول مستودع من الأعلى.')),
+                );
+                return Column(children: docs.map((doc) {
+                  final data = doc.data();
+                  return Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.video_library_outlined)),
+                      title: Text((data['name'] ?? 'مستودع').toString()),
+                      subtitle: Text((data['url'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (value) async {
+                          if (value == 'delete' && data['ownerUid'] == _uid) {
+                            await doc.reference.delete();
+                          } else if (value == 'room') {
+                            _createRoom(doc.id, (data['name'] ?? 'مستودع').toString());
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(value: 'room', child: Text('إنشاء غرفة مشاهدة')),
+                          if (data['ownerUid'] == _uid)
+                            const PopupMenuItem(value: 'delete', child: Text('حذف المستودع')),
+                        ],
+                      ),
+                      onTap: () => _createRoom(doc.id, (data['name'] ?? 'مستودع').toString()),
+                    ),
+                  );
+                }).toList());
+              },
+            ),
+            const SizedBox(height: 16),
+            const Card(child: Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('ملاحظة تقنية: تشغيل المزامنة هنا يستخدم مساحة Firestore مستقلة باسم syncedRepositoryRooms؛ ولا يغيّر watchRooms أو مزامنة المستودع القديم. دعم الصوت الجماعي يحتاج قناة WebRTC وإشارة/استضافة مناسبة، لذلك لن نعرضه كأنه يعمل قبل إكمال وربط خدمته واختباره بين جهازين.'),
+            )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _createRoom(String repositoryId, String repositoryName) async {
+    final controller = TextEditingController();
+    final media = await showDialog<String>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('إنشاء غرفة مشاهدة'),
+          content: TextField(controller: controller, keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: 'رابط فيديو مباشر MP4 أو HLS')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('إنشاء')),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (media == null || media.isEmpty || _uid.isEmpty) return;
+    final uri = Uri.tryParse(media);
+    if (uri == null || !uri.hasAuthority || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      _notice('الرابط غير صحيح');
+      return;
+    }
+    try {
+      final ref = await _db.collection('syncedRepositoryRooms').add({
+        'repositoryId': repositoryId,
+        'repositoryName': repositoryName,
+        'mediaUrl': media,
+        'hostUid': _uid,
+        'roomCode': _roomCode(),
+        'status': 'paused',
+        'positionMs': 0,
+        'revision': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'active': true,
+      });
+      if (!mounted) return;
+      Navigator.push(context, MaterialPageRoute(builder: (_) => SyncedRepositoryRoomPage(roomId: ref.id)));
+    } catch (e) {
+      _notice('تعذر إنشاء الغرفة: $e');
+    }
+  }
+
+  String _roomCode() {
+    final n = DateTime.now().microsecondsSinceEpoch;
+    return (100000 + (n % 900000)).toString();
+  }
+}
+
+class SyncedRepositoryRoomPage extends StatefulWidget {
+  const SyncedRepositoryRoomPage({super.key, required this.roomId});
+  final String roomId;
+  @override
+  State<SyncedRepositoryRoomPage> createState() => _SyncedRepositoryRoomPageState();
+}
+
+class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
+  final _db = FirebaseFirestore.instance;
+  final _chat = TextEditingController();
+  VideoPlayerController? _player;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _memberSub;
+  bool _host = false;
+  bool _applyingRemote = false;
+  bool _joined = false;
+  String? _error;
+  String _roomCode = '';
+  String _mediaUrl = '';
+  String _roomName = '';
+  String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
+  DocumentReference<Map<String, dynamic>> get _room =>
+      _db.collection('syncedRepositoryRooms').doc(widget.roomId);
+
+  @override
+  void initState() {
+    super.initState();
+    _join();
+  }
+
+  Future<void> _join() async {
+    try {
+      final snap = await _room.get();
+      if (!snap.exists) throw StateError('الغرفة غير موجودة');
+      final data = snap.data()!;
+      _host = data['hostUid'] == _uid;
+      _roomCode = (data['roomCode'] ?? '').toString();
+      _mediaUrl = (data['mediaUrl'] ?? '').toString();
+      _roomName = (data['repositoryName'] ?? 'غرفة مشاهدة').toString();
+      await _room.collection('members').doc(_uid).set({
+        'uid': _uid, 'joinedAt': FieldValue.serverTimestamp(), 'active': true,
+      }, SetOptions(merge: true));
+      _player = VideoPlayerController.networkUrl(Uri.parse(_mediaUrl));
+      await _player!.initialize();
+      _player!.addListener(_onLocalPlayerChanged);
+      _roomSub = _room.snapshots().listen(_applyRoomState);
+      _memberSub = _room.collection('members').where('active', isEqualTo: true).snapshots().listen((_) {
+        if (mounted) setState(() {});
+      });
+      if (mounted) setState(() => _joined = true);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'تعذر دخول الغرفة: $e');
+    }
+  }
+
+  void _onLocalPlayerChanged() {
+    if (_applyingRemote || !_host || _player == null || !_player!.value.isInitialized) return;
+    // Host controls are published by explicit controls to avoid writing every frame.
+  }
+
+  Future<void> _applyRoomState(DocumentSnapshot<Map<String, dynamic>> snapshot) async {
+    final data = snapshot.data();
+    if (data == null || _player == null || !_player!.value.isInitialized) return;
+    _applyingRemote = true;
+    try {
+      final target = Duration(milliseconds: (data['positionMs'] as num?)?.toInt() ?? 0);
+      final current = _player!.value.position;
+      if ((current - target).inMilliseconds.abs() > 1200) await _player!.seekTo(target);
+      if (data['status'] == 'playing' && !_player!.value.isPlaying) {
+        await _player!.play();
+      } else if (data['status'] != 'playing' && _player!.value.isPlaying) {
+        await _player!.pause();
+      }
+    } catch (_) {
+      // A later room snapshot retries synchronization after transient player errors.
+    } finally {
+      _applyingRemote = false;
+    }
+  }
+
+  Future<void> _publish({String? status, Duration? position}) async {
+    if (!_host || _player == null) return;
+    await _room.update({
+      if (status != null) 'status': status,
+      if (position != null) 'positionMs': position.inMilliseconds,
+      'revision': FieldValue.increment(1),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> _sendChat() async {
+    final text = _chat.text.trim();
+    if (text.isEmpty || _uid.isEmpty) return;
+    _chat.clear();
+    await _room.collection('messages').add({
+      'uid': _uid, 'text': text, 'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  void dispose() {
+    _roomSub?.cancel();
+    _memberSub?.cancel();
+    _player?.removeListener(_onLocalPlayerChanged);
+    _player?.dispose();
+    _chat.dispose();
+    if (_joined && _uid.isNotEmpty) {
+      _room.collection('members').doc(_uid).set({'active': false, 'leftAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Scaffold(appBar: AppBar(title: const Text('غرفة مشاهدة')), body: Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_error!))));
+    if (!_joined || _player == null || !_player!.value.isInitialized) {
+      return Scaffold(appBar: AppBar(title: const Text('غرفة مشاهدة')), body: const Center(child: CircularProgressIndicator()));
+    }
+    final player = _player!;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text(_roomName), actions: [
+          IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('رمز الغرفة: $_roomCode'))), icon: const Icon(Icons.vpn_key)),
+        ]),
+        body: ListView(padding: const EdgeInsets.all(12), children: [
+          AspectRatio(aspectRatio: player.value.aspectRatio == 0 ? 16 / 9 : player.value.aspectRatio,
+            child: VideoPlayer(player)),
+          VideoProgressIndicator(player, allowScrubbing: _host, padding: const EdgeInsets.symmetric(vertical: 10)),
+          if (_host) Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
+            IconButton(onPressed: () async { await player.seekTo(player.value.position - const Duration(seconds: 10)); await _publish(position: player.value.position); }, icon: const Icon(Icons.replay_10)),
+            IconButton(onPressed: () async {
+              if (player.value.isPlaying) { await player.pause(); await _publish(status: 'paused', position: player.value.position); }
+              else { await player.play(); await _publish(status: 'playing', position: player.value.position); }
+              if (mounted) setState(() {});
+            }, icon: Icon(player.value.isPlaying ? Icons.pause_circle : Icons.play_circle)),
+            IconButton(onPressed: () async { await player.seekTo(player.value.position + const Duration(seconds: 10)); await _publish(position: player.value.position); }, icon: const Icon(Icons.forward_10)),
+          ]),
+          if (!_host) const Text('التحكم بالمشاهدة للمضيف، والتشغيل يتزامن تلقائياً مع الغرفة.'),
+          const SizedBox(height: 12),
+          Text('رمز الغرفة: $_roomCode  •  الأعضاء:'),
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _room.collection('members').where('active', isEqualTo: true).snapshots(),
+            builder: (context, snap) => Text(snap.hasData ? snap.data!.docs.length.toString() : '…'),
+          ),
+          const Divider(),
+          const Text('دردشة الغرفة', style: TextStyle(fontWeight: FontWeight.bold)),
+          SizedBox(height: 180, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _room.collection('messages').orderBy('createdAt').limitToLast(100).snapshots(),
+            builder: (context, snap) {
+              if (snap.hasError) return Text('تعذر تحميل الدردشة: ${snap.error}');
+              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+              return ListView(children: snap.data!.docs.map((d) => ListTile(
+                dense: true, title: Text((d.data()['text'] ?? '').toString()),
+                subtitle: Text(d.data()['uid'] == _uid ? 'أنت' : 'عضو'),
+              )).toList());
+            },
+          )),
+          Row(children: [
+            Expanded(child: TextField(controller: _chat, decoration: const InputDecoration(hintText: 'اكتب رسالة…'))),
+            IconButton(onPressed: _sendChat, icon: const Icon(Icons.send)),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
