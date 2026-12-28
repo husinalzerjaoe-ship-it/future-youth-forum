@@ -236,6 +236,11 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
     }
   }
 
+  Future<void> _selectAutoQuality() async {
+    _qualityLabel = 'تلقائي';
+    await _play();
+  }
+
   void _openWeb(Uri uri) {
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -406,19 +411,29 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
                     IconButton(onPressed: () => _video!.seekTo(
                       _video!.value.position + const Duration(seconds: 10)),
                       icon: const Icon(Icons.forward_10)),
-                    if (_qualities.isNotEmpty)
-                      PopupMenuButton<int>(
-                        tooltip: 'جودة الفيديو',
-                        onSelected: (index) => _selectQuality(_qualities[index]),
-                        itemBuilder: (_) => List.generate(_qualities.length, (i) =>
+                    PopupMenuButton<int>(
+                      tooltip: 'اختيار جودة الفيديو',
+                      onSelected: (index) {
+                        if (index == -1) {
+                          _selectAutoQuality();
+                        } else {
+                          _selectQuality(_qualities[index]);
+                        }
+                      },
+                      itemBuilder: (_) => <PopupMenuEntry<int>>[
+                        const PopupMenuItem<int>(value: -1, child: Text('تلقائي (حسب المصدر)')),
+                        ...List.generate(_qualities.length, (i) =>
                           PopupMenuItem<int>(value: i, child: Text(_qualities[i].key))),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Center(child: Text(_qualityLabel == 'تلقائي' ? 'الجودة' : _qualityLabel,
-                            style: const TextStyle(fontWeight: FontWeight.bold))),
-                        ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Center(child: Text(
+                          _qualityLabel == 'تلقائي' ? 'الجودة ▾' : '$_qualityLabel ▾',
+                          style: const TextStyle(fontWeight: FontWeight.bold))),
                       ),
+                    ),
                     PopupMenuButton<double>(
+                      tooltip: 'سرعة التشغيل',
                       initialValue: _speed,
                       onSelected: (v) {
                         _speed = v;
@@ -428,6 +443,10 @@ class _UniversalMediaPlayerPageState extends State<UniversalMediaPlayerPage> {
                       itemBuilder: (_) => <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
                           .map((v) => PopupMenuItem(value: v, child: Text('${v}x')))
                           .toList(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text('${_speed}x'),
+                      ),
                     ),
                   ]),
                 ]),
