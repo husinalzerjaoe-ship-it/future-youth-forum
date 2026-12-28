@@ -86,9 +86,9 @@ jobs:
             --data-binary @/tmp/ruleset.json)"
           RULESET_NAME="$(printf '%s' "$RULESET_RESPONSE" | jq -er '.name')"
           jq -n --arg name "projects/futureyouth-69f8a/releases/cloud.firestore" --arg ruleset "$RULESET_NAME" \
-            '{name:$name,rulesetName:$ruleset}' > /tmp/release.json
+            '{release:{name:$name,rulesetName:$ruleset},updateMask:"rulesetName"}' > /tmp/release.json
           curl --fail-with-body --silent --show-error \
-            -X PATCH "https://firebaserules.googleapis.com/v1/projects/futureyouth-69f8a/releases/cloud.firestore?updateMask=rulesetName" \
+            -X PATCH "https://firebaserules.googleapis.com/v1/projects/futureyouth-69f8a/releases/cloud.firestore" \
             -H "Authorization: Bearer ${ACCESS_TOKEN}" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/release.json
