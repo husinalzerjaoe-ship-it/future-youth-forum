@@ -22,7 +22,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _callsSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _ownCallSub;
   MediaStream? _local;
-  bool _host = false, _muted = false, _starting = true;
+  bool _host = false, _muted = false, _speakerOn = true, _starting = true;
   String? _error;
   String get _uid => FirebaseAuth.instance.currentUser?.uid ?? '';
   DocumentReference<Map<String, dynamic>> get _room =>
@@ -164,6 +164,12 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     if (mounted) setState(() => _error = 'مشكلة باتصال الصوت: $e');
   }
 
+  Future<void> _toggleSpeaker() async {
+    _speakerOn = !_speakerOn;
+    await Helper.setSpeakerphoneOn(_speakerOn);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _toggleMute() async {
     _muted = !_muted;
     for (final track in _local?.getAudioTracks() ?? <MediaStreamTrack>[]) {
@@ -219,11 +225,18 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
                 const SizedBox(height: 8),
                 Text('اتصالات نشطة: ${_peers.values.where((p) => p.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected).length}'),
                 const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: _toggleMute,
-                  icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                  label: Text(_muted ? 'تشغيل المايك' : 'كتم المايك'),
-                ),
+                Wrap(alignment: WrapAlignment.center, spacing: 12, children: [
+                  FilledButton.icon(
+                    onPressed: _toggleMute,
+                    icon: Icon(_muted ? Icons.mic_off : Icons.mic),
+                    label: Text(_muted ? 'تشغيل المايك' : 'كتم المايك'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _toggleSpeaker,
+                    icon: Icon(_speakerOn ? Icons.volume_up : Icons.hearing_disabled),
+                    label: Text(_speakerOn ? 'السماعة الخارجية' : 'سماعة الهاتف'),
+                  ),
+                ]),
               ]),
       )),
       floatingActionButton: FloatingActionButton(
