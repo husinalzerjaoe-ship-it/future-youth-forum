@@ -663,6 +663,35 @@ test('friends 2D room can be found by its single roomCode field and joined by a 
 });
 
 
+test('game room P2P voice requires room membership and active presence', async () => {
+  await seed('arcadeRooms/room-voice-1', {
+    hostId: 'alice', gameId: 'arcade_duel_hub',
+    members: ['alice', 'bob'], roomCode: '123456',
+    status: 'playing', visibility: 'private',
+  });
+
+  await assertSucceeds(setDoc(doc(user('alice'), 'arcadeRooms/room-voice-1/voicePresence/alice'), {
+    uid: 'alice', active: true, joinedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('bob'), 'arcadeRooms/room-voice-1/voicePresence/bob'), {
+    uid: 'bob', active: true, joinedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(user('mallory'), 'arcadeRooms/room-voice-1/voicePresence/mallory'), {
+    uid: 'mallory', active: true, joinedAt: serverTimestamp(),
+  }));
+
+  await assertSucceeds(setDoc(doc(user('alice'), 'arcadeRooms/room-voice-1/voiceCalls/alice__bob'), {
+    callerUid: 'alice', calleeUid: 'bob',
+    offer: { type: 'offer', sdp: 'test-sdp' },
+    status: 'offered', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(user('alice'), 'arcadeRooms/room-voice-1/voiceCalls/alice__bob/callerCandidates/candidate-1'), {
+    candidate: 'candidate:1 1 udp 1 127.0.0.1 9 typ host',
+    sdpMid: '0', sdpMLineIndex: 0, createdAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(user('mallory'), 'arcadeRooms/room-voice-1/voiceCalls/alice__bob')));
+});
+
 test('post voice comments require an owned HTTPS audio URL', async () => {
   const valid = {
     authorId: 'alice',
