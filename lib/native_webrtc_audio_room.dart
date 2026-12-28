@@ -68,10 +68,12 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     try {
       if (_uid.isEmpty) throw Exception('سجّل الدخول أولاً.');
       final room = await _room.get();
+      if (!mounted || _leaving) return;
       if (!room.exists || (!_legacy && room.data()?['active'] != true) || (_legacy && room.data()?['active'] == false)) throw Exception('الغرفة غير موجودة أو مغلقة.');
       final member = _legacy
           ? await _room.collection('participants').doc(_uid).get()
           : await _room.collection('members').doc(_uid).get();
+      if (!mounted || _leaving) return;
       if (!member.exists || (!_legacy && member.data()?['active'] != true)) {
         throw Exception('يجب دخول غرفة المشاهدة أولاً.');
       }
@@ -79,6 +81,11 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
         'video': false,
       });
+      if (!mounted || _leaving) {
+        await _local?.dispose();
+        _local = null;
+        return;
+      }
       await Helper.setSpeakerphoneOn(true);
       // Only people who opened the audio screen join the voice mesh.
       // Watching the video room alone must never start a microphone call.
@@ -87,6 +94,11 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         'active': true,
         'joinedAt': FieldValue.serverTimestamp(),
       });
+      if (!mounted || _leaving) {
+        await _room.collection('voicePresence').doc(_uid).delete();
+        await _releaseResources(removeSignals: true);
+        return;
+      }
       _membersSub = _room.collection('voicePresence')
           .where('active', isEqualTo: true).snapshots()
           .listen(_onMembers, onError: _showError);
