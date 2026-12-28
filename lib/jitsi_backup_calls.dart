@@ -50,7 +50,7 @@ class _JitsiBackupCallsPageState extends State<JitsiBackupCallsPage> {
       final platform = controller.platform;
       if (platform is AndroidWebViewController) {
         await platform.setOnPlatformPermissionRequest((request) async {
-          if (request.types.contains(WebViewPermissionResourceType.microphone)) {
+          if (request.types.isNotEmpty && request.types.every((type) => type.name == 'microphone')) {
             final hasPermission = await _permissionRecorder.hasPermission();
             if (hasPermission) {
               await request.grant();
