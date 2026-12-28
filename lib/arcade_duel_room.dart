@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'livekit_calls.dart';
+import 'peer_audio_calls.dart';
 
 const _onlineGames = <String, String>{
   'tap': 'معركة النقر',
@@ -283,7 +283,7 @@ class _ArcadeDuelRoomPageState extends State<ArcadeDuelRoomPage> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(title: const Text('مباراة أصدقاء مباشرة'), actions: [
-        IconButton(tooltip: 'الفويس', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveKitCallsPage(initialRoom: 'arcade_${widget.roomId}'))), icon: const Icon(Icons.mic_rounded)),
+        IconButton(tooltip: 'الفويس', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PeerAudioCallsPage(initialRoom: 'arcade_${widget.roomId}'))), icon: const Icon(Icons.mic_rounded)),
         IconButton(tooltip: 'إعادة الجولة', onPressed: _reset, icon: const Icon(Icons.restart_alt_rounded)),
       ]),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -346,7 +346,7 @@ class _ArcadeDuelRoomPageState extends State<ArcadeDuelRoomPage> {
               IconButton.filled(onPressed: _sendChat, icon: const Icon(Icons.send)),
             ]),
             const SizedBox(height: 8),
-            FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiveKitCallsPage(initialRoom: 'arcade_${widget.roomId}'))), icon: const Icon(Icons.mic_rounded), label: const Text('انضم إلى فويس المباراة')),
+            FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PeerAudioCallsPage(initialRoom: 'arcade_${widget.roomId}'))), icon: const Icon(Icons.mic_rounded), label: const Text('انضم إلى فويس المباراة')),
             const Text('كل حركة تُحفظ في الغرفة وتظهر مباشرة على أجهزة اللاعبين.'),
           ]);
         },
