@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:record/record.dart';
-import 'livekit_calls.dart';
+import 'peer_audio_calls.dart';
 import 'local_bot.dart';
 import 'media_upload_service.dart';
 
@@ -153,7 +153,7 @@ class _GameRoomSocialPanelState extends State<GameRoomSocialPanel> {
             ),
             FilledButton.tonalIcon(
               onPressed: uid == null ? null : () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => LiveKitCallsPage(initialRoom: 'game_${widget.roomId}'),
+                builder: (_) => PeerAudioCallsPage(initialRoom: 'game_${widget.roomId}'),
               )),
               icon: const Icon(Icons.mic_rounded), label: const Text('فويس مباشر'),
             ),
