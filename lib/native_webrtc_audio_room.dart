@@ -118,7 +118,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
     _local = null;
   }
 
-  Future<RTCPeerConnection>(String peerUid) async {
+  Future<RTCPeerConnection> _newPeer(String peerUid) async {
     final pc = await createPeerConnection(_configuration);
     for (final track in _local?.getAudioTracks() ?? <MediaStreamTrack>[]) {
       await pc.addTrack(track, _local!);
