@@ -367,7 +367,17 @@ class _SyncedRepositoryCatalogPageState extends State<SyncedRepositoryCatalogPag
           'poster': poster,
         });
       }
-      break;
+      final topLinks = decoded is Map && decoded['links'] is List
+          ? (decoded['links'] as List).whereType<Map>()
+          : const <Map>[];
+      final nextHref = topLinks
+          .where((link) => (link['rel'] is List
+              ? (link['rel'] as List).join(' ')
+              : (link['rel'] ?? '').toString()).toString().contains('next'))
+          .map((link) => (link['href'] ?? '').toString())
+          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+      if (nextHref.isEmpty) break;
+      next = next.resolve(nextHref);
     }
     return output;
   }
