@@ -1159,6 +1159,31 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
     });
   }
 
+  /// Imports the ArProv Stremio catalogue through its published HTTP manifest.
+  /// This uses the add-on's public Stremio API; it does not load CloudStream
+  /// Kotlin/Dex binaries into the Flutter process.
+  Future<void> _addArProvStremio() async {
+    if(!_isFounder || widget.kind!=RepositoryKind.movies)return;
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    if(uid==null)return;
+    const manifestUrl='https://arabian.yamado.workers.dev/manifest.json';
+    final source=RepositorySource(
+      id:'arprov_stremio_movies',
+      name:'ArProv • أفلام ومسلسلات وأنمي',
+      url:manifestUrl,
+      kind:RepositoryKind.movies,
+      ownerUid:uid,
+    );
+    try{
+      await RepositoryStore.add(source);
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('أُضيف مستودع ArProv. جارٍ فحص كتالوجاته ومصادره.')));
+    }catch(error){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text('تعذرت إضافة ArProv: $error')));
+    }
+  }
+
   Future<void> _add() async {
     if(!_isFounder)return;
     final name=TextEditingController(),url=TextEditingController();
@@ -1167,7 +1192,7 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
         title:const Text('إضافة مستودع مشترك'),
         content:Column(mainAxisSize:MainAxisSize.min,children:[
           TextField(controller:name,decoration:const InputDecoration(labelText:'اسم المستودع')),
-          TextField(controller:url,decoration:const InputDecoration(labelText:'رابط JSON أو M3U أو Harbor أو فهرس مانجا'),keyboardType:TextInputType.url),
+          TextField(controller:url,decoration:const InputDecoration(labelText:'رابط JSON أو M3U أو OPDS أو Stremio أو فهرس مانجا'),keyboardType:TextInputType.url),
         ]),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),
@@ -1343,6 +1368,8 @@ class _RepositoryCategoryPageState extends State<RepositoryCategoryPage> {
       textDirection:TextDirection.rtl,
       child:Scaffold(
         appBar:AppBar(title:Text(title),actions:[
+          if(_isFounder && widget.kind==RepositoryKind.movies)
+            IconButton(tooltip:'إضافة مصادر ArProv العربية',onPressed:_addArProvStremio,icon:const Icon(Icons.auto_awesome_mosaic_outlined)),
           if(_isFounder)
             IconButton(tooltip:'إدارة المستودعات',onPressed:_showRepositoryManagement,icon:const Icon(Icons.settings_suggest_outlined)),
           IconButton(tooltip:'مكتبتي الشخصية',onPressed:_showPersonalLibrary,icon:const Icon(Icons.bookmarks_outlined)),
