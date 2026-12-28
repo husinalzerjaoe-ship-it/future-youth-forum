@@ -170,52 +170,6 @@ class _IptvCenterPageState extends State<IptvCenterPage> {
     }catch(e){_toast('تعذر استيراد القائمة: '+e.toString());}
     finally{if(mounted)setState(()=>_busy=false);}
   }
-  Future<void> _importReadyFreePlaylists() async {
-    if (_busy) return;
-    const sources = <Map<String,String>>[
-      {
-        'name':'Legal Free IPTV • قنوات مجانية منشورة رسمياً',
-        'url':'https://biskyt.github.io/legalFreeIPTVplaylist/live.m3u',
-      },
-      {
-        'name':'Legal Free IPTV • أفلام ملكية عامة وتراخيص مفتوحة',
-        'url':'https://biskyt.github.io/legalFreeIPTVplaylist/movies.m3u',
-      },
-      {
-        'name':'Legal Free IPTV • مسلسلات مجانية مرخصة',
-        'url':'https://biskyt.github.io/legalFreeIPTVplaylist/series.m3u',
-      },
-    ];
-    setState(()=>_busy=true);
-    var imported=0, failed=0;
-    try {
-      for (final source in sources) {
-        try {
-          final uri=Uri.parse(source['url']!);
-          final response=await http.get(uri,headers:const {
-            'Accept':'application/x-mpegURL, text/plain, */*',
-          }).timeout(const Duration(seconds:30));
-          if(response.statusCode!=200)throw Exception('HTTP ${response.statusCode}');
-          if(response.bodyBytes.length>_maxPlaylistBytes)throw Exception('القائمة أكبر من 64 ميغابايت');
-          final parsed=IptvPlaylistParser.parse(
-            utf8.decode(response.bodyBytes,allowMalformed:true),
-            source:source['name']!,sourceUrl:uri.toString(),baseUri:uri,
-          );
-          if(parsed.isEmpty)throw Exception('القائمة فارغة');
-          _replace(source['name']!,parsed);
-          if(_publishToMembers) {
-            final published=await _publishSharedPlaylist(source['name']!,parsed,sourceUrl:uri.toString());
-            if(!published)throw Exception(_lastPublishError.isEmpty?'تعذر النشر المشترك':_lastPublishError);
-          }
-          imported+=parsed.length;
-        } catch (_) { failed++; }
-      }
-      await _save();
-      _toast('استوردت $imported عنصر من المصادر المجانية. ${failed>0?'تعذر تحميل $failed قوائم.':_publishToMembers?' وتم نشرها للأعضاء.':' حُفظت عندك فقط.'}');
-    } finally {
-      if(mounted)setState(()=>_busy=false);
-    }
-  }
   Future<void> _importFile() async {
     try{
       final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['m3u','m3u8','txt'],withData:true);
