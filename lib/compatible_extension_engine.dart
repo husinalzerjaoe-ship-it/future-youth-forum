@@ -362,7 +362,7 @@ class StremioStreamHeaders {
         final name = entry.key.toString().trim();
         final value = entry.value?.toString().trim() ?? '';
         if (!RegExp(r'^[A-Za-z0-9-]{1,64}$').hasMatch(name) ||
-            value.isEmpty || RegExp(r'[\\r\\n]').hasMatch(value) || RegExp(r'\\\\[rn]').hasMatch(value)) {
+            value.isEmpty || RegExp(r'[\r\n]').hasMatch(value) || RegExp(r'\\[rn]').hasMatch(value)) {
           continue;
         }
         final lower = name.toLowerCase();
