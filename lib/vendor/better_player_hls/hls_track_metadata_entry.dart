@@ -1,3 +1,4 @@
+// MODIFIED LOCALLY: upstream Better Player imports were rewritten for this vendored app copy.
 import 'variant_info.dart';
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
