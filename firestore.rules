@@ -2849,19 +2849,25 @@ service cloud.firestore {
       match /voicePresence/{memberUid} {
         function isActiveRoomMember() {
           let member = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid);
-          let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.auth.uid);
           return request.auth != null
-            && exists(member) && get(member).data.active == true
+            && exists(member) && get(member).data.active == true;
+        }
+        function isActiveVoiceMember() {
+          let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.auth.uid);
+          return isActiveRoomMember()
             && exists(presence) && get(presence).data.active == true;
         }
-        allow read: if isActiveRoomMember() && resource.data.active == true;
+        // A participant must be able to create their first presence document.
+        // Requiring that same document to exist in the create predicate made
+        // first-time voice entry impossible (a circular authorization check).
+        allow read: if isActiveVoiceMember() && resource.data.active == true;
         allow create: if isActiveRoomMember() && accountNotBanned()
           && request.auth.uid == memberUid
           && request.resource.data.keys().hasOnly(['uid','active','joinedAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.active == true
           && request.resource.data.joinedAt == request.time;
-        allow update: if isActiveRoomMember() && request.auth.uid == memberUid
+        allow update: if isActiveVoiceMember() && request.auth.uid == memberUid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
           && request.resource.data.active == true;
         allow delete: if isActiveRoomMember()
@@ -2934,9 +2940,11 @@ service cloud.firestore {
       // Peer-to-peer audio signaling: media never passes through Firestore.
       match /voiceCalls/{callId} {
         function isActiveVoiceMember() {
+          let member = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid);
+          let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.auth.uid);
           return request.auth != null
-            && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
-            && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
+            && exists(member) && get(member).data.active == true
+            && exists(presence) && get(presence).data.active == true;
         }
         function isCaller() { return request.auth != null && resource.data.callerUid == request.auth.uid; }
         function isCallee() { return request.auth != null && resource.data.calleeUid == request.auth.uid; }
