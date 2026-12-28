@@ -692,6 +692,7 @@ class _SyncedRepositoryRoomPageState extends State<SyncedRepositoryRoomPage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(title: Text(_roomName), actions: [
+          IconButton(tooltip: 'غرفة صوتية مباشرة', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => JitsiBackupCallsPage(initialRoom: 'synced-${widget.roomId}'))), icon: const Icon(Icons.headset_mic_rounded)),
           IconButton(tooltip: 'نسخ رمز الغرفة', onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('رمز الغرفة: $_roomCode'))), icon: const Icon(Icons.vpn_key)),
         ]),
         body: ListView(padding: const EdgeInsets.all(12), children: [
