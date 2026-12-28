@@ -59,6 +59,7 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
         'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
         'video': false,
       });
+      await Helper.setSpeakerphoneOn(true);
       if (_host) {
         _callsSub = _calls.snapshots().listen(_onCalls, onError: _showError);
       } else {
@@ -128,8 +129,15 @@ class _NativeWebRtcAudioRoomPageState extends State<NativeWebRtcAudioRoomPage> {
 
   Future<void> _onCalls(QuerySnapshot<Map<String, dynamic>> snapshot) async {
     for (final change in snapshot.docChanges) {
-      if (change.type == DocumentChangeType.removed) continue;
       final uid = change.doc.id;
+      if (change.type == DocumentChangeType.removed) {
+        final departed = _peers.remove(uid);
+        await departed?.close();
+        await _iceSubs.remove(uid)?.cancel();
+        await _iceSubs.remove('callee-$uid')?.cancel();
+        if (mounted) setState(() {});
+        continue;
+      }
       if (uid == _uid || _handled.contains(uid)) continue;
       final data = change.doc.data();
       final offer = data['offer'];
