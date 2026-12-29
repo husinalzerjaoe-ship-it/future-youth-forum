@@ -6,6 +6,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'multiplayer_arcade.dart';
+import 'arcade_hub.dart';
+import 'friends_fun_world.dart';
+import 'v40_party_deck.dart';
 import 'social_party_games.dart';
 import 'board_games.dart';
 import 'arcade_minigames.dart';
@@ -36,6 +39,9 @@ class _GameCenterPageState extends State<GameCenterPage> {
   late final List<_GameEntry> _games = [
     _GameEntry('مغامرات Godot 3D','محرك Godot داخل التطبيق • ثلاث تجارب ثلاثية الأبعاد','3D',Icons.view_in_ar_rounded,const GodotGameLauncherPage(),const Color(0xFF6554D9)),
     _GameEntry('صالة ألعاب 2D + 3D','10 ألعاب جديدة • تحديات فردية وثنائية','جديد',Icons.videogame_asset_rounded,const ArcadeGamesHubV2Screen(),const Color(0xFF38D9E6)),
+    _GameEntry('عالم الوناسة','تحديات جماعية وألغاز وتمثيل وألعاب خفيفة بدون إنترنت','جماعية',Icons.celebration_rounded,const FriendsFunWorldPage(),const Color(0xFFB65BC8)),
+    _GameEntry('مكتبة 100 تحدي','بطاقات متنوعة مع نقاط وجولات ومسابقة أونلاين','تحديات',Icons.style_rounded,const V40PartyDeckPage(),const Color(0xFF6554D9)),
+    _GameEntry('مدينة الألعاب الكلاسيكية','ألعاب مصغرة وتحديات جماعية وألعاب لوحية','جماعية',Icons.videogame_asset_rounded,const ArcadeHubPage(),const Color(0xFF27956C)),
     _GameEntry('Future Arcade','14 لعبة جديدة • تحديات • ألعاب 2D','جديد',Icons.sports_esports_rounded,const FutureArcadePage(),const Color(0xFF13A89E)),
     _GameEntry('كنز الأصدقاء 2D','خريطة مباشرة • جواهر • غرف ودعوات','2D أونلاين',Icons.map_rounded,const TreasureLobbyPage(),const Color(0xFF13A89E)),
     _GameEntry('عالم الأصدقاء التعاوني 2D','خريطة مشتركة • حتى 4 لاعبين • دردشة وفويس','2D أونلاين',Icons.explore_rounded,const FriendWorldLobbyPage(),const Color(0xFF38D9E6)),
