@@ -15,15 +15,13 @@ class CommunityExpansionPage extends StatelessWidget {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: DefaultTabController(
-      length: 4,
+      length: 2,
       child: Scaffold(
-        appBar: AppBar(title: const Text('مجتمعنا وفعالياتنا'), bottom: const TabBar(isScrollable: true, tabs: [
-          Tab(icon: Icon(Icons.stadium_outlined), text: 'استاد الأصدقاء'),
-          Tab(icon: Icon(Icons.event_available_outlined), text: 'الفعاليات'),
+        appBar: AppBar(title: const Text('صندوق المجتمع والمجتمعات'), bottom: const TabBar(isScrollable: true, tabs: [
           Tab(icon: Icon(Icons.question_answer_outlined), text: 'صندوق المجتمع'),
           Tab(icon: Icon(Icons.groups_2_outlined), text: 'المجتمعات'),
         ])),
-        body: const TabBarView(children: [WatchPartiesPage(), CommunityEventsPage(), CommunityQuestionPage(), CommunityDirectoryPage()]),
+        body: const TabBarView(children: [CommunityQuestionPage(), CommunityDirectoryPage()]),
       ),
     ),
   );
