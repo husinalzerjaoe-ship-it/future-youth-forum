@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/watch-room-reconnect-reactions
+      - feature/v79-comprehensive-single-build
     paths:
       - 'firestore.rules'
       - 'firebase.json'
