@@ -54,6 +54,20 @@ service cloud.firestore {
       return !exists(/databases/$(database)/documents/userBlocks/$(a + '_' + b))
         && !exists(/databases/$(database)/documents/userBlocks/$(b + '_' + a));
     }
+    // Shared predicates for independent synchronized-repository rooms.
+    function isActiveSyncedRoomMember(roomId, uid) {
+      let path = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(uid);
+      return request.auth != null && exists(path) && get(path).data.active == true;
+    }
+    function isActiveSyncedVoiceMember(roomId, uid) {
+      let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(uid);
+      return isActiveSyncedRoomMember(roomId, uid)
+        && exists(presence) && get(presence).data.active == true;
+    }
+    function isCallParticipant(data) {
+      return request.auth != null
+        && (data.callerUid == request.auth.uid || data.calleeUid == request.auth.uid);
+    }
     function roomNotBanned(roomId) {
       return !exists(/databases/$(database)/documents/regionalChats/$(roomId)/bans/$(request.auth.uid))
         || (get(/databases/$(database)/documents/regionalChats/$(roomId)/bans/$(request.auth.uid)).data.permanent != true
@@ -2848,14 +2862,10 @@ service cloud.firestore {
 
       match /voicePresence/{memberUid} {
         function isActiveRoomMember() {
-          let member = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid);
-          return request.auth != null
-            && exists(member) && get(member).data.active == true;
+          return isActiveSyncedRoomMember(roomId, request.auth.uid);
         }
         function isActiveVoiceMember() {
-          let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.auth.uid);
-          return isActiveRoomMember()
-            && exists(presence) && get(presence).data.active == true;
+          return isActiveSyncedVoiceMember(roomId, request.auth.uid);
         }
         // A participant must be able to create their first presence document.
         // Requiring that same document to exist in the create predicate made
@@ -2923,9 +2933,7 @@ service cloud.firestore {
 
         match /reactions/{memberUid} {
           function isActiveRoomMember() {
-            return request.auth != null
-              && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
-              && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
+            return isActiveSyncedRoomMember(roomId, request.auth.uid);
           }
           allow read: if isActiveRoomMember();
           allow create, update: if isActiveRoomMember()
@@ -2940,11 +2948,7 @@ service cloud.firestore {
       // Peer-to-peer audio signaling: media never passes through Firestore.
       match /voiceCalls/{callId} {
         function isActiveVoiceMember() {
-          let member = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid);
-          let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(request.auth.uid);
-          return request.auth != null
-            && exists(member) && get(member).data.active == true
-            && exists(presence) && get(presence).data.active == true;
+          return isActiveSyncedVoiceMember(roomId, request.auth.uid);
         }
         function isCaller() { return request.auth != null && resource.data.callerUid == request.auth.uid; }
         function isCallee() { return request.auth != null && resource.data.calleeUid == request.auth.uid; }
@@ -2964,7 +2968,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','answeredAt'])
           && request.resource.data.answer is map && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
-        allow delete: if isActiveVoiceMember() && (isCaller() || isCallee());
+        allow delete: if isActiveVoiceMember() && isCallParticipant(resource.data);
         match /callerCandidates/{candidateId} {
           allow read: if isActiveVoiceMember();
           allow create: if isActiveVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.callerUid
