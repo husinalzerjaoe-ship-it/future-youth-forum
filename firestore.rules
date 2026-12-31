@@ -3077,3 +3077,4 @@ service cloud.firestore {
 // TV compatibility: individual playback progress and the shared published cinema catalogue use these same account-scoped rules; TV does not require chat or watch-sync permissions.
 
 // Cinema catalogue read query uses only the status single-field index; no composite index deployment is required.
+// Deployment trigger: rules content unchanged; release recovery handled by workflow.
