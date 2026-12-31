@@ -17,15 +17,6 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function optionalUrl(data, field, maxLength, allowEmpty) {
-      let value = data.get(field, '');
-      return !(field in data) || (value is string && value.size() <= maxLength
-        && ((allowEmpty && value == '') || value.matches('https?://.*')));
-    }
-    function optionalString(data, field, maxLength) {
-      let value = data.get(field, '');
-      return !(field in data) || (value is string && value.size() <= maxLength);
-    }
     function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
     function isFounder() {
       // Match the same case-insensitive email check used by the Flutter founder UI.
@@ -420,20 +411,20 @@ service cloud.firestore {
         && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https?://.*'))
         && (request.resource.data.posterUrl == '' || request.resource.data.posterUrl.matches('https?://.*'))
         && (request.resource.data.backdropUrl == '' || request.resource.data.backdropUrl.matches('https?://.*'))
-        && optionalUrl(request.resource.data, 'subtitleUrl', 2048, true)
+        && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))))
         && (!('ageRating' in request.resource.data) || request.resource.data.ageRating in ['عام','18+'])
         && request.resource.data.releaseDate is string && request.resource.data.releaseDate.size() <= 24
         && (!('sourceName' in request.resource.data) || (request.resource.data.sourceName is string && request.resource.data.sourceName.size() <= 120))
         && (!('sourceType' in request.resource.data) || (request.resource.data.sourceType is string && request.resource.data.sourceType.size() <= 40))
-        && optionalUrl(request.resource.data, 'trailerUrl', 2048, true)
+        && (!('trailerUrl' in request.resource.data) || (request.resource.data.trailerUrl is string && request.resource.data.trailerUrl.size() <= 2048 && (request.resource.data.trailerUrl == '' || request.resource.data.trailerUrl.matches('https?://.*'))))
         && (!('productionDate' in request.resource.data) || (request.resource.data.productionDate is string && request.resource.data.productionDate.size() <= 40))
         && (!('productionCountry' in request.resource.data) || (request.resource.data.productionCountry is string && request.resource.data.productionCountry.size() <= 80))
         && (!('genres' in request.resource.data) || (request.resource.data.genres is string && request.resource.data.genres.size() <= 300))
         && (!('language' in request.resource.data) || (request.resource.data.language is string && request.resource.data.language.size() <= 80))
         && (!('durationMinutes' in request.resource.data) || (request.resource.data.durationMinutes is int && request.resource.data.durationMinutes >= 0 && request.resource.data.durationMinutes <= 1000))
         && (!('externalSource' in request.resource.data) || (request.resource.data.externalSource is string && request.resource.data.externalSource.size() <= 253))
-        && optionalUrl(request.resource.data, 'externalPageUrl', 2048, false)
-        && optionalString(request.resource.data, 'externalId', 200)
+        && (!('externalPageUrl' in request.resource.data) || (request.resource.data.externalPageUrl is string && request.resource.data.externalPageUrl.size() <= 2048 && request.resource.data.externalPageUrl.matches('https?://.*')))
+        && (!('externalId' in request.resource.data) || (request.resource.data.externalId is string && request.resource.data.externalId.size() <= 200))
         && (!('importMethod' in request.resource.data) || (request.resource.data.importMethod is string && request.resource.data.importMethod.size() <= 60))
         && (!('episodeCount' in request.resource.data) || (request.resource.data.episodeCount is int && request.resource.data.episodeCount >= 0 && request.resource.data.episodeCount <= 500))
         && request.resource.data.status == 'published'
@@ -454,22 +445,22 @@ service cloud.firestore {
           && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
           && request.resource.data.season is int && request.resource.data.season >= 1 && request.resource.data.season <= 100
           && request.resource.data.episode is int && request.resource.data.episode >= 1 && request.resource.data.episode <= 500
-          && optionalUrl(request.resource.data, 'sourceUrl', 2048, true)
-          && optionalUrl(request.resource.data, 'externalPageUrl', 2048, false)
-          && optionalString(request.resource.data, 'externalId', 200)
+          && (!('sourceUrl' in request.resource.data) || (request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048 && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https?://.*'))))
+          && (!('externalPageUrl' in request.resource.data) || (request.resource.data.externalPageUrl is string && request.resource.data.externalPageUrl.size() <= 2048 && request.resource.data.externalPageUrl.matches('https?://.*')))
+          && (!('externalId' in request.resource.data) || (request.resource.data.externalId is string && request.resource.data.externalId.size() <= 200))
           && (('sourceUrl' in request.resource.data && request.resource.data.sourceUrl.matches('https?://.*')) || ('externalPageUrl' in request.resource.data && request.resource.data.externalPageUrl.matches('https?://.*')))
-          && optionalUrl(request.resource.data, 'subtitleUrl', 2048, true)
+          && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))))
           && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
           && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
         allow update: if signedIn() && accountNotBanned()
           && (isFounder() || get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','externalPageUrl','externalId','updatedAt'])
           && request.resource.data.title is string && request.resource.data.season is int && request.resource.data.episode is int
-          && optionalUrl(request.resource.data, 'sourceUrl', 2048, true)
-          && optionalUrl(request.resource.data, 'externalPageUrl', 2048, false)
-          && optionalString(request.resource.data, 'externalId', 200)
+          && (!('sourceUrl' in request.resource.data) || (request.resource.data.sourceUrl is string && request.resource.data.sourceUrl.size() <= 2048 && (request.resource.data.sourceUrl == '' || request.resource.data.sourceUrl.matches('https?://.*'))))
+          && (!('externalPageUrl' in request.resource.data) || (request.resource.data.externalPageUrl is string && request.resource.data.externalPageUrl.size() <= 2048 && request.resource.data.externalPageUrl.matches('https?://.*')))
+          && (!('externalId' in request.resource.data) || (request.resource.data.externalId is string && request.resource.data.externalId.size() <= 200))
           && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time)
-          && optionalUrl(request.resource.data, 'subtitleUrl', 2048, true);
+          && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))));
         allow delete: if isFounder();
       }
 
@@ -708,10 +699,16 @@ service cloud.firestore {
           && request.resource.data.answer is map && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
         allow delete: if isVoiceMember() && (isCaller() || isCallee());
-        match /{candidateCollection}/{candidateId} {
-          allow read: if isVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates'];
-          allow create: if isVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates']
-            && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.get(candidateCollection == 'callerCandidates' ? 'callerUid' : 'calleeUid', '')
+        match /callerCandidates/{candidateId} {
+          allow read: if isVoiceMember();
+          allow create: if isVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.callerUid
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+        match /calleeCandidates/{candidateId} {
+          allow read: if isVoiceMember();
+          allow create: if isVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.calleeUid
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
@@ -2974,10 +2971,16 @@ service cloud.firestore {
           && request.resource.data.answer is map && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
         allow delete: if isActiveVoiceMember() && isCallParticipant(resource.data);
-        match /{candidateCollection}/{candidateId} {
-          allow read: if isActiveVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates'];
-          allow create: if isActiveVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates']
-            && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.get(candidateCollection == 'callerCandidates' ? 'callerUid' : 'calleeUid', '')
+        match /callerCandidates/{candidateId} {
+          allow read: if isActiveVoiceMember();
+          allow create: if isActiveVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.callerUid
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+        match /calleeCandidates/{candidateId} {
+          allow read: if isActiveVoiceMember();
+          allow create: if isActiveVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.calleeUid
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
@@ -3047,10 +3050,18 @@ service cloud.firestore {
           && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
         allow delete: if isActiveGameVoiceMember() && (isCaller() || isCallee());
-        match /{candidateCollection}/{candidateId} {
-          allow read: if isActiveGameVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates'];
-          allow create: if isActiveGameVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates']
-            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.get(candidateCollection == 'callerCandidates' ? 'callerUid' : 'calleeUid', '')
+        match /callerCandidates/{candidateId} {
+          allow read: if isActiveGameVoiceMember();
+          allow create: if isActiveGameVoiceMember()
+            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.callerUid
+            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
+            && request.resource.data.candidate is string;
+          allow update, delete: if false;
+        }
+        match /calleeCandidates/{candidateId} {
+          allow read: if isActiveGameVoiceMember();
+          allow create: if isActiveGameVoiceMember()
+            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.calleeUid
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
