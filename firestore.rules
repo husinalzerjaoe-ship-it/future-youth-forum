@@ -16,18 +16,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
     function isFounder() {
       // Match the same case-insensitive email check used by the Flutter founder UI.
       // Firebase email claims can preserve the casing used by the identity provider.
-      return signedIn()
+      return request.auth != null
         && ('email' in request.auth.token)
         && request.auth.token.email is string
         && request.auth.token.email.matches('(?i)^husinalzerjaoe@gmail[.]com$');
     }
     function isChatStaff() {
-      return signedIn() && (isFounder()
+      return request.auth != null && (isFounder()
         || exists(/databases/$(database)/documents/chatModerators/$(request.auth.uid)));
     }
     function accountNotBanned() {
@@ -59,7 +57,7 @@ service cloud.firestore {
     // Shared predicates for independent synchronized-repository rooms.
     function isActiveSyncedRoomMember(roomId, uid) {
       let path = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(uid);
-      return signedIn() && exists(path) && get(path).data.active == true;
+      return request.auth != null && exists(path) && get(path).data.active == true;
     }
     function isActiveSyncedVoiceMember(roomId, uid) {
       let presence = /databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voicePresence/$(uid);
@@ -67,7 +65,7 @@ service cloud.firestore {
         && exists(presence) && get(presence).data.active == true;
     }
     function isCallParticipant(data) {
-      return signedIn()
+      return request.auth != null
         && (data.callerUid == request.auth.uid || data.calleeUid == request.auth.uid);
     }
     function roomNotBanned(roomId) {
@@ -77,8 +75,8 @@ service cloud.firestore {
     }
     // TV developer announcements and signed release metadata.
     match /tvDeveloperPosts/{postId} {
-      allow read: if signedIn() && accountNotBanned();
-      allow create: if signedIn() && isFounder()
+      allow read: if request.auth != null && accountNotBanned();
+      allow create: if request.auth != null && isFounder()
         && request.resource.data.keys().hasOnly(['title','body','developerName','createdBy','createdAt','type'])
         && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
         && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 4000
@@ -86,11 +84,11 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.type == 'announcement'
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if signedIn() && isFounder();
+      allow update, delete: if request.auth != null && isFounder();
     }
     match /tvAppConfig/{releaseId} {
-      allow read: if signedIn() && accountNotBanned();
-      allow create, update: if signedIn() && isFounder()
+      allow read: if request.auth != null && accountNotBanned();
+      allow create, update: if request.auth != null && isFounder()
         && releaseId == 'stable'
         && request.resource.data.keys().hasOnly(['version','apkUrl','releaseNotes','updatedAt','updatedBy'])
         && request.resource.data.version is string && request.resource.data.version.size() <= 40
@@ -98,19 +96,19 @@ service cloud.firestore {
         && request.resource.data.releaseNotes is string && request.resource.data.releaseNotes.size() <= 3000
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.updatedAt == request.time;
-      allow delete: if signedIn() && isFounder();
+      allow delete: if request.auth != null && isFounder();
     }
 
     // Private account data, including email, is visible only to its owner.
     match /users/{userId} {
-      allow create, read, update: if signedIn()
+      allow create, read, update: if request.auth != null
         && request.auth.uid == userId;
       allow delete: if false;
 
       // Per-account cinema resume state; never visible to other members.
       match /cinemaProgress/{titleId} {
-        allow read: if isSelf(userId);
-        allow create, update: if signedIn()
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
           && request.auth.uid == userId && accountNotBanned()
           && request.resource.data.keys().hasOnly([
             'titleId','title','episodeTitle','url','positionMs','durationMs','completed','updatedAt'
@@ -126,12 +124,12 @@ service cloud.firestore {
           && request.resource.data.durationMs >= 0 && request.resource.data.durationMs <= 86400000
           && request.resource.data.completed is bool
           && request.resource.data.updatedAt == request.time;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
 
       match /savedClips/{clipId} {
-        allow read: if isSelf(userId);
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['clipId','authorId','authorName','caption','videoUrl','savedAt'])
           && request.resource.data.clipId == clipId
@@ -144,20 +142,20 @@ service cloud.firestore {
           && request.resource.data.videoUrl.matches('https://.*')
           && request.resource.data.savedAt == request.time;
         allow update: if false;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
 
       match /animeWatchlist/{entryId} {
-        allow read, create, delete: if isSelf(userId);
-        allow update: if isSelf(userId)
+        allow read, create, delete: if request.auth != null && request.auth.uid == userId;
+        allow update: if request.auth != null && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status in ['planned', 'watching', 'watched'];
       }
 
       // Cinema favourites are private to the signed-in account, just like the anime watchlist.
       match /cinemaFavorites/{filmId} {
-        allow read: if isSelf(userId);
-        allow create, update: if signedIn()
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
           && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['title', 'year', 'addedAt'])
           && request.resource.data.title is string
@@ -166,7 +164,7 @@ service cloud.firestore {
           && request.resource.data.year is string
           && request.resource.data.year.size() <= 12
           && request.resource.data.addedAt is timestamp;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
 
       // Purchased profile cosmetics are account-bound. A purchase must reduce
@@ -183,8 +181,8 @@ service cloud.firestore {
             'royalbadge': 200, 'creativebadge': 140, 'friendlybadge': 100
           }[id];
         }
-        allow read: if signedIn() && (request.auth.uid == userId || isFounder());
-        allow create: if signedIn()
+        allow read: if request.auth != null && (request.auth.uid == userId || isFounder());
+        allow create: if request.auth != null
           && request.resource.data.keys().hasOnly(['itemId','name','category','price','purchasedAt','grantedBy'])
           && request.resource.data.itemId == itemId
           && request.resource.data.price == stylePrice(itemId)
@@ -206,11 +204,11 @@ service cloud.firestore {
     }
 
     match /animeWallpapers/{wallpaperId} {
-      allow read: if signedIn()
+      allow read: if request.auth != null
         && (resource.data.status == 'approved'
           || resource.data.uploaderId == request.auth.uid
           || isFounder());
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.uploaderId == request.auth.uid
         && (
           (request.resource.data.get('category', '') == 'music'
@@ -245,20 +243,20 @@ service cloud.firestore {
         && request.resource.data.status in ['approved', 'rejected']
         && request.resource.data.reviewedBy == request.auth.uid;
       allow delete: if isFounder()
-        || (signedIn() && resource.data.uploaderId == request.auth.uid && resource.data.status == 'pending');
+        || (request.auth != null && resource.data.uploaderId == request.auth.uid && resource.data.status == 'pending');
     }
 
     // Public profile fields only: display name, biography and photo URL.
 
     match /users/{userId}/savedPosts/{postId} {
-      allow read, create, delete: if signedIn()
+      allow read, create, delete: if request.auth != null
         && request.auth.uid == userId;
       allow update: if false;
     }
 
     match /publicProfiles/{userId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['name', 'bio', 'photoUrl', 'createdAt'])
         && request.resource.data.name is string
@@ -269,7 +267,7 @@ service cloud.firestore {
         && request.resource.data.photoUrl is string
         && request.resource.data.photoUrl.size() <= 2048;
       allow update: if (
-        signedIn()
+        request.auth != null
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'bio', 'photoUrl'])
         && request.resource.data.name is string
@@ -280,7 +278,7 @@ service cloud.firestore {
         && request.resource.data.photoUrl is string
         && request.resource.data.photoUrl.size() <= 2048
       ) || (
-        signedIn()
+        request.auth != null
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'customTitle', 'customTitleColor', 'customTitleEndColor', 'customTitleFont',
@@ -356,33 +354,33 @@ service cloud.firestore {
       allow delete: if false;
 
       match /followers/{followerId} {
-        allow read: if signedIn();
+        allow read: if request.auth != null;
         // A follower record can only be created for the signed-in member,
         // with the exact fields written by the V53/V54 follow transaction.
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid == followerId
           && request.resource.data.keys().hasOnly(['userId', 'createdAt'])
           && request.resource.data.userId == followerId
           && request.resource.data.createdAt == request.time;
-        allow delete: if isSelf(followerId);
+        allow delete: if request.auth != null && request.auth.uid == followerId;
         allow update: if false;
       }
 
       match /following/{followedId} {
-        allow read: if signedIn();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null;
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid == userId
           && followedId != userId
           && request.resource.data.keys().hasOnly(['userId', 'createdAt'])
           && request.resource.data.userId == followedId
           && request.resource.data.createdAt == request.time;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
         allow update: if false;
       }
 
       match /ratings/{raterId} {
-        allow read: if signedIn();
-        allow create, update: if signedIn()
+        allow read: if request.auth != null;
+        allow create, update: if request.auth != null
           && request.auth.uid == raterId
           && raterId != userId
           && request.resource.data.stars is int
@@ -395,10 +393,10 @@ service cloud.firestore {
 
     // V68 cinema catalogue, episodes, member ratings and discussion.
     match /cinemaCatalog/{titleId} {
-      allow read: if signedIn() && (resource == null || resource.data.status == 'published' || resource.data.createdBy == request.auth.uid || isFounder());
+      allow read: if request.auth != null && (resource == null || resource.data.status == 'published' || resource.data.createdBy == request.auth.uid || isFounder());
       // Any signed-in, non-banned member may publish a catalogue entry.
       // Editing/removing published entries remains founder-only.
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.keys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','createdBy','createdAt','updatedAt','externalSource','externalPageUrl','externalId','importMethod','episodeCount'])
         && request.resource.data.title is string && request.resource.data.title.size() >= 2 && request.resource.data.title.size() <= 160
         && request.resource.data.originalTitle is string && request.resource.data.originalTitle.size() <= 160
@@ -430,15 +428,15 @@ service cloud.firestore {
         && request.resource.data.status == 'published'
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-      allow update: if signedIn() && (isFounder() || resource.data.createdBy == request.auth.uid)
+      allow update: if request.auth != null && (isFounder() || resource.data.createdBy == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','originalTitle','year','type','posterUrl','backdropUrl','description','sourceUrl','sourceName','sourceType','subtitleUrl','trailerUrl','ageRating','releaseDate','productionDate','productionCountry','genres','language','durationMinutes','status','updatedAt','externalSource','externalPageUrl','externalId','importMethod','episodeCount'])
         && request.resource.data.updatedAt == request.time
         && request.resource.data.status in ['published','hidden'];
       allow delete: if isFounder();
 
       match /episodes/{episodeId} {
-        allow read: if signedIn() && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
+        allow create: if request.auth != null && accountNotBanned()
           && (isFounder() || ('createdBy' in getAfter(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data
             && getAfter(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid))
           && request.resource.data.keys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','createdAt','updatedAt','externalPageUrl','externalId'])
@@ -452,7 +450,7 @@ service cloud.firestore {
           && (!('subtitleUrl' in request.resource.data) || (request.resource.data.subtitleUrl is string && request.resource.data.subtitleUrl.size() <= 2048 && (request.resource.data.subtitleUrl == '' || request.resource.data.subtitleUrl.matches('https?://.*'))))
           && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
           && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
-        allow update: if signedIn() && accountNotBanned()
+        allow update: if request.auth != null && accountNotBanned()
           && (isFounder() || get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.createdBy == request.auth.uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','season','episode','sourceUrl','subtitleUrl','externalPageUrl','externalId','updatedAt'])
           && request.resource.data.title is string && request.resource.data.season is int && request.resource.data.episode is int
@@ -465,61 +463,61 @@ service cloud.firestore {
       }
 
       match /ratings/{userId} {
-        allow read: if signedIn() && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
-        allow create: if signedIn() && accountNotBanned() && request.auth.uid == userId
+        allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
+        allow create: if request.auth != null && accountNotBanned() && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['userId','score','review','createdAt','updatedAt'])
           && request.resource.data.userId == userId && request.resource.data.score is int
           && request.resource.data.score >= 1 && request.resource.data.score <= 10
           && request.resource.data.review is string && request.resource.data.review.size() <= 500
           && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-        allow update: if signedIn() && accountNotBanned() && request.auth.uid == userId
+        allow update: if request.auth != null && accountNotBanned() && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userId','score','review','updatedAt'])
           && request.resource.data.userId == userId && request.resource.data.score is int
           && request.resource.data.score >= 1 && request.resource.data.score <= 10
           && request.resource.data.review is string && request.resource.data.review.size() <= 500
           && request.resource.data.updatedAt == request.time;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
 
       match /comments/{commentId} {
-        allow read: if signedIn() && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && get(/databases/$(database)/documents/cinemaCatalog/$(titleId)).data.status == 'published';
+        allow create: if request.auth != null && accountNotBanned()
           && request.resource.data.keys().hasOnly(['userId','text','createdAt'])
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
           && request.resource.data.createdAt == request.time;
         allow update: if false;
-        allow delete: if signedIn() && (isFounder() || resource.data.userId == request.auth.uid);
+        allow delete: if request.auth != null && (isFounder() || resource.data.userId == request.auth.uid);
       }
     }
 
     match /posts/{postId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 1000;
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && resource.data.authorId == request.auth.uid
         && request.resource.data.authorId == resource.data.authorId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'videoUrl']);
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.authorId == request.auth.uid || isFounder());
 
       match /likes/{userId} {
-        allow read: if signedIn();
-        allow create: if signedIn()
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
           && request.auth.uid == userId
           && request.resource.data.userId == request.auth.uid;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
         allow update: if false;
       }
 
       match /comments/{commentId} {
-        allow read: if signedIn();
+        allow read: if request.auth != null;
         // A comment may be text-only or an uploaded voice note. Both remain
         // owned by the authenticated author and subject to account sanctions.
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName is string
           && request.resource.data.authorName.size() <= 60
@@ -553,19 +551,19 @@ service cloud.firestore {
               && request.resource.data.videoUrl.size() <= 2048
             )
           );
-        allow update: if signedIn()
+        allow update: if request.auth != null
           && resource.data.authorId == request.auth.uid
           && request.resource.data.authorId == resource.data.authorId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']);
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && resource.data.authorId == request.auth.uid;
       }
     }
 
     // Shared repository links: everyone can read; only the founder can manage.
     match /repositorySources/{sourceId} {
-      allow read: if signedIn() && accountNotBanned();
-      allow create: if signedIn() && accountNotBanned() && isFounder()
+      allow read: if request.auth != null && accountNotBanned();
+      allow create: if request.auth != null && accountNotBanned() && isFounder()
         && request.resource.data.keys().hasOnly(['id','name','url','kind','ownerUid','createdAt','updatedAt'])
         && request.resource.data.id == sourceId
         && request.resource.data.name is string
@@ -578,7 +576,7 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
-      allow update: if signedIn() && accountNotBanned() && isFounder()
+      allow update: if request.auth != null && accountNotBanned() && isFounder()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','url','updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
@@ -586,7 +584,7 @@ service cloud.firestore {
         && request.resource.data.url is string
         && request.resource.data.url.matches('https?://.*')
         && request.resource.data.updatedAt == request.time;
-      allow delete: if signedIn() && accountNotBanned() && isFounder();
+      allow delete: if request.auth != null && accountNotBanned() && isFounder();
     }
 
     match /watchRooms/{roomId} {
@@ -594,7 +592,7 @@ service cloud.firestore {
       // treat those legacy rooms as public so the existing group player keeps working.
       function canAccessRoom() {
         let room = get(/databases/$(database)/documents/watchRooms/$(roomId)).data;
-        return signedIn() && (
+        return request.auth != null && (
           !('visibility' in room) || room.visibility != 'private'
           || room.hostUid == request.auth.uid
           || (room.invitedUids is list && request.auth.uid in room.invitedUids)
@@ -605,12 +603,12 @@ service cloud.firestore {
       // prevents public/invited room queries from proving their read access.
       // Keep canAccessRoom() below for nested collections, where the parent
       // room must be loaded explicitly.
-      allow read: if signedIn() && (
+      allow read: if request.auth != null && (
         !('visibility' in resource.data) || resource.data.visibility != 'private'
         || resource.data.hostUid == request.auth.uid
         || (resource.data.invitedUids is list && request.auth.uid in resource.data.invitedUids)
       );
-      allow create: if signedIn()
+      allow create: if request.auth != null
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.url is string
@@ -635,7 +633,7 @@ service cloud.firestore {
       // The host retains room-management control. Any authorized room participant
       // may send playback commands only; they cannot change the video, invitations,
       // host, visibility, or room lifecycle.
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && request.resource.data.hostUid == resource.data.hostUid
         && (
           (isFounder() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'status']) && request.resource.data.active == false && request.resource.data.status == 'paused')
@@ -672,17 +670,17 @@ service cloud.firestore {
             && request.resource.data.playbackSpeed >= 0.5
             && request.resource.data.playbackSpeed <= 2.0)
         );
-      allow delete: if signedIn() && (resource.data.hostUid == request.auth.uid || isFounder());
+      allow delete: if request.auth != null && (resource.data.hostUid == request.auth.uid || isFounder());
       // Independent WebRTC audio signaling for existing synchronized watch rooms.
       match /voiceCalls/{callId} {
         function isVoiceMember() {
           let presence = /databases/$(database)/documents/watchRooms/$(roomId)/voicePresence/$(request.auth.uid);
-          return canAccessRoom() && signedIn()
+          return canAccessRoom() && request.auth != null
             && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid))
             && exists(presence) && get(presence).data.active == true;
         }
-        function isCaller() { return signedIn() && resource.data.callerUid == request.auth.uid; }
-        function isCallee() { return signedIn() && resource.data.calleeUid == request.auth.uid; }
+        function isCaller() { return request.auth != null && resource.data.callerUid == request.auth.uid; }
+        function isCallee() { return request.auth != null && resource.data.calleeUid == request.auth.uid; }
         allow read: if isVoiceMember();
         allow create: if isVoiceMember() && accountNotBanned()
           && request.resource.data.keys().hasOnly(['callerUid','calleeUid','offer','status','createdAt'])
@@ -716,7 +714,7 @@ service cloud.firestore {
       }
       match /voicePresence/{memberUid} {
         function isRoomParticipant() {
-          return canAccessRoom() && signedIn()
+          return canAccessRoom() && request.auth != null
             && exists(/databases/$(database)/documents/watchRooms/$(roomId)/participants/$(request.auth.uid));
         }
         allow read: if isRoomParticipant() && resource.data.active == true;
@@ -739,7 +737,7 @@ service cloud.firestore {
           && request.resource.data.name is string
           && request.resource.data.name.size() <= 60
           && request.resource.data.photoUrl is string;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
 
       function roomChatNotMuted() {
@@ -748,15 +746,15 @@ service cloud.firestore {
       }
       match /roomMutes/{userId} {
         allow read: if canAccessRoom();
-        allow create, update: if signedIn() && (isFounder() || get(/databases/$(database)/documents/watchRooms/$(roomId)).data.hostUid == request.auth.uid)
+        allow create, update: if request.auth != null && (isFounder() || get(/databases/$(database)/documents/watchRooms/$(roomId)).data.hostUid == request.auth.uid)
           && request.resource.data.uid == userId && request.resource.data.by == request.auth.uid && request.resource.data.permanent is bool;
-        allow delete: if signedIn() && (isFounder() || get(/databases/$(database)/documents/watchRooms/$(roomId)).data.hostUid == request.auth.uid);
+        allow delete: if request.auth != null && (isFounder() || get(/databases/$(database)/documents/watchRooms/$(roomId)).data.hostUid == request.auth.uid);
       }
       // Watch-room chat supports text, images and voice.
       match /messages/{messageId} {
         allow read: if canAccessRoom();
         allow create: if canAccessRoom()
-          && signedIn()
+          && request.auth != null
           && request.resource.data.senderUid == request.auth.uid
           && request.resource.data.senderName is string
           && request.resource.data.senderName.size() <= 60
@@ -772,7 +770,7 @@ service cloud.firestore {
             || (request.resource.data.type == 'gif' && request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.matches('https://.*'))
             || (request.resource.data.type == 'sticker' && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 16));
         allow update: if canAccessRoom()
-          && signedIn()
+          && request.auth != null
           && accountNotBanned()
           && chatNotMuted()
           && roomChatNotMuted()
@@ -785,13 +783,13 @@ service cloud.firestore {
             || request.resource.data.get('reactions', {}).get(request.auth.uid, '') in ['❤️','😂','😍','👏','😮','🔥']
           );
         allow delete: if canAccessRoom()
-          && signedIn()
+          && request.auth != null
           && (resource.data.senderUid == request.auth.uid || isChatStaff());
       }
     }
 
     match /reports/{reportId} {
-      allow create: if signedIn()
+      allow create: if request.auth != null
         && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.targetId is string
         && request.resource.data.targetId.size() > 0
@@ -811,8 +809,8 @@ service cloud.firestore {
 
     // Public chat: users may edit/delete their own messages; founder/moderators can pin and moderate.
     match /messages/{messageId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned() && chatNotMuted()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned() && chatNotMuted()
         && chatControlEnabled('publicChatEnabled')
         && messageMediaAllowed(request.resource.data.type)
         && messageLinksAllowed(request.resource.data.text)
@@ -841,7 +839,7 @@ service cloud.firestore {
             && request.resource.data.videoUrl.matches('https://.*'))
         )
         && (!('replyTo' in request.resource.data) || request.resource.data.replyTo is map);
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
         (resource.data.senderId == request.auth.uid
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited', 'editedAt'])
@@ -853,50 +851,50 @@ service cloud.firestore {
           && request.resource.data.pinnedBy == request.auth.uid
           && request.resource.data.isPinned is bool)
       );
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.senderId == request.auth.uid || isChatStaff());
 
       match /reactions/{userId} {
-        allow read: if signedIn();
-        allow create, update: if signedIn()
+        allow read: if request.auth != null;
+        allow create, update: if request.auth != null
           && request.auth.uid == userId
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.emoji in ['❤️', '😂', '🔥', '👏', '😍', '🥹', '💜', '🎉'];
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (request.auth.uid == userId || isChatStaff());
       }
     }
 
     match /chatPresence/{userId} {
-      allow read: if signedIn();
-      allow create, update: if signedIn()
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.uid == userId
         && request.resource.data.online is bool;
-      allow delete: if isSelf(userId);
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     match /chatTyping/{userId} {
-      allow read: if signedIn();
-      allow create, update: if signedIn()
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.uid == userId
         && request.resource.data.typing is bool;
-      allow delete: if isSelf(userId);
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     match /chatPreferences/{userId} {
-      allow read: if isSelf(userId);
-      allow create, update: if signedIn()
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['background', 'updatedAt'])
         && request.resource.data.background is int;
-      allow delete: if isSelf(userId);
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     // Only the founder can grant/revoke paid or complimentary memberships.
     match /memberships/{userId} {
-      allow read: if signedIn();
+      allow read: if request.auth != null;
       allow create, update: if isFounder()
         && request.resource.data.uid == userId
         && request.resource.data.tier in ['premium', 'silver', 'gold', 'diamond']
@@ -906,7 +904,7 @@ service cloud.firestore {
 
     // Founder-controlled points. Members can read only their own balance.
     match /pointBalances/{userId} {
-      allow read: if signedIn()
+      allow read: if request.auth != null
         && (request.auth.uid == userId || isFounder());
       allow create, update: if isFounder()
         && request.resource.data.uid == userId
@@ -918,7 +916,7 @@ service cloud.firestore {
 
     match /pointGrants/{grantId} {
       allow read: if isFounder()
-        || (signedIn() && resource.data.targetUid == request.auth.uid);
+        || (request.auth != null && resource.data.targetUid == request.auth.uid);
       allow create: if isFounder()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.targetUid is string
@@ -930,7 +928,7 @@ service cloud.firestore {
     }
 
     match /chatModerators/{userId} {
-      allow read: if isFounder() || (isSelf(userId));
+      allow read: if isFounder() || (request.auth != null && request.auth.uid == userId);
       allow create, update: if isFounder()
         && request.resource.data.uid == userId
         && request.resource.data.grantedBy == request.auth.uid;
@@ -939,7 +937,7 @@ service cloud.firestore {
 
     // Central moderation records. Only the founder or assigned moderators can change sanctions.
     match /userSanctions/{userId} {
-      allow read: if isChatStaff() || (isSelf(userId));
+      allow read: if isChatStaff() || (request.auth != null && request.auth.uid == userId);
       allow create, update: if isChatStaff()
         && request.resource.data.uid == userId
         && request.resource.data.updatedBy == request.auth.uid;
@@ -958,7 +956,7 @@ service cloud.firestore {
     }
 
     match /weeklyContests/{contestId} {
-      allow read: if signedIn();
+      allow read: if request.auth != null;
       allow create: if isFounder()
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.title is string
@@ -971,48 +969,48 @@ service cloud.firestore {
       allow delete: if isFounder();
 
       match /entries/{userId} {
-        allow read: if signedIn() && (request.auth.uid == userId || isFounder());
-        allow create: if signedIn()
+        allow read: if request.auth != null && (request.auth.uid == userId || isFounder());
+        allow create: if request.auth != null
           && request.auth.uid == userId
           && request.resource.data.uid == userId
           && get(/databases/$(database)/documents/weeklyContests/$(contestId)).data.status == 'open'
           && get(/databases/$(database)/documents/weeklyContests/$(contestId)).data.endsAt > request.time;
         allow update: if false;
-        allow delete: if signedIn() && (request.auth.uid == userId || isFounder());
+        allow delete: if request.auth != null && (request.auth.uid == userId || isFounder());
       }
     }
 
     match /poems/{itemId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 3000;
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && resource.data.authorId == request.auth.uid
         && request.resource.data.authorId == resource.data.authorId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']);
-      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
     }
 
     match /quotes/{itemId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 3000;
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && resource.data.authorId == request.auth.uid
         && request.resource.data.authorId == resource.data.authorId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']);
-      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
     }
 
     match /mediaLinks/{linkId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
@@ -1020,7 +1018,7 @@ service cloud.firestore {
         && request.resource.data.url is string
         && request.resource.data.url.matches('https://(www\\.|m\\.|music\\.)?youtube\\.com/.*|https://(www\\.)?youtu\\.be/.*|https://(www\\.)?youtube-nocookie\\.com/.*')
         && request.resource.data.category in ['أغاني', 'فيديوهات', 'أفلام ومقاطع رسمية', 'تعليم', 'متنوع'];
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && resource.data.authorId == request.auth.uid
         && request.resource.data.authorId == resource.data.authorId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'url', 'category'])
@@ -1030,13 +1028,13 @@ service cloud.firestore {
         && request.resource.data.url is string
         && request.resource.data.url.matches('https://(www\\.|m\\.)?youtube\\.com/.*|https://(www\\.)?youtu\\.be/.*')
         && request.resource.data.category in ['أغاني', 'فيديوهات', 'أفلام ومقاطع رسمية', 'تعليم', 'متنوع'];
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && resource.data.authorId == request.auth.uid;
     }
 
     match /stories/{storyId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://.*')
@@ -1047,21 +1045,21 @@ service cloud.firestore {
             && request.resource.data.expiresAt > request.time
             && request.resource.data.expiresAt <= request.time + duration.value(24, 'h')));
       allow update: if false;
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && resource.data.authorId == request.auth.uid;
 
       match /views/{viewerId} {
-        allow read: if signedIn();
-        allow create, update: if signedIn()
+        allow read: if request.auth != null;
+        allow create, update: if request.auth != null
           && request.auth.uid == viewerId
           && request.resource.data.viewerId == request.auth.uid;
-        allow delete: if isSelf(viewerId);
+        allow delete: if request.auth != null && request.auth.uid == viewerId;
       }
 
       match /replies/{replyId} {
-        allow read: if signedIn();
+        allow read: if request.auth != null;
         // Story replies support text and voice notes; media URLs must be HTTPS.
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorId is string
           && request.resource.data.authorId.size() > 0
@@ -1081,10 +1079,10 @@ service cloud.firestore {
                   && request.resource.data.durationSeconds <= 180))
             )
           );
-        allow update: if signedIn()
+        allow update: if request.auth != null
           && resource.data.authorId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']);
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (resource.data.authorId == request.auth.uid || isChatStaff());
       }
     }
@@ -1094,8 +1092,8 @@ service cloud.firestore {
     // under stories/{uid}/ and metadata to this collection. See V66_RULES_AUDIT.md.
     // Permanent vertical community clips support video, still images and animated GIFs.
     match /communityClips/{clipId} {
-      allow read: if signedIn() && accountNotBanned();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && accountNotBanned();
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.authorName is string
         && request.resource.data.authorName.size() <= 80
@@ -1111,30 +1109,30 @@ service cloud.firestore {
             && request.resource.data.mediaUrl.matches('https://.*'))
         );
       allow update: if false;
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.authorId == request.auth.uid || isChatStaff());
 
       match /likes/{likeId} {
-        allow read: if signedIn() && accountNotBanned();
-        allow create, update: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && accountNotBanned();
+        allow create, update: if request.auth != null && accountNotBanned()
           && request.auth.uid == likeId
           && request.resource.data.uid == request.auth.uid;
-        allow delete: if isSelf(likeId);
+        allow delete: if request.auth != null && request.auth.uid == likeId;
       }
 
       match /views/{viewerId} {
-        allow read: if signedIn() && accountNotBanned();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && accountNotBanned();
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid == viewerId
           && request.resource.data.viewerId == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update: if false;
-        allow delete: if isSelf(viewerId);
+        allow delete: if request.auth != null && request.auth.uid == viewerId;
       }
 
       match /comments/{commentId} {
-        allow read: if signedIn() && accountNotBanned();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && accountNotBanned();
+        allow create: if request.auth != null && accountNotBanned()
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName is string
           && request.resource.data.authorName.size() <= 80
@@ -1157,19 +1155,19 @@ service cloud.firestore {
               && request.resource.data.mediaUrl.matches('https://.*')
               && request.resource.data.mediaUrl.size() <= 2048)
           );
-        allow update: if signedIn()
+        allow update: if request.auth != null
           && resource.data.authorId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text'])
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 300;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (resource.data.authorId == request.auth.uid || isChatStaff());
       }
     }
 
     match /regionalChats/{roomId}/bans/{userId} {
-      allow read: if signedIn() && (request.auth.uid == userId || isFounder());
+      allow read: if request.auth != null && (request.auth.uid == userId || isFounder());
       // Founder and assigned chat moderators can manage regional-room bans.
       allow create, update: if isChatStaff()
         && request.resource.data.permanent is bool
@@ -1181,8 +1179,8 @@ service cloud.firestore {
     }
 
     match /regionalChats/{roomId}/messages/{messageId} {
-      allow read: if signedIn() && roomNotBanned(roomId);
-      allow create: if signedIn() && accountNotBanned() && chatNotMuted() && roomNotBanned(roomId)
+      allow read: if request.auth != null && roomNotBanned(roomId);
+      allow create: if request.auth != null && accountNotBanned() && chatNotMuted() && roomNotBanned(roomId)
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.senderRole == (isFounder() ? 'founder' : 'member')
         && request.resource.data.type in ['text', 'image', 'sticker', 'voice', 'video']
@@ -1210,16 +1208,16 @@ service cloud.firestore {
 
     match /userBlocks/{blockId} {
       // A user may check their own deterministic block document even when it does not exist yet.
-      allow get: if signedIn()
+      allow get: if request.auth != null
         && (resource == null || resource.data.blockerId == request.auth.uid);
-      allow list: if signedIn()
+      allow list: if request.auth != null
         && resource.data.blockerId == request.auth.uid;
-      allow create: if signedIn()
+      allow create: if request.auth != null
         && request.resource.data.blockerId == request.auth.uid
         && request.resource.data.blockedId is string
         && request.resource.data.blockedId != request.auth.uid
         && blockId == request.auth.uid + '_' + request.resource.data.blockedId;
-      allow delete: if signedIn() && resource.data.blockerId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.blockerId == request.auth.uid;
       allow update: if false;
     }
 
@@ -1244,7 +1242,7 @@ service cloud.firestore {
       // can prove every returned conversation belongs to the signed-in user.
       // get() still supports legacy documents whose membership is stored only
       // in the members array; a missing deterministic DM may be checked safely.
-      allow get: if signedIn() && (
+      allow get: if request.auth != null && (
         resource == null
         || (('members' in resource.data && resource.data.members is list) && request.auth.uid in resource.data.members)
         || (('memberA' in resource.data) && resource.data.memberA == request.auth.uid)
@@ -1256,17 +1254,17 @@ service cloud.firestore {
       // Keep each inbox query independently provable by Firestore Rules.
       // The client runs memberA == uid, memberB == uid, and members arrayContains uid
       // as separate listeners; a failed legacy-schema listener must not widen access.
-      allow list: if signedIn()
+      allow list: if request.auth != null
         && 'memberA' in resource.data
         && resource.data.memberA == request.auth.uid;
-      allow list: if signedIn()
+      allow list: if request.auth != null
         && 'memberB' in resource.data
         && resource.data.memberB == request.auth.uid;
-      allow list: if signedIn()
+      allow list: if request.auth != null
         && 'members' in resource.data
         && resource.data.members is list
         && request.auth.uid in resource.data.members;
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && chatControlEnabled('directMessagesEnabled')
         && request.resource.data.members is list
         && request.resource.data.members.size() == 2
@@ -1275,7 +1273,7 @@ service cloud.firestore {
         && request.resource.data.members[0] != request.resource.data.members[1]
         && request.auth.uid in request.resource.data.members
         && usersNotBlocked(request.resource.data.members[0], request.resource.data.members[1]);
-      allow update: if signedIn() && accountNotBanned() && chatNotMuted()
+      allow update: if request.auth != null && accountNotBanned() && chatNotMuted()
         && chatControlEnabled('directMessagesEnabled')
         && (
           // Legacy conversations may continue receiving message previews before
@@ -1331,7 +1329,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         function isMember() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
-          return signedIn() && (
+          return request.auth != null && (
             (('members' in parent.data) && ('members' in parent.data && parent.data.members is list) && request.auth.uid in parent.data.members)
             || (('memberA' in parent.data) && parent.data.memberA == request.auth.uid)
             || (('memberB' in parent.data) && parent.data.memberB == request.auth.uid)
@@ -1343,8 +1341,8 @@ service cloud.firestore {
             ? parent.data.members
             : [parent.data.memberA, parent.data.memberB];
         }
-        allow read: if signedIn() && isMember();
-        allow create: if signedIn() && accountNotBanned() && chatNotMuted()
+        allow read: if request.auth != null && isMember();
+        allow create: if request.auth != null && accountNotBanned() && chatNotMuted()
           && chatControlEnabled('directMessagesEnabled')
           && messageMediaAllowed(request.resource.data.type)
           && messageLinksAllowed(request.resource.data.text)
@@ -1377,7 +1375,7 @@ service cloud.firestore {
           && usersNotBlocked(members()[0], members()[1]);
         // A sender may edit only their own plain-text message; all media payloads stay immutable.
         // Either participant may pin a message, but only the member who pinned it may unpin it.
-        allow update: if signedIn() && isMember() && (
+        allow update: if request.auth != null && isMember() && (
           (
             resource.data.senderId == request.auth.uid
             && resource.data.type == 'text'
@@ -1402,18 +1400,18 @@ service cloud.firestore {
             )
           )
         );
-        allow delete: if signedIn() && isMember()
+        allow delete: if request.auth != null && isMember()
           && resource.data.senderId == request.auth.uid;
 
         match /reactions/{userId} {
-          allow read: if signedIn() && request.auth.uid in members();
-          allow create, update: if signedIn()
+          allow read: if request.auth != null && request.auth.uid in members();
+          allow create, update: if request.auth != null
             && request.auth.uid == userId
             && request.auth.uid in members()
             && request.resource.data.uid == request.auth.uid
             && request.resource.data.emoji in ['❤️', '😂', '🔥', '👏', '😍', '😢']
             && usersNotBlocked(members()[0], members()[1]);
-          allow delete: if signedIn()
+          allow delete: if request.auth != null
             && request.auth.uid == userId
             && request.auth.uid in members();
         }
@@ -1423,7 +1421,7 @@ service cloud.firestore {
       match /typing/{userId} {
         function isConversationMember() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
-          return signedIn() && (
+          return request.auth != null && (
             (('members' in parent.data && parent.data.members is list) && request.auth.uid in parent.data.members)
             || (('memberA' in parent.data) && parent.data.memberA == request.auth.uid)
             || (('memberB' in parent.data) && parent.data.memberB == request.auth.uid)
@@ -1442,7 +1440,7 @@ service cloud.firestore {
       match /readReceipts/{userId} {
         function isConversationMember() {
           let parent = get(/databases/$(database)/documents/conversations/$(conversationId));
-          return signedIn() && (
+          return request.auth != null && (
             (('members' in parent.data && parent.data.members is list) && request.auth.uid in parent.data.members)
             || (('memberA' in parent.data) && parent.data.memberA == request.auth.uid)
             || (('memberB' in parent.data) && parent.data.memberB == request.auth.uid)
@@ -1461,7 +1459,7 @@ service cloud.firestore {
 
     // Forum announcements are readable by signed-in members and writable only by the founder.
     match /forumAnnouncements/{announcementId} {
-      allow read: if signedIn();
+      allow read: if request.auth != null;
       allow create: if isFounder()
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
@@ -1476,7 +1474,7 @@ service cloud.firestore {
     }
 
     match /gameInvites/{inviteId} {
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.from == request.auth.uid
         && request.resource.data.to is string
         && request.resource.data.to != request.auth.uid
@@ -1515,19 +1513,19 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/arcadeRooms/$(request.resource.data.roomId)).data.status == 'waiting'
             && !(request.resource.data.to in get(/databases/$(database)/documents/arcadeRooms/$(request.resource.data.roomId)).data.members))
         );
-      allow read: if signedIn()
+      allow read: if request.auth != null
         && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && resource.data.to == request.auth.uid
         && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['accepted', 'declined'];
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
     }
 
     match /notifications/{notificationId} {
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.actorId == request.auth.uid
         && request.resource.data.recipientId is string
         && request.resource.data.recipientId.size() > 0
@@ -1541,8 +1539,8 @@ service cloud.firestore {
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 180
         && request.resource.data.read == false;
-      allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
-      allow update: if signedIn()
+      allow read: if request.auth != null && resource.data.recipientId == request.auth.uid;
+      allow update: if request.auth != null
         && resource.data.recipientId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
         && request.resource.data.read is bool;
@@ -1550,8 +1548,8 @@ service cloud.firestore {
     }
     // Community polls: one immutable vote per signed-in member.
     match /communityPolls/{pollId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.question is string
         && request.resource.data.question.size() >= 5
@@ -1566,12 +1564,12 @@ service cloud.firestore {
         && (request.resource.data.options.size() < 5 || request.resource.data.options[4] is string)
         && request.resource.data.active == true;
       allow update: if false;
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.createdBy == request.auth.uid || isChatStaff());
 
       match /votes/{userId} {
-        allow read: if signedIn();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null;
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid == userId
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.option is int
@@ -1579,7 +1577,7 @@ service cloud.firestore {
           && request.resource.data.option < get(/databases/$(database)/documents/communityPolls/$(pollId)).data.options.size()
           && get(/databases/$(database)/documents/communityPolls/$(pollId)).data.active == true;
         allow update: if false;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (request.auth.uid == userId
             || isChatStaff()
             || get(/databases/$(database)/documents/communityPolls/$(pollId)).data.createdBy == request.auth.uid);
@@ -1589,8 +1587,8 @@ service cloud.firestore {
     // Founder-managed community events with member RSVP records.
     // Community events: preserve founder-managed RSVP subcollection and member-created attendee-list events.
     match /communityEvents/{eventId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned() && (
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned() && (
         (isFounder()
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.title is string
@@ -1613,7 +1611,7 @@ service cloud.firestore {
           && request.resource.data.attendees.size() == 1
           && request.auth.uid in request.resource.data.attendees)
       );
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attendees'])
         && request.resource.data.attendees is list
         && request.resource.data.attendees.size() <= 500
@@ -1627,35 +1625,35 @@ service cloud.firestore {
             && resource.data.attendees.hasAll(request.resource.data.attendees)
             && resource.data.attendees.size() == request.resource.data.attendees.size() + 1)
         );
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.createdBy == request.auth.uid || isFounder());
 
       match /attendees/{userId} {
-        allow read: if signedIn();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null;
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid == userId
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string
           && request.resource.data.name.size() <= 60
           && get(/databases/$(database)/documents/communityEvents/$(eventId)).data.startsAt > request.time;
         allow update: if false;
-        allow delete: if isSelf(userId);
+        allow delete: if request.auth != null && request.auth.uid == userId;
       }
     } 
 
     // Invite-only rooms: only the owner and explicitly invited member UIDs can read.
     match /privateRooms/{roomId}/access/{userId} {
-      allow read: if isSelf(userId)
+      allow read: if request.auth != null && request.auth.uid == userId
         && request.auth.uid in get(/databases/$(database)/documents/privateRooms/$(roomId)).data.members;
       // Legacy access records are retained for compatibility; invited membership is sufficient.
       allow create, update, delete: if false;
     }
 
     match /privateRooms/{roomId} {
-      allow read: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && accountNotBanned()
         && ('members' in resource.data && resource.data.members is list)
         && request.auth.uid in resource.data.members;
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 3
@@ -1671,7 +1669,7 @@ service cloud.firestore {
           || request.resource.data.roomType != 'voice'
           || (request.resource.data.meetUrl is string
             && request.resource.data.meetUrl.matches('https://meet\\.google\\.com/.*')));
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && request.auth.uid in resource.data.members
         && (
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage','updatedAt'])
@@ -1688,15 +1686,15 @@ service cloud.firestore {
             && request.resource.data.roomAdmins is list
             && request.resource.data.members.hasAll(request.resource.data.roomAdmins))
         );
-      allow delete: if signedIn() && request.auth.uid == resource.data.ownerId;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.ownerId;
 
       match /messages/{messageId} {
         function roomMembers() {
           return get(/databases/$(database)/documents/privateRooms/$(roomId)).data.members;
         }
-        allow read: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && accountNotBanned()
           && request.auth.uid in roomMembers();
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid in roomMembers()
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.text is string
@@ -1717,7 +1715,7 @@ service cloud.firestore {
               && request.resource.data.videoUrl.matches('https://.*'))
           );
         allow update: if false;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && request.auth.uid in roomMembers()
           && (request.auth.uid == get(/databases/$(database)/documents/privateRooms/$(roomId)).data.ownerId
             || resource.data.senderId == request.auth.uid);
@@ -1726,11 +1724,11 @@ service cloud.firestore {
 
     // Files uploaded by members stay private to the uploader until moderation.
     match /sharedFiles/{fileId} {
-      allow read: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && accountNotBanned()
         && (resource.data.status == 'approved'
           || resource.data.uploaderId == request.auth.uid
           || isFounder());
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.uploaderId == request.auth.uid
         && (
           (request.resource.data.get('category', '') == 'music'
@@ -1754,15 +1752,15 @@ service cloud.firestore {
         && request.resource.data.status in ['approved','rejected']
         && request.resource.data.reviewedBy == request.auth.uid;
       allow delete: if isFounder()
-        || (signedIn() && resource.data.uploaderId == request.auth.uid && resource.data.status == 'pending');
+        || (request.auth != null && resource.data.uploaderId == request.auth.uid && resource.data.status == 'pending');
     }
 
 
 
     // Community topics and threaded replies.
     match /communityTopics/{topicId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
@@ -1773,7 +1771,7 @@ service cloud.firestore {
         && request.resource.data.category in ['أنمي', 'مانغا', 'ألعاب', 'نقاش عام', 'نظريات وتحليلات']
         && request.resource.data.isLocked == false
         && request.resource.data.replyCount == 0;
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replyCount'])
           && request.resource.data.replyCount == resource.data.replyCount + 1)
         || (isFounder()
@@ -1781,10 +1779,10 @@ service cloud.firestore {
           && request.resource.data.isLocked is bool)
       );
       allow delete: if isFounder()
-        || (signedIn() && resource.data.authorId == request.auth.uid);
+        || (request.auth != null && resource.data.authorId == request.auth.uid);
       match /replies/{replyId} {
-        allow read: if signedIn();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null;
+        allow create: if request.auth != null && accountNotBanned()
           && get(/databases/$(database)/documents/communityTopics/$(topicId)).data.isLocked == false
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string
@@ -1793,7 +1791,7 @@ service cloud.firestore {
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000;
         allow update: if false;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (isFounder() || resource.data.uid == request.auth.uid
             || get(/databases/$(database)/documents/communityTopics/$(topicId)).data.authorId == request.auth.uid);
       }
@@ -1801,8 +1799,8 @@ service cloud.firestore {
 
     // Watch parties: video is opened at the rights holder; chat stays in this app.
     match /watchParties/{partyId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.hostId == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
@@ -1815,7 +1813,7 @@ service cloud.firestore {
         && request.resource.data.members.size() == 1
         && request.auth.uid in request.resource.data.members
         && request.resource.data.status == 'open';
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
         (request.auth.uid == resource.data.hostId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','match','streamUrl','status'])
           && request.resource.data.streamUrl is string
@@ -1842,13 +1840,13 @@ service cloud.firestore {
               && !(request.auth.uid in request.resource.data.members))
           ))
       );
-      allow delete: if signedIn() && request.auth.uid == resource.data.hostId;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.hostId;
       match /messages/{messageId} {
         function partyMembers() {
           return get(/databases/$(database)/documents/watchParties/$(partyId)).data.members;
         }
-        allow read: if signedIn() && request.auth.uid in partyMembers();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && request.auth.uid in partyMembers();
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid in partyMembers()
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.text is string
@@ -1863,8 +1861,8 @@ service cloud.firestore {
 
 
     match /communityQuestions/{questionId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.anonymous == true
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
@@ -1874,8 +1872,8 @@ service cloud.firestore {
     }
 
     match /interestPosts/{postId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.authorName is string
         && request.resource.data.authorName.size() <= 60
@@ -1884,17 +1882,17 @@ service cloud.firestore {
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 1000;
       allow update: if false;
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.authorId == request.auth.uid || isChatStaff());
     }
 
 
     // Realtime multiplayer game rooms. Only room members can read active games.
     match /gameRooms/{roomId} {
-      allow read: if signedIn()
+      allow read: if request.auth != null
         && (resource.data.status == 'waiting'
           || request.auth.uid in resource.data.members);
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.hostId == request.auth.uid
         && request.resource.data.members is list
         && request.resource.data.members.size() == 1
@@ -1928,7 +1926,7 @@ service cloud.firestore {
             && request.resource.data.scores[request.auth.uid] == 0
             && request.resource.data.memberNames[request.auth.uid] is string)
         );
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
         // Add a player to a waiting XO or football quiz room.
         (!(request.auth.uid in resource.data.members)
           && resource.data.status == 'waiting'
@@ -2048,11 +2046,11 @@ service cloud.firestore {
           && request.resource.data.round is int
           && request.resource.data.status in ['waiting', 'playing', 'finished'])
       );
-      allow delete: if signedIn() && request.auth.uid == resource.data.hostId;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.hostId;
       match /chat/{messageId} {
         function isGameMember() {
           let room = get(/databases/$(database)/documents/gameRooms/$(roomId));
-          return signedIn() && room.data.members is list
+          return request.auth != null && room.data.members is list
             && request.auth.uid in room.data.members;
         }
         allow read: if isGameMember();
@@ -2071,8 +2069,8 @@ service cloud.firestore {
 
     // V6 interest clubs: membership changes are limited to one self-join/leave at a time.
     match /forumClubs/{clubId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerName is string
         && request.resource.data.name is string
@@ -2085,7 +2083,7 @@ service cloud.firestore {
         && request.resource.data.members.size() == 1
         && request.resource.data.members[0] == request.auth.uid
         && request.resource.data.active == true;
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
         (request.auth.uid == resource.data.ownerId
           && request.resource.data.ownerId == resource.data.ownerId
           && request.resource.data.members == resource.data.members
@@ -2105,15 +2103,15 @@ service cloud.firestore {
               && !(request.auth.uid in request.resource.data.members))
           ))
       );
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (request.auth.uid == resource.data.ownerId || isChatStaff());
 
       match /posts/{postId} {
         function clubMembers() {
           return get(/databases/$(database)/documents/forumClubs/$(clubId)).data.members;
         }
-        allow read: if signedIn() && request.auth.uid in clubMembers();
-        allow create: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && request.auth.uid in clubMembers();
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid in clubMembers()
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName is string
@@ -2122,14 +2120,14 @@ service cloud.firestore {
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000;
         allow update: if false;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (resource.data.authorId == request.auth.uid || isChatStaff());
       }
     }
 
     match /forumThanks/{thanksId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.authorName is string
         && request.resource.data.authorName.size() <= 60
@@ -2137,18 +2135,18 @@ service cloud.firestore {
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 400;
       allow update: if false;
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.authorId == request.auth.uid || isChatStaff());
     }
 
     // Future Arcade: private rooms, member-only chat, tournaments and profiles.
     match /arcadeRooms/{roomId} {
       function arcadeMember() {
-        return signedIn() && request.auth.uid in resource.data.members;
+        return request.auth != null && request.auth.uid in resource.data.members;
       }
-      allow read: if signedIn()
+      allow read: if request.auth != null
         && (arcadeMember() || resource.data.status == 'waiting');
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.hostId == request.auth.uid
         && request.resource.data.gameId in ['arcade_ludo','arcade_jackaroo','arcade_chess','arcade_mafia','arcade_racing','arcade_snake','arcade_space','arcade_platform','arcade_tower','arcade_fishing','arcade_millionaire','arcade_sudoku','arcade_wordsearch','arcade_bomb','arcade_duel_hub','arcade_friend_world']
         && request.resource.data.members is list
@@ -2158,7 +2156,7 @@ service cloud.firestore {
         && request.resource.data.roomCode.matches('^[0-9]{6}$')
         && request.resource.data.status == 'waiting'
         && request.resource.data.visibility == 'private';
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
         (request.auth.uid == resource.data.hostId
           && request.resource.data.hostId == resource.data.hostId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','status','updatedAt'])
@@ -2182,11 +2180,11 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','updatedAt'])
           && request.resource.data.state is map)
       );
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (request.auth.uid == resource.data.hostId || isChatStaff());
       match /chat/{messageId} {
         function parentArcadeMember() {
-          return signedIn()
+          return request.auth != null
             && request.auth.uid in get(/databases/$(database)/documents/arcadeRooms/$(roomId)).data.members;
         }
         allow read: if parentArcadeMember();
@@ -2200,8 +2198,8 @@ service cloud.firestore {
     }
 
     match /arcadeTournaments/{tournamentId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.creatorId == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
@@ -2211,7 +2209,7 @@ service cloud.firestore {
         && request.resource.data.participants.size() == 1
         && request.resource.data.participants[0] == request.auth.uid
         && request.resource.data.status == 'open';
-      allow update: if signedIn() && (
+      allow update: if request.auth != null && (
         (request.auth.uid == resource.data.creatorId
           && request.resource.data.creatorId == resource.data.creatorId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants','status','updatedAt'])
@@ -2226,19 +2224,19 @@ service cloud.firestore {
           && request.resource.data.participants.hasAll(resource.data.participants)
           && request.auth.uid in request.resource.data.participants)
       );
-      allow delete: if signedIn() && request.auth.uid == resource.data.creatorId;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.creatorId;
     }
 
     match /arcadeProfiles/{userId} {
-      allow read: if signedIn();
-      allow create: if isSelf(userId)
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['displayName','photoUrl','equippedBadge','equippedFrame','createdAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() <= 60
         && request.resource.data.photoUrl is string
         && request.resource.data.equippedBadge is string
         && request.resource.data.equippedFrame is string;
-      allow update: if isSelf(userId)
+      allow update: if request.auth != null && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','photoUrl','equippedBadge','equippedFrame']);
       allow delete: if false;
     }
@@ -2247,8 +2245,8 @@ service cloud.firestore {
     // V12 community tournaments: authenticated members can create and join;
     // only the organizer can close registration. Player entries are self-owned.
     match /communityTournaments/{tournamentId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
         && accountNotBanned()
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.title is string
@@ -2261,7 +2259,7 @@ service cloud.firestore {
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time
         && request.resource.data.startsAt is timestamp;
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && resource.data.createdBy == request.auth.uid
         && resource.data.status == 'open'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'roundOne'])
@@ -2274,12 +2272,12 @@ service cloud.firestore {
             && request.resource.data.roundOne.size() > 0
             && request.resource.data.roundOne.size() <= 16)
         );
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (resource.data.createdBy == request.auth.uid || isFounder());
 
       match /players/{userId} {
-        allow read: if signedIn();
-        allow create: if signedIn()
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
           && accountNotBanned()
           && request.auth.uid == userId
           && request.resource.data.uid == request.auth.uid
@@ -2289,7 +2287,7 @@ service cloud.firestore {
           && request.resource.data.joinedAt == request.time
           && get(/databases/$(database)/documents/communityTournaments/$(tournamentId)).data.status == 'open';
         allow update: if false;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && request.auth.uid == userId
           && get(/databases/$(database)/documents/communityTournaments/$(tournamentId)).data.status == 'open';
       }
@@ -2298,7 +2296,7 @@ service cloud.firestore {
 
     // V25 coin wallets: only the founder can mint/grant coins; members may only spend.
     match /coinWallets/{userId} {
-      allow read: if signedIn()
+      allow read: if request.auth != null
         && (request.auth.uid == userId || isFounder());
       allow create: if isFounder()
         && request.resource.data.keys().hasOnly(['coins', 'updatedAt', 'grantedBy'])
@@ -2316,7 +2314,7 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time
           && request.resource.data.grantedBy == request.auth.uid
         ) || (
-          signedIn()
+          request.auth != null
           && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coins', 'updatedAt'])
           && request.resource.data.coins is int
@@ -2329,7 +2327,7 @@ service cloud.firestore {
 
     // Top-up is a review request only. No payment is processed by the app.
     match /coinTopupRequests/{requestId} {
-      allow create: if signedIn()
+      allow create: if request.auth != null
         && accountNotBanned()
         && request.resource.data.keys().hasOnly(['uid', 'amount', 'status', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
@@ -2337,7 +2335,7 @@ service cloud.firestore {
         && request.resource.data.amount in [100, 250, 500, 1000]
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
-      allow read: if signedIn()
+      allow read: if request.auth != null
         && (resource.data.uid == request.auth.uid || isFounder());
       allow update: if isFounder()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt'])
@@ -2347,7 +2345,7 @@ service cloud.firestore {
     }
 
     match /developerLinks/{documentId} {
-      allow read: if signedIn();
+      allow read: if request.auth != null;
       allow create, update: if isFounder()
         && documentId == 'main'
         && request.resource.data.keys().hasOnly([
@@ -2368,7 +2366,7 @@ service cloud.firestore {
     }
 
     match /chatControls/{documentId} {
-      allow read: if signedIn();
+      allow read: if request.auth != null;
       allow create, update: if isFounder()
         && documentId == 'main'
         && request.resource.data.keys().hasOnly([
@@ -2387,7 +2385,7 @@ service cloud.firestore {
     // Shared IPTV libraries: signed-in members can read; only the founder can publish or edit.
     match /iptvSharedPlaylists/{playlistId} {
       // Every active signed-in member can read the shared library; banned accounts cannot.
-      allow read: if signedIn() && accountNotBanned();
+      allow read: if request.auth != null && accountNotBanned();
       allow create: if isFounder() && accountNotBanned()
         && request.resource.data.keys().hasOnly(['name','sourceUrl','ownerUid','channelCount','updatedBy','updatedAt'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
@@ -2403,7 +2401,7 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
       allow delete: if isFounder() && accountNotBanned();
       match /channels/{channelId} {
-        allow read: if signedIn() && accountNotBanned();
+        allow read: if request.auth != null && accountNotBanned();
         allow create, update: if isFounder() && accountNotBanned()
           && exists(/databases/$(database)/documents/iptvSharedPlaylists/$(playlistId))
           && request.resource.data.keys().hasOnly(['index','name','url','group','logo','tvgId','source','sourceUrl'])
@@ -2424,9 +2422,9 @@ service cloud.firestore {
     match /iptvUserLibraries/{userId} {
       allow read, write: if false;
       match /items/{itemId} {
-        allow read, delete: if signedIn()
+        allow read, delete: if request.auth != null
           && request.auth.uid == userId && accountNotBanned();
-        allow create, update: if signedIn()
+        allow create, update: if request.auth != null
           && request.auth.uid == userId && accountNotBanned()
           && request.resource.data.keys().hasOnly(['name','url','group','logo','tvgId','source','sourceUrl','favorite','updatedAt'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 160
@@ -2445,7 +2443,7 @@ service cloud.firestore {
     // V63 direct call signaling. Only the caller and invited callee can read a
     // session; the callee can accept/reject and either participant can end it.
     match /callSessions/{callId} {
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.keys().hasOnly([
           'callerId', 'callerName', 'calleeId', 'roomName',
           'videoEnabled', 'status', 'createdAt'
@@ -2461,10 +2459,10 @@ service cloud.firestore {
         && request.resource.data.videoEnabled is bool
         && request.resource.data.status == 'ringing'
         && request.resource.data.createdAt == request.time;
-      allow read: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && accountNotBanned()
         && (resource.data.callerId == request.auth.uid
           || resource.data.calleeId == request.auth.uid);
-      allow update: if signedIn() && accountNotBanned()
+      allow update: if request.auth != null && accountNotBanned()
         && (resource.data.callerId == request.auth.uid
           || resource.data.calleeId == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -2485,12 +2483,12 @@ service cloud.firestore {
 
     // Community sticker packs: members submit pending packs; only the founder approves.
     match /stickerPacks/{packId} {
-      allow read: if signedIn() && (
+      allow read: if request.auth != null && (
         resource.data.status == 'approved'
         || resource.data.ownerId == request.auth.uid
         || isFounder()
       );
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerName is string
         && request.resource.data.ownerName.size() <= 80
@@ -2518,15 +2516,15 @@ service cloud.firestore {
         && request.resource.data.status == 'approved'
         && request.resource.data.approvedBy == request.auth.uid
         && request.resource.data.approvedAt == request.time;
-      allow delete: if signedIn()
+      allow delete: if request.auth != null
         && (isFounder()
           || (resource.data.ownerId == request.auth.uid && resource.data.status == 'pending'));
     }
 
     // A member may save or remove only their own sticker-library entries.
     match /users/{userId}/savedStickers/{savedStickerId} {
-      allow read: if isSelf(userId);
-      allow create: if isSelf(userId)
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId
         && request.resource.data.packId is string
         && request.resource.data.stickerId is string
         && request.resource.data.url is string
@@ -2534,15 +2532,15 @@ service cloud.firestore {
         && request.resource.data.format in ['gif','webp','png','lottie','mp4']
         && request.resource.data.savedAt == request.time;
       allow update: if false;
-      allow delete: if isSelf(userId);
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     // V74 shared collaboration space: authenticated members can read shared notes
     // and future messages; authors alone may remove their own entries.
     match /sharedSpaces/{spaceId}/notes/{noteId} {
-      allow read: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima';
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima'
         && request.resource.data.keys().hasOnly(['title','body','ownerId','ownerName','createdAt'])
         && request.resource.data.ownerId == request.auth.uid
@@ -2556,15 +2554,15 @@ service cloud.firestore {
         && request.resource.data.ownerName.size() <= 80
         && request.resource.data.createdAt == request.time;
       allow update: if false;
-      allow delete: if signedIn() && accountNotBanned()
+      allow delete: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima'
         && resource.data.ownerId == request.auth.uid;
     }
 
     match /sharedSpaces/{spaceId}/capsules/{capsuleId} {
-      allow read: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima';
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima'
         && request.resource.data.keys().hasOnly(['title','body','ownerId','ownerName','createdAt','openAt'])
         && request.resource.data.ownerId == request.auth.uid
@@ -2580,15 +2578,15 @@ service cloud.firestore {
         && request.resource.data.openAt is timestamp
         && request.resource.data.openAt > request.time;
       allow update: if false;
-      allow delete: if signedIn() && accountNotBanned()
+      allow delete: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima'
         && resource.data.ownerId == request.auth.uid;
     }
 
     match /sharedSpaces/{spaceId}/strokes/{strokeId} {
-      allow read: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima';
-      allow create: if signedIn() && accountNotBanned()
+      allow create: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima'
         && request.resource.data.keys().hasOnly(['points','color','ownerId','ownerName','createdAt'])
         && request.resource.data.ownerId == request.auth.uid
@@ -2603,7 +2601,7 @@ service cloud.firestore {
         && request.resource.data.color is int
         && request.resource.data.createdAt == request.time;
       allow update: if false;
-      allow delete: if signedIn() && accountNotBanned()
+      allow delete: if request.auth != null && accountNotBanned()
         && spaceId == 'alfredo-fatima'
         && resource.data.ownerId == request.auth.uid;
     }
@@ -2614,7 +2612,7 @@ service cloud.firestore {
 
     // Founder-managed private video rooms. Invite codes are stored only as SHA-256 document IDs.
     match /videoRoomInvites/{inviteHash} {
-      allow get: if signedIn() && accountNotBanned();
+      allow get: if request.auth != null && accountNotBanned();
       allow list: if false;
       allow create: if isFounder() && accountNotBanned()
         && request.resource.data.keys().hasOnly(['roomId','ownerId','active','createdAt'])
@@ -2628,10 +2626,10 @@ service cloud.firestore {
 
     match /videoRooms/{roomId} {
       function isRoomOwner() {
-        return signedIn() && resource.data.ownerId == request.auth.uid;
+        return request.auth != null && resource.data.ownerId == request.auth.uid;
       }
       function isRoomMember() {
-        return signedIn()
+        return request.auth != null
           && resource.data.memberIds is list
           && request.auth.uid in resource.data.memberIds;
       }
@@ -2639,10 +2637,10 @@ service cloud.firestore {
       // list rule directly expressed against the stored field so Firestore can
       // prove authorization for the entire query without evaluating a helper
       // that depends on a document read.
-      allow get: if signedIn() && accountNotBanned()
+      allow get: if request.auth != null && accountNotBanned()
         && resource.data.get('memberIds', []) is list
         && request.auth.uid in resource.data.get('memberIds', []);
-      allow list: if signedIn()
+      allow list: if request.auth != null
         && ('memberIds' in resource.data)
         && resource.data.memberIds is list
         && request.auth.uid in resource.data.memberIds;
@@ -2664,7 +2662,7 @@ service cloud.firestore {
         isFounder() && isRoomOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','active'])
       ) || (
-        signedIn() && accountNotBanned()
+        request.auth != null && accountNotBanned()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds','memberCount'])
         && request.resource.data.memberIds is list
         && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
@@ -2682,9 +2680,9 @@ service cloud.firestore {
         function parentRoom() {
           return get(/databases/$(database)/documents/videoRooms/$(roomId));
         }
-        allow read: if signedIn()
+        allow read: if request.auth != null
           && request.auth.uid in parentRoom().data.memberIds;
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && memberId == request.auth.uid
           && (
             (isFounder() && getAfter(/databases/$(database)/documents/videoRooms/$(roomId)).data.ownerId == request.auth.uid)
@@ -2697,14 +2695,14 @@ service cloud.firestore {
             )
           );
         allow update: if false;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (memberId == request.auth.uid || parentRoom().data.ownerId == request.auth.uid);
       }
 
       match /videos/{videoId} {
-        allow read: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && accountNotBanned()
           && request.auth.uid in get(/databases/$(database)/documents/videoRooms/$(roomId)).data.memberIds;
-        allow create: if signedIn() && isFounder()
+        allow create: if request.auth != null && isFounder()
           && request.auth.uid == get(/databases/$(database)/documents/videoRooms/$(roomId)).data.ownerId
           && request.resource.data.keys().hasOnly(['title','fileName','videoUrl','ownerId','createdAt'])
           && request.resource.data.title is string
@@ -2716,14 +2714,14 @@ service cloud.firestore {
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update: if false;
-        allow delete: if signedIn() && isFounder()
+        allow delete: if request.auth != null && isFounder()
           && request.auth.uid == get(/databases/$(database)/documents/videoRooms/$(roomId)).data.ownerId;
       }
 
       match /messages/{messageId} {
-        allow read: if signedIn() && accountNotBanned()
+        allow read: if request.auth != null && accountNotBanned()
           && request.auth.uid in get(/databases/$(database)/documents/videoRooms/$(roomId)).data.memberIds;
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && request.auth.uid in get(/databases/$(database)/documents/videoRooms/$(roomId)).data.memberIds
           && request.resource.data.keys().hasOnly(['text','senderId','senderName','createdAt'])
           && request.resource.data.senderId == request.auth.uid
@@ -2734,7 +2732,7 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 2000
           && request.resource.data.createdAt == request.time;
         allow update: if false;
-        allow delete: if signedIn() && isFounder()
+        allow delete: if request.auth != null && isFounder()
           && request.auth.uid == get(/databases/$(database)/documents/videoRooms/$(roomId)).data.ownerId;
       }
     }
@@ -2742,8 +2740,8 @@ service cloud.firestore {
     // Repository manga reading rooms. Room documents contain only the
     // selected title/chapter and page index; source URLs stay in the repository feed.
     match /mangaReadRooms/{roomId} {
-      allow read: if signedIn() && resource.data.active == true;
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && resource.data.active == true;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.keys().hasOnly(['hostUid','roomCode','mangaTitle','chapterTitle','pageIndex','pageCount','members','active','createdAt','updatedAt'])
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.roomCode is string
@@ -2762,7 +2760,7 @@ service cloud.firestore {
         && request.resource.data.members.size() == 1
         && request.auth.uid in request.resource.data.members
         && request.resource.data.active == true;
-      allow update: if signedIn() && accountNotBanned()
+      allow update: if request.auth != null && accountNotBanned()
         && request.resource.data.hostUid == resource.data.hostUid
         && request.resource.data.roomCode == resource.data.roomCode
         && request.resource.data.mangaTitle == resource.data.mangaTitle
@@ -2790,14 +2788,14 @@ service cloud.firestore {
             && request.auth.uid in request.resource.data.members
             && request.resource.data.members.hasAll(resource.data.members))
         );
-      allow delete: if signedIn() && request.auth.uid == resource.data.hostUid;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.hostUid;
     }
 
 
     // Isolated new synchronized-repository namespace. Legacy watchRooms remain unchanged.
     match /syncedRepositories/{repositoryId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.keys().hasOnly(['name','url','kind','ownerUid','createdAt','updatedAt','active'])
         && request.resource.data.kind in ['movies','manga']
         && request.resource.data.ownerUid == request.auth.uid
@@ -2807,14 +2805,14 @@ service cloud.firestore {
         && request.resource.data.url is string
         && request.resource.data.url.matches('^https?://[^ ]+$')
         && request.resource.data.active == true;
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && request.auth.uid == resource.data.ownerUid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','url','updatedAt','active']);
-      allow delete: if signedIn() && request.auth.uid == resource.data.ownerUid;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.ownerUid;
 
       match /favorites/{memberUid}/items/{itemId} {
-        allow read: if isSelf(memberUid);
-        allow create, update: if signedIn()
+        allow read: if request.auth != null && request.auth.uid == memberUid;
+        allow create, update: if request.auth != null
           && accountNotBanned()
           && request.auth.uid == memberUid
           && request.resource.data.keys().hasOnly(['title','pageUrl','streamUrl','streamApiUrl','poster','savedAt'])
@@ -2824,13 +2822,13 @@ service cloud.firestore {
           && request.resource.data.streamUrl is string
           && request.resource.data.streamApiUrl is string
           && request.resource.data.poster is string;
-        allow delete: if isSelf(memberUid);
+        allow delete: if request.auth != null && request.auth.uid == memberUid;
       }
     }
 
     match /syncedRepositoryRooms/{roomId} {
-      allow read: if signedIn() && resource.data.active == true;
-      allow create: if signedIn() && accountNotBanned()
+      allow read: if request.auth != null && resource.data.active == true;
+      allow create: if request.auth != null && accountNotBanned()
         && request.resource.data.keys().hasOnly(['repositoryId','repositoryName','mediaUrl','hostUid','roomCode','status','positionMs','playbackSpeed','revision','createdAt','updatedAt','active'])
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.repositoryId is string
@@ -2844,7 +2842,7 @@ service cloud.firestore {
         && request.resource.data.playbackSpeed == 1.0
         && request.resource.data.revision == 0
         && request.resource.data.active == true;
-      allow update: if signedIn() && accountNotBanned()
+      allow update: if request.auth != null && accountNotBanned()
         && request.auth.uid == resource.data.hostUid
         && request.resource.data.hostUid == resource.data.hostUid
         && request.resource.data.roomCode == resource.data.roomCode
@@ -2860,7 +2858,7 @@ service cloud.firestore {
         && request.resource.data.playbackSpeed <= 2.0
         && request.resource.data.revision is int
         && request.resource.data.active is bool;
-      allow delete: if signedIn() && request.auth.uid == resource.data.hostUid;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.hostUid;
 
       match /voicePresence/{memberUid} {
         function isActiveRoomMember() {
@@ -2888,23 +2886,23 @@ service cloud.firestore {
       }
 
       match /members/{memberUid} {
-        allow read: if signedIn()
+        allow read: if request.auth != null
           && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId));
-        allow create, update: if signedIn() && accountNotBanned()
+        allow create, update: if request.auth != null && accountNotBanned()
           && request.auth.uid == memberUid
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.keys().hasOnly(['uid','joinedAt','active','leftAt'])
           && request.resource.data.active is bool;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && (request.auth.uid == memberUid
             || request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)).data.hostUid);
       }
 
       match /queue/{queueItemId} {
-        allow read: if signedIn()
+        allow read: if request.auth != null
           && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
           && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
           && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true
           && request.resource.data.keys().hasOnly(['title','url','addedBy','createdAt'])
@@ -2915,15 +2913,15 @@ service cloud.firestore {
           && request.resource.data.url is string
           && request.resource.data.url.matches('^https?://[^ ]+$');
         allow update: if false;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)).data.hostUid;
       }
 
       match /messages/{messageId} {
-        allow read: if signedIn()
+        allow read: if request.auth != null
           && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
           && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true;
-        allow create: if signedIn() && accountNotBanned()
+        allow create: if request.auth != null && accountNotBanned()
           && exists(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid))
           && get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/members/$(request.auth.uid)).data.active == true
           && request.resource.data.keys().hasOnly(['uid','text','createdAt'])
@@ -2952,8 +2950,8 @@ service cloud.firestore {
         function isActiveVoiceMember() {
           return isActiveSyncedVoiceMember(roomId, request.auth.uid);
         }
-        function isCaller() { return signedIn() && resource.data.callerUid == request.auth.uid; }
-        function isCallee() { return signedIn() && resource.data.calleeUid == request.auth.uid; }
+        function isCaller() { return request.auth != null && resource.data.callerUid == request.auth.uid; }
+        function isCallee() { return request.auth != null && resource.data.calleeUid == request.auth.uid; }
         allow read: if isActiveVoiceMember();
         allow create: if isActiveVoiceMember() && accountNotBanned()
           && request.resource.data.keys().hasOnly(['callerUid','calleeUid','offer','status','createdAt'])
@@ -3001,14 +2999,14 @@ service cloud.firestore {
       }
       function isActiveGameVoiceMember() {
         let presence = /databases/$(database)/documents/$(roomCollection)/$(roomId)/voicePresence/$(request.auth.uid);
-        return signedIn()
+        return request.auth != null
           && isGameRoomMember(request.auth.uid)
           && exists(presence)
           && get(presence).data.active == true;
       }
       match /voicePresence/{memberUid} {
         allow read: if isActiveGameVoiceMember() && resource.data.active == true;
-        allow create: if signedIn()
+        allow create: if request.auth != null
           && isGameRoomMember(request.auth.uid)
           && accountNotBanned()
           && request.auth.uid == memberUid
@@ -3020,16 +3018,16 @@ service cloud.firestore {
           && request.auth.uid == memberUid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
           && request.resource.data.active == true;
-        allow delete: if signedIn()
+        allow delete: if request.auth != null
           && isGameRoomMember(request.auth.uid)
           && request.auth.uid == memberUid;
       }
       match /voiceCalls/{callId} {
         function isCaller() {
-          return signedIn() && resource.data.callerUid == request.auth.uid;
+          return request.auth != null && resource.data.callerUid == request.auth.uid;
         }
         function isCallee() {
-          return signedIn() && resource.data.calleeUid == request.auth.uid;
+          return request.auth != null && resource.data.calleeUid == request.auth.uid;
         }
         allow read: if isActiveGameVoiceMember();
         allow create: if isActiveGameVoiceMember()
@@ -3077,4 +3075,3 @@ service cloud.firestore {
 // TV compatibility: individual playback progress and the shared published cinema catalogue use these same account-scoped rules; TV does not require chat or watch-sync permissions.
 
 // Cinema catalogue read query uses only the status single-field index; no composite index deployment is required.
-// Deployment trigger: rules content unchanged; release recovery handled by workflow.
