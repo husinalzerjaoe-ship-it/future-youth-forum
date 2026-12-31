@@ -708,16 +708,10 @@ service cloud.firestore {
           && request.resource.data.answer is map && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
         allow delete: if isVoiceMember() && (isCaller() || isCallee());
-        match /callerCandidates/{candidateId} {
-          allow read: if isVoiceMember();
-          allow create: if isVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.callerUid
-            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
-            && request.resource.data.candidate is string;
-          allow update, delete: if false;
-        }
-        match /calleeCandidates/{candidateId} {
-          allow read: if isVoiceMember();
-          allow create: if isVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.calleeUid
+        match /{candidateCollection}/{candidateId} {
+          allow read: if isVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates'];
+          allow create: if isVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates']
+            && request.auth.uid == get(/databases/$(database)/documents/watchRooms/$(roomId)/voiceCalls/$(callId)).data.get(candidateCollection == 'callerCandidates' ? 'callerUid' : 'calleeUid', '')
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
@@ -2980,16 +2974,10 @@ service cloud.firestore {
           && request.resource.data.answer is map && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
         allow delete: if isActiveVoiceMember() && isCallParticipant(resource.data);
-        match /callerCandidates/{candidateId} {
-          allow read: if isActiveVoiceMember();
-          allow create: if isActiveVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.callerUid
-            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
-            && request.resource.data.candidate is string;
-          allow update, delete: if false;
-        }
-        match /calleeCandidates/{candidateId} {
-          allow read: if isActiveVoiceMember();
-          allow create: if isActiveVoiceMember() && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.calleeUid
+        match /{candidateCollection}/{candidateId} {
+          allow read: if isActiveVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates'];
+          allow create: if isActiveVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates']
+            && request.auth.uid == get(/databases/$(database)/documents/syncedRepositoryRooms/$(roomId)/voiceCalls/$(callId)).data.get(candidateCollection == 'callerCandidates' ? 'callerUid' : 'calleeUid', '')
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
@@ -3059,18 +3047,10 @@ service cloud.firestore {
           && request.resource.data.answer.sdp is string
           && request.resource.data.status == 'connected';
         allow delete: if isActiveGameVoiceMember() && (isCaller() || isCallee());
-        match /callerCandidates/{candidateId} {
-          allow read: if isActiveGameVoiceMember();
-          allow create: if isActiveGameVoiceMember()
-            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.callerUid
-            && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
-            && request.resource.data.candidate is string;
-          allow update, delete: if false;
-        }
-        match /calleeCandidates/{candidateId} {
-          allow read: if isActiveGameVoiceMember();
-          allow create: if isActiveGameVoiceMember()
-            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.calleeUid
+        match /{candidateCollection}/{candidateId} {
+          allow read: if isActiveGameVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates'];
+          allow create: if isActiveGameVoiceMember() && candidateCollection in ['callerCandidates','calleeCandidates']
+            && request.auth.uid == get(/databases/$(database)/documents/$(roomCollection)/$(roomId)/voiceCalls/$(callId)).data.get(candidateCollection == 'callerCandidates' ? 'callerUid' : 'calleeUid', '')
             && request.resource.data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','createdAt'])
             && request.resource.data.candidate is string;
           allow update, delete: if false;
