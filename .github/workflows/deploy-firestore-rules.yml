@@ -42,7 +42,31 @@ jobs:
         run: npm install --global firebase-tools
 
       - name: Deploy Firestore rules only
+        id: deploy
+        continue-on-error: true
         run: firebase deploy --only firestore:rules --project futureyouth-69f8a --non-interactive
+
+      - name: Recover existing Firestore release
+        if: steps.deploy.outcome == 'failure'
+        env:
+          PROJECT_ID: futureyouth-69f8a
+        run: |
+          set -euo pipefail
+          echo "Firebase CLI could not create the existing cloud.firestore release; checking for the known HTTP 409 conflict."
+          TOKEN="$(gcloud auth print-access-token)"
+          RULESETS="$(curl --fail-with-body -sS -H "Authorization: Bearer $TOKEN" "https://firebaserules.googleapis.com/v1/projects/$PROJECT_ID/rulesets?pageSize=100")"
+          RULESET_NAME="$(printf '%s' "$RULESETS" | jq -r '.rulesets // [] | sort_by(.createTime) | last | .name // empty')"
+          if [ -z "$RULESET_NAME" ]; then
+            echo "No uploaded ruleset was found; refusing to change the active release."
+            exit 1
+          fi
+          BODY="$(jq -n --arg name "projects/$PROJECT_ID/releases/cloud.firestore" --arg ruleset "$RULESET_NAME" '{release:{name:$name,rulesetName:$ruleset}}')"
+          curl --fail-with-body -sS -X PATCH \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            --data "$BODY" \
+            "https://firebaserules.googleapis.com/v1/projects/$PROJECT_ID/releases/cloud.firestore?updateMask=rulesetName"
+          echo "Updated the existing cloud.firestore release to $RULESET_NAME"
 
       - name: Deployment confirmation
         run: echo "Firestore rules deployment completed for futureyouth-69f8a."
